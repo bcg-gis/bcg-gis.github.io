@@ -1320,6 +1320,10 @@
         if (mode === "field" && typeof window.switchBaseLayer === "function") {
             try { window.switchBaseLayer(store.config.baseMap || "esri"); } catch (_) {}
         }
+        // Telefonda Sahə açılarkən sol panel xəritəni örtməsin (istəyəndə ☰ ilə açılır)
+        if (mode === "field" && window.innerWidth <= 860) {
+            document.getElementById("sahaSide")?.classList.add("collapsed");
+        }
         setTimeout(() => {
             window.map?.resize?.();
             const snap = modeSnapshots[mode];

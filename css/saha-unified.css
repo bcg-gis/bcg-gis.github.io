@@ -573,22 +573,41 @@ body[data-workspace-mode="field"].mm-placing .mm-arc-tools { display: flex; }
     .workspace, .workspace.sidebar-closed,
     body[data-workspace-mode="field"] .workspace {
         grid-template-columns: minmax(0, 1fr) !important;
-        padding-bottom: 52px;
+        padding-bottom: calc(56px + env(safe-area-inset-bottom, 0px)) !important;
     }
     .mode-rail {
-        position: fixed;
-        left: 0; right: 0; bottom: 0; top: auto;
-        height: 52px;
-        flex-direction: row;
-        justify-content: space-around;
-        padding: 3px 10px;
-        border-right: 0;
-        border-top: 1px solid var(--line);
-        z-index: 950;
+        position: fixed !important;
+        left: 0 !important; right: 0 !important; bottom: 0 !important; top: auto !important;
+        height: calc(56px + env(safe-area-inset-bottom, 0px)) !important;
+        padding: 4px 10px calc(4px + env(safe-area-inset-bottom, 0px)) !important;
+        flex-direction: row !important;
+        justify-content: space-around !important;
+        border-right: 0 !important;
+        border-top: 1px solid var(--line) !important;
+        z-index: 1800 !important;
+        pointer-events: auto !important;
     }
-    .mode-rail-btn { flex: 1; min-height: 44px; max-width: 140px; font-size: 11px; }
-    .saha-side { left: 0; bottom: 52px; width: 84vw; }
-    .mm-sel-bar { left: 10px; right: 10px; bottom: 64px; }
-    .mm-add-fab { bottom: 66px; }
-    .mm-place-confirm { bottom: 62px; }
+    .mode-rail-btn {
+        flex: 1;
+        min-height: 46px;
+        max-width: 160px;
+        font-size: 12px;
+        touch-action: manipulation;
+    }
+    .saha-side {
+        left: 0;
+        top: calc(var(--appbar-h, 48px) + env(safe-area-inset-top, 0px));
+        bottom: calc(56px + env(safe-area-inset-bottom, 0px));
+        width: min(320px, 88vw);
+        z-index: 1650;
+    }
+    .saha-side-toggle {
+        z-index: 1660;
+        width: 44px;
+        height: 44px;
+    }
+    .mm-sel-bar { left: 10px; right: 10px; bottom: calc(66px + env(safe-area-inset-bottom, 0px)); z-index: 1600; }
+    .mm-add-fab { bottom: calc(70px + env(safe-area-inset-bottom, 0px)); z-index: 1600; }
+    .mm-place-confirm { bottom: calc(64px + env(safe-area-inset-bottom, 0px)); z-index: 1620; }
+    .saha-edit-win { top: 56px; right: 10px; left: 10px; width: auto; z-index: 1700; }
 }
