@@ -29,11 +29,33 @@ body[data-workspace-mode="field"] #pmoQuickSyncBtn,
 body[data-workspace-mode="field"] #usersBtn,
 body[data-workspace-mode="field"] #importBtn,
 body[data-workspace-mode="field"] #printBtn,
+body[data-workspace-mode="field"] #focusToggleBtn,
+body[data-workspace-mode="field"] #toolDock,
+body[data-workspace-mode="field"] .tool-area,
 body[data-workspace-mode="field"] .map-marker-dock,
 body[data-workspace-mode="field"] .maplibregl-popup,
 body[data-workspace-mode="field"] .maplibregl-marker {
     display: none !important;
 }
+
+/* Mühəndis (field) yalnız Sahə rejimində işlədiyindən tək konum ikonu olan mode-rail gizlənir */
+body[data-user-role="field"] .mode-rail {
+    display: none !important;
+}
+body[data-user-role="field"] .workspace {
+    grid-template-columns: minmax(0, 1fr) !important;
+}
+body[data-user-role="field"] .saha-side {
+    left: 0 !important;
+}
+
+/* Yuxarı 3 nöqtə menyusu (⋮) həmişə ən üstdə və aktiv olsun */
+.appbar { z-index: 2100 !important; }
+#menuBtn, .top-actions.open { z-index: 2200 !important; pointer-events: auto !important; }
+
+/* Qısa istifadə bələdçisi rejimə görə dəyişir */
+body[data-workspace-mode="field"] .guide-status-list { display: none !important; }
+body:not([data-workspace-mode="field"]) .guide-field-list { display: none !important; }
 
 /* Status rejimində Sahə elementləri 100% gizlidir */
 body[data-workspace-mode="status"] .saha-side,

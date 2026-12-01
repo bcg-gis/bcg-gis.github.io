@@ -23,8 +23,8 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap">
     <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" integrity="sha384-MinO0mNliZ3vwppuPOUnGa+iq619pfMhLVUXfC4LHwSCvF9H+6P/KO4Q7qBOYV5V" crossorigin="anonymous">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" integrity="sha384-iw3OoTErCYJJB9mCa8LNS2hbsQ7M3C0EpIsO/H5+EGAkPGc6rk+V8i04oW/K5xq0" crossorigin="anonymous">
-    <link rel="stylesheet" href="css/styles.css?v=20261201r">
-    <link rel="stylesheet" href="css/saha-unified.css?v=20261201r">
+    <link rel="stylesheet" href="css/styles.css?v=20261201s">
+    <link rel="stylesheet" href="css/saha-unified.css?v=20261201s">
 </head>
 <body>
 
@@ -849,7 +849,7 @@
             <button class="icon-btn" type="button" data-close title="Bağla"><i class="fa-solid fa-xmark"></i></button>
         </div>
         <div class="modal-body guide-body">
-            <div class="guide-list">
+            <div class="guide-list guide-status-list">
                 <div class="guide-item">
                     <span class="guide-ico" style="--g-tone:#38bdf8"><i class="fa-solid fa-folder-tree"></i></span>
                     <div>
@@ -890,6 +890,43 @@
                     <div>
                         <strong>Status rəngləri &amp; Canlı yenilənmə</strong>
                         <p><span style="color:#22c55e;font-weight:700">● Bitmiş</span> · <span style="color:#f59e0b;font-weight:700">● İcrada</span> · <span style="color:#ef4444;font-weight:700">● Layihə</span> · <span style="color:#3b82f6;font-weight:700">● Təhvil</span><br>Məlumatlar Google Sheets-dən hər <b>20 saniyədən bir</b> yenilənir (<span class="guide-kbd">🔄</span> dərhal yoxlayır, <span class="guide-kbd">🔔</span> xəta və bitənləri göstərir).</p>
+                    </div>
+                </div>
+            </div>
+            <div class="guide-list guide-field-list">
+                <div class="guide-item">
+                    <span class="guide-ico" style="--g-tone:#fbbf24"><i class="fa-solid fa-folder-tree"></i></span>
+                    <div>
+                        <strong>Layihə, Rayon, Nöqtə &amp; Alt-qovluqlar (☰)</strong>
+                        <p>Sol paneldən icrada olan <b>Layihə → Rayon → Nöqtə</b> seçin (və ya <span class="guide-kbd">+</span> ilə yeni cari tapşırıq yaradın). <b>🎯 GPS</b> sizi ən yaxın nöqtəyə aparır; xəritəyə toxunanda panel avtomatik bağlanır.</p>
+                    </div>
+                </div>
+                <div class="guide-item">
+                    <span class="guide-ico" style="--g-tone:#ef4444"><i class="fa-solid fa-location-dot"></i></span>
+                    <div>
+                        <strong>Nöqtə, Xətt və Poliqon əlavə et (+📍)</strong>
+                        <p>Qırmızı pin-i dəqiq yerə gətirin, aşağıdan materialı seçin (<b>BCG</b> = ağ içi boş, <b>Başqa</b> = qara içi dolu; xətlər: <b>FO 12/24/48</b>, <b>Qazıntı</b>, <b>Gizli keçid</b>, <b>Elektrik</b>, <b>Mis</b> və ya <span class="guide-kbd">+ Yeni</span>). Xətt/Poliqonda <span class="guide-kbd">+</span> əlavə edir, <span class="guide-kbd">−</span> geri çəkir.</p>
+                    </div>
+                </div>
+                <div class="guide-item">
+                    <span class="guide-ico" style="--g-tone:#22c55e"><i class="fa-solid fa-up-down-left-right"></i></span>
+                    <div>
+                        <strong>Sürüşdürmə (Edit) &amp; Geri al (↩)</strong>
+                        <p>Xəritədə istənilən nöqtəyə toxunanda sürüşdürmə dərhal aktiv olur — yaşıl tutacağı tutub yerini dəyişin. Səhvən silsəniz <b>↩ Geri al</b> oxu ilə dərhal bərpa edin.</p>
+                    </div>
+                </div>
+                <div class="guide-item">
+                    <span class="guide-ico" style="--g-tone:#38bdf8"><i class="fa-solid fa-magnifying-glass-location"></i></span>
+                    <div>
+                        <strong>Koordinat Kopyalama &amp; Konum Tapma</strong>
+                        <p>Aşağı koordinat zolağında <span class="guide-kbd">📋</span> mərkəz koordinatını kopyalayır, axtarış xanasına koordinat yazıb <span class="guide-kbd">🔍</span> basanda xəritə birbaşa ora gedir.</p>
+                    </div>
+                </div>
+                <div class="guide-item">
+                    <span class="guide-ico" style="--g-tone:#a855f7"><i class="fa-solid fa-file-zipper"></i></span>
+                    <div>
+                        <strong>Hazır KMZ İxrac / İdxal &amp; Göndər</strong>
+                        <p>Sol panelin aşağısından bütün layihələri və ya tək layihəni adi <b>.kmz</b> kimi yükləyin, <b>KMZ İdxal</b> ilə xəritəyə əlavə edin və <b>Göndər</b> ilə sahə qeydini/fotonu jurnala yollayın.</p>
                     </div>
                 </div>
             </div>
