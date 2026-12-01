@@ -255,12 +255,19 @@ body[data-workspace-mode="field"].saha-side-closed .saha-map-float-left {
     cursor: pointer;
 }
 .saha-caret {
-    width: 14px;
-    text-align: center;
-    color: #9aa0a6;
-    font-size: 11px;
+    width: 26px;
+    height: 26px;
+    border-radius: 6px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: #e2e8f0;
+    font-size: 18px;
+    line-height: 1;
     flex: none;
+    background: rgba(255, 255, 255, 0.06);
 }
+.saha-caret:hover { background: rgba(255, 255, 255, 0.14); color: #fbbf24; }
 .saha-node-lbl {
     flex: 1;
     min-width: 0;
@@ -376,8 +383,8 @@ body[data-user-role="view"] #sahaNewProjBtn {
 .saha-modal-bg {
     position: fixed;
     inset: 0;
-    z-index: 1400;
-    background: rgba(0, 0, 0, 0.58);
+    z-index: 2500 !important;
+    background: rgba(0, 0, 0, 0.62);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -409,7 +416,7 @@ body[data-workspace-mode="field"].mm-placing .mm-place-confirm { display: flex; 
 .mm-add-fab {
     position: absolute;
     right: 14px;
-    bottom: 20px;
+    bottom: 84px;
     z-index: 640;
     width: 56px;
     height: 56px;
@@ -742,7 +749,7 @@ body[data-workspace-mode="field"].saha-side-closed .mm-place-confirm {
     }
     .mm-arc-tools { bottom: calc(135px + env(safe-area-inset-bottom, 0px)); z-index: 1625; }
     .mm-sel-bar { left: 10px; right: 10px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); z-index: 1600; }
-    .mm-add-fab { bottom: calc(18px + env(safe-area-inset-bottom, 0px)); z-index: 1600; }
+    .mm-add-fab { bottom: calc(88px + env(safe-area-inset-bottom, 0px)); z-index: 1600; }
     .mm-place-confirm { left: 8px; right: 8px; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); z-index: 1620; }
     .saha-edit-win { top: 96px; right: 10px; left: 10px; width: auto; z-index: 1700; }
 }

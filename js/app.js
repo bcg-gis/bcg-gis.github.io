@@ -460,7 +460,7 @@ window.BCG_RBAC = {
             viewMap:        true,
             editMap:        r === "admin" || r === "field",
             verifyMap:      r === "admin",
-            kmzManage:      r === "admin",
+            kmzManage:      r === "admin" || r === "field",
             kmzExport:      r === "admin" || r === "field",
             fieldSubmit:    r === "field"
         };

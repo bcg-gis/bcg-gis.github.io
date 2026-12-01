@@ -1363,7 +1363,7 @@
     }
 
     async function importKmzFile(file) {
-        if (!rbac().can("kmzManage")) return notify("Yalnız GIS Admin KMZ idxal edə bilər", "warning");
+        if (!rbac().can("kmzManage")) return notify("Bu rolda KMZ idxal icazəsi yoxdur", "warning");
         try {
             let kml = "";
             if (file.name.toLowerCase().endsWith(".kmz")) {
@@ -1490,10 +1490,16 @@
 
             const kml = `<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>BCG Sahə KMZ</name>\n${Array.from(styles.values()).join("\n")}\n${foldersXml}\n</Document></kml>`;
             zip.file("doc.kml", kml);
-            const blob = await zip.generateAsync({ type: "blob" });
+            // MIME tipi mütləq application/vnd.google-earth.kmz olmalıdır ki, telefon .zip kimi yox, adi .kmz kimi yükləsin
+            const rawBlob = await zip.generateAsync({ type: "blob", mimeType: "application/vnd.google-earth.kmz", compression: "DEFLATE" });
+            const blob = new Blob([rawBlob], { type: "application/vnd.google-earth.kmz" });
             const fname = `${(onlyProjectId ? (store.projects.find(p => p.id === onlyProjectId)?.name || "Layihe") : "BCG_Saha").replace(/[^\w\-]+/g, "_")}.kmz`;
             const a = document.createElement("a");
-            a.href = URL.createObjectURL(blob); a.download = fname; a.click();
+            a.href = URL.createObjectURL(blob);
+            a.download = fname;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
             setTimeout(() => URL.revokeObjectURL(a.href), 5000);
             notify(`Hazır KMZ endirildi: ${fname}`, "success");
         } catch (err) {
