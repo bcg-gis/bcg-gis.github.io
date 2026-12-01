@@ -38,6 +38,7 @@ const state = {
     focusMode: false,
     quickEditKey: null
 };
+window.state = state;
 
 let map, routePopup, currentBase = "satellite", goToMarker;
 let namesOn = false;
@@ -669,6 +670,8 @@ async function ensureJSZip() {
     });
     return jszipLoadingPromise;
 }
+window.__pmoEnsureJSZip = ensureJSZip;
+window.__triggerPmoQuickSync = () => $("pmoQuickSyncBtn")?.click();
 
 async function exportActiveToKmz() {
     await ensureJSZip().catch(() => null);
@@ -3845,6 +3848,7 @@ function initMap() {
         // Hardware double-buffering aktiv olsun (GPU və RAM yükünü kəskin azaldır, donmanı aradan qaldırır)
         preserveDrawingBuffer: false
     });
+    window.map = map;
     map.addControl(new maplibregl.ScaleControl({ maxWidth: 110 }), "bottom-right");
     routePopup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: "map-tip", offset: 12, maxWidth: "300px" });
 
@@ -3920,6 +3924,7 @@ function switchBaseLayer(name) {
     applyNames();
     renderLayerOptions();
     drawRoutes();
+    window.refreshSahaUnifiedMap?.();
 }
 
 function applyNames() {
@@ -4774,6 +4779,11 @@ function drawRoutes() {
     const labelSource = map.getSource("route-labels");
     if (!source) {
         map.once("load", drawRoutes);
+        return;
+    }
+    if (document.body.dataset.workspaceMode && document.body.dataset.workspaceMode !== "status") {
+        source.setData({ type: "FeatureCollection", features: [] });
+        if (labelSource) labelSource.setData({ type: "FeatureCollection", features: [] });
         return;
     }
     const selected = selectedEntry();
@@ -5940,6 +5950,7 @@ function onMapDblClick(e) {
 
 function onMapClick(e) {
     $("coordClicked").value = `${e.lngLat.lat.toFixed(6)}, ${e.lngLat.lng.toFixed(6)}`;
+    if (window.handleSahaUnifiedMapClick?.(e)) return;
     if (window.handleMapMarkerClick?.(e)) return;
     if (tools.handleClick(e)) return;
     if (isPhone()) {
@@ -12046,8 +12057,9 @@ document.addEventListener("DOMContentLoaded", init);
     }
 
     function parseCoordStr(raw) {
-        const s = String(raw ?? "").trim();
+        let s = String(raw ?? "").trim();
         if (!s) return null;
+        s = s.replace(/(\d{2})\s+(\d{4,7})/g, "$1.$2");
         const m = s.match(/(-?\d{1,2}[.,]\d+)\s*[,;\s/]+\s*(-?\d{1,3}[.,]\d+)/);
         if (!m) return null;
         const lat = Number(m[1].replace(",", "."));
@@ -12217,6 +12229,29 @@ document.addEventListener("DOMContentLoaded", init);
             cableCol = looseCableCol || (sheetId === "11" ? "CY" : (sheetId === "12" ? "DU" : "CT"));
         }
 
+        // 1b. Layihənin öz material/iş sütunlarını birbaşa Excel başlıq sətirlərindən (sətir 2-4) avtomatik çıxar
+        const materialCols = [];
+        const seenMatNames = new Set();
+        const colLetterToNum = col => {
+            let n = 0;
+            for (let k = 0; k < col.length; k++) n = n * 26 + (col.charCodeAt(k) - 64);
+            return n;
+        };
+        const skipMatRx = /^(?:#|№|s\/s|status|koordinat|coord|[üu]nvan|rayon|region|t[şs]\s*n[öo]|layih[əe]|[iı]cra[çc][ıi]|qeyd|tarix|c[əe]mi|[üu]mumi|faiz|%|bcg|avicom|magistral|qo[şs]ulma|n[öo]v)/i;
+        for (const hr of rows.slice(0, 6)) {
+            for (const [colKey, val] of Object.entries(hr)) {
+                if (colKey === "__rowNum__") continue;
+                if (colLetterToNum(colKey) < 12) continue;
+                const txt = String(val || "").replace(/\s+/g, " ").trim();
+                if (!txt || txt.length < 3 || txt.length > 65) continue;
+                if (/^[\d.,\s%\-\/]+$/.test(txt) || skipMatRx.test(txt)) continue;
+                const normK = txt.toLowerCase();
+                if (seenMatNames.has(normK)) continue;
+                seenMatNames.add(normK);
+                materialCols.push({ col: colKey, name: txt });
+            }
+        }
+
         // İstənilən vərəqdə "magistral" sözü olan sətri aşkarla ("Ünvan" sütunundakı "avtomagistralı" sözünə qarışmadan)
         const MAG_PRIORITY_COLS = ["H", "G", "I", "F", "E", "J", "P"];
         const colLetterToIdx = col => {
@@ -12362,6 +12397,8 @@ document.addEventListener("DOMContentLoaded", init);
 
             points.push({
                 id: `pmo_${sheetId}_r${rn}`,
+                rowIdx: rn,
+                sheetName,
                 idx: idxNum,
                 tsNo,
                 name: tsNo,
@@ -12533,7 +12570,7 @@ document.addEventListener("DOMContentLoaded", init);
             }
         }
 
-        return { cablePlanM, cableDoneM, points, magistrals, temirRows, sheetMissing: false, foundCableCol, missingColARows };
+        return { cablePlanM, cableDoneM, points, magistrals, temirRows, sheetName, materialCols, sheetMissing: false, foundCableCol, missingColARows };
     }
 
     function applyStructuredPmoWorkbook(wb, silent = false) {
@@ -13152,7 +13189,9 @@ document.addEventListener("DOMContentLoaded", init);
                     conn: pData.conn,
                     cablePlanM: pData.cablePlanM,
                     cableDoneM: pData.cableDoneM,
-                    magistralCount: detail.magistrals ? detail.magistrals.length : 0
+                    magistralCount: detail.magistrals ? detail.magistrals.length : 0,
+                    sheetName: detail.sheetName || pData.sheetId,
+                    materialCols: Array.isArray(detail.materialCols) ? detail.materialCols : []
                 },
                 items
             });
@@ -13348,6 +13387,7 @@ document.addEventListener("DOMContentLoaded", init);
 
         renderAll();
         renderPmoNotifsUI();
+        window.dispatchEvent(new CustomEvent("bcg-pmo-updated"));
         return { updated: updatedCount, added: addedCount };
     }
 
