@@ -12,27 +12,67 @@
     const SNAP_METERS = 18;
 
     const OBJ_META = {
-        pole6:    { label: "Dirək 6 m",     kind: "point", shape: "square" },
-        pole8:    { label: "Dirək 8 m",     kind: "point", shape: "square" },
-        well:     { label: "Quyu",          kind: "point", shape: "circle" },
-        mufta12:  { label: "Mufta 12",      kind: "point", shape: "triangle" },
-        mufta24:  { label: "Mufta 24",      kind: "point", shape: "triangle" },
-        mufta48:  { label: "Mufta 48",      kind: "point", shape: "triangle" },
-        trafo:    { label: "Transf.",       kind: "point", shape: "diamond" },
-        antenna:  { label: "Antena",        kind: "point", shape: "star" },
-        cable12:  { label: "FO 12",         kind: "line",  color: "#22c55e", width: 3.5, dash: false },
-        cable24:  { label: "FO 24",         kind: "line",  color: "#3b82f6", width: 4,   dash: false },
-        cable48:  { label: "FO 48",         kind: "line",  color: "#ef4444", width: 4.5, dash: false },
-        trench:   { label: "Qazıntı",       kind: "line",  color: "#92400e", width: 4,   dash: true  },
-        electric: { label: "Elektrik",      kind: "line",  color: "#eab308", width: 3.5, dash: false }
+        pole6:       { label: "Dirək 6 m",     kind: "point",   shape: "square" },
+        pole8:       { label: "Dirək 8 m",     kind: "point",   shape: "square" },
+        well:        { label: "Quyu",          kind: "point",   shape: "circle" },
+        mufta12:     { label: "Mufta 12",      kind: "point",   shape: "triangle" },
+        mufta24:     { label: "Mufta 24",      kind: "point",   shape: "triangle" },
+        mufta48:     { label: "Mufta 48",      kind: "point",   shape: "triangle" },
+        source:      { label: "Mövcud mənbə",  kind: "point",   shape: "circle" },
+        sp:          { label: "SP",            kind: "point",   shape: "diamond" },
+        trafo:       { label: "Transf.",       kind: "point",   shape: "diamond" },
+        antenna:     { label: "Antena",        kind: "point",   shape: "star" },
+        cable12:     { label: "FO 12",         kind: "line",    color: "#22c55e", width: 3.5, dash: false },
+        cable24:     { label: "FO 24",         kind: "line",    color: "#3b82f6", width: 4,   dash: false },
+        cable48:     { label: "FO 48",         kind: "line",    color: "#dc2626", width: 4.5, dash: false },
+        trench:      { label: "Qazıntı",       kind: "line",    color: "#92400e", width: 4,   dash: true  },
+        hidden_pass: { label: "Gizli keçid",   kind: "line",    color: "#a855f7", width: 4,   dash: true  },
+        electric:    { label: "Elektrik",      kind: "line",    color: "#ef4444", width: 3.8, dash: false },
+        copper:      { label: "Mis",           kind: "line",    color: "#ea580c", width: 3.5, dash: false },
+        polygon:     { label: "Poliqon",       kind: "polygon", color: "#38bdf8", width: 2.5, dash: false }
     };
 
     const SUB_ORDER = [
         "6 m", "8 m", "MD", "KKS", "MQ",
         "Mufta 12", "Mufta 24", "Mufta 48", "Mövcud mufta",
-        "Transf.", "Antena",
-        "FO 12", "FO 24", "FO 48", "Qazıntı", "Elektrik"
+        "Mövcud mənbə", "SP", "Transf.", "Antena",
+        "FO 12", "FO 24", "FO 48", "Qazıntı", "Gizli keçid", "Elektrik", "Mis", "Poliqon"
     ];
+
+    function getObjMeta(key) {
+        return OBJ_META[key] || (store?.customTypes && store.customTypes[key]) || OBJ_META.pole6;
+    }
+
+    function polyAreaM2(ring) {
+        if (!Array.isArray(ring) || ring.length < 3) return 0;
+        const R = 6378137, toR = x => x * Math.PI / 180;
+        let tot = 0;
+        for (let i = 0; i < ring.length; i++) {
+            const p = ring[i], q = ring[(i + 1) % ring.length];
+            tot += toR(q[0] - p[0]) * (2 + Math.sin(toR(p[1])) + Math.sin(toR(q[1])));
+        }
+        return Math.abs(tot * R * R / 2);
+    }
+
+    function parseCoordInput(raw) {
+        let s = String(raw || "").trim().replace(/(\d{2})\s+(\d{4,7})/g, "$1.$2");
+        if (!s) return null;
+        const dms = s.match(/(\d{1,3})[°\s]+(\d{1,2})['′\s]+(\d{1,2}(?:[.,]\d+)?)["″]?\s*([NSns])\s*[,;\s]+\s*(\d{1,3})[°\s]+(\d{1,2})['′\s]+(\d{1,2}(?:[.,]\d+)?)["″]?\s*([EWew])/);
+        if (dms) {
+            let lat = +dms[1] + +dms[2] / 60 + +dms[3].replace(",", ".") / 3600;
+            let lng = +dms[5] + +dms[6] / 60 + +dms[7].replace(",", ".") / 3600;
+            if (/s/i.test(dms[4])) lat = -lat;
+            if (/w/i.test(dms[8])) lng = -lng;
+            return [Number(lng.toFixed(6)), Number(lat.toFixed(6))];
+        }
+        const m = s.match(/(-?\d{1,2}[.,]\d+)\s*[,;\s/]+\s*(-?\d{1,3}[.,]\d+)/);
+        if (!m) return null;
+        const a = Number(m[1].replace(",", ".")), b = Number(m[2].replace(",", "."));
+        if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
+        if (a >= 37 && a <= 43 && b >= 43 && b <= 52) return [b, a];
+        if (b >= 37 && b <= 43 && a >= 43 && a <= 52) return [a, b];
+        return [b, a];
+    }
 
     const uid = (p = "id") => `${p}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
     const esc = s => String(s ?? "").replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[m]));
@@ -93,14 +133,20 @@
         if (objType === "mufta12") return other ? "Mövcud mufta" : "Mufta 12";
         if (objType === "mufta24") return other ? "Mövcud mufta" : "Mufta 24";
         if (objType === "mufta48") return other ? "Mövcud mufta" : "Mufta 48";
+        if (objType === "source") return "Mövcud mənbə";
+        if (objType === "sp") return "SP";
         if (objType === "trafo") return "Transf.";
         if (objType === "antenna") return "Antena";
         if (objType === "cable12") return "FO 12";
         if (objType === "cable24") return "FO 24";
         if (objType === "cable48") return "FO 48";
         if (objType === "trench") return "Qazıntı";
+        if (objType === "hidden_pass") return "Gizli keçid";
         if (objType === "electric") return "Elektrik";
-        return "6 m";
+        if (objType === "copper") return "Mis";
+        if (objType === "polygon") return "Poliqon";
+        const cm = store?.customTypes && store.customTypes[objType];
+        return cm ? cm.label : "6 m";
     }
 
     /* ========================================================================
@@ -108,9 +154,10 @@
        ======================================================================== */
     function defaultStore() {
         return {
-            projects: [], // [{ id, pmoId, name, visible: true, open: true, subOpen: {}, verified: false }]
-            items: [],    // [{ id, projectId, type: "point"|"line", objType, owner: "bcg"|"other", name, coords, visible: true, verified: false, createdBy, createdAt }]
-            journal: [],  // [{ id, date, time, engineer, authorEmail, projectName, pointLabel, materials, note, photoName, excelWritten, undone }]
+            projects: [],
+            items: [],
+            journal: [],
+            customTypes: {}, // { cust_xxx: { label, kind: "point"|"line", shape, color, width, dash } }
             config: {
                 activePmoProjId: "",
                 activeRayonId: "",
@@ -323,10 +370,13 @@
     }
 
     function inlineIconSvg(objType, owner) {
-        const meta = OBJ_META[objType] || OBJ_META.pole6;
+        const meta = getObjMeta(objType);
         if (meta.kind === "line") {
             const dash = meta.dash ? `stroke-dasharray="3 2"` : "";
-            return `<svg class="saha-glyph-svg" viewBox="0 0 20 20"><line x1="2" y1="10" x2="18" y2="10" stroke="${meta.color}" stroke-width="3.5" stroke-linecap="round" ${dash}/></svg>`;
+            return `<svg class="saha-glyph-svg" viewBox="0 0 20 20"><line x1="2" y1="10" x2="18" y2="10" stroke="${meta.color || "#3b82f6"}" stroke-width="3.5" stroke-linecap="round" ${dash}/></svg>`;
+        }
+        if (meta.kind === "polygon") {
+            return `<svg class="saha-glyph-svg" viewBox="0 0 20 20"><polygon points="4,4 16,5 17,15 3,16" fill="rgba(56,189,248,0.28)" stroke="#38bdf8" stroke-width="2"/></svg>`;
         }
         const isBcg = owner !== "other";
         const fill = isBcg ? "none" : "#000000";
@@ -377,28 +427,29 @@
         return key;
     }
 
-    function ensureLabelImg(id, text, borderColor = "rgba(255, 255, 255, 0.85)") {
+    function ensureLabelImg(id, text) {
         const clean = String(text || "").slice(0, 30);
-        const key = `saha2-lbl-${id}-${clean}-${borderColor}`;
+        const key = `saha3-txt-${id}-${clean}`;
         if (!window.map || regLabels.has(key) || window.map.hasImage?.(key)) {
             regLabels.add(key);
             return key;
         }
         const c = document.createElement("canvas");
         const ctx = c.getContext("2d");
-        ctx.font = "700 20px Inter, sans-serif";
-        const w = Math.min(340, Math.ceil(ctx.measureText(clean).width) + 20), h = 30;
+        ctx.font = "700 22px Inter, sans-serif";
+        const w = Math.min(340, Math.ceil(ctx.measureText(clean).width) + 14), h = 30;
         c.width = w; c.height = h;
-        ctx.font = "700 20px Inter, sans-serif";
-        ctx.fillStyle = "rgba(15, 23, 42, 0.86)";
-        ctx.strokeStyle = borderColor;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        if (ctx.roundRect) ctx.roundRect(1, 1, w - 2, h - 2, 7); else ctx.rect(1, 1, w - 2, h - 2);
-        ctx.fill(); ctx.stroke();
-        ctx.fillStyle = "#ffffff";
-        ctx.textAlign = "center"; ctx.textBaseline = "middle";
-        ctx.fillText(clean, w / 2, h / 2 + 1, w - 10);
+        ctx.clearRect(0, 0, w, h);
+        ctx.font = "700 22px Inter, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        // Arxa fonsuz tək AĞ mətn (peykdə aydın oxunması üçün incə qara kontur)
+        ctx.lineJoin = "round";
+        ctx.lineWidth = 4.2;
+        ctx.strokeStyle = "rgba(0, 0, 0, 0.88)";
+        ctx.strokeText(clean, w / 2, h / 2 + 1, w - 8);
+        ctx.fillStyle = "#FFFFFF";
+        ctx.fillText(clean, w / 2, h / 2 + 1, w - 8);
         const img = ctx.getImageData(0, 0, w, h);
         window.map.addImage(key, { width: w, height: h, data: img.data }, { pixelRatio: 2 });
         regLabels.add(key);
@@ -409,12 +460,16 @@
         const m = window.map;
         if (!m || !m.isStyleLoaded?.()) return false;
         const addSrc = id => { if (!m.getSource(id)) m.addSource(id, { type: "geojson", data: { type: "FeatureCollection", features: [] } }); };
-        ["saha-lines-src", "saha-pts-src", "saha-lbls-src", "saha-cluster-src", "saha-draft-src", "saha-verts-src", "saha-target-src", "saha-myloc-src"].forEach(addSrc);
+        ["saha-polys-src", "saha-lines-src", "saha-pts-src", "saha-lbls-src", "saha-cluster-src", "saha-draft-src", "saha-verts-src", "saha-target-src", "saha-myloc-src"].forEach(addSrc);
 
         const addLyr = def => { if (!m.getLayer(def.id)) m.addLayer(def); };
         const DETAIL_MIN_ZOOM = 14.2;
 
-        // Xətlər (həmişə görünür, xəttin adı isə xəttin üzərində PARALEL yerləşir)
+        // Poliqonlar
+        addLyr({ id: "saha-polys-fill", type: "fill", source: "saha-polys-src", paint: { "fill-color": ["coalesce", ["get", "color"], "#38bdf8"], "fill-opacity": 0.22 } });
+        addLyr({ id: "saha-polys-line", type: "line", source: "saha-polys-src", paint: { "line-color": ["coalesce", ["get", "color"], "#38bdf8"], "line-width": 2.5 } });
+
+        // Xətlər (xəttin adı nöqtələrlə üst-üstə düşmədən boşluq hissədə xəttə PARALEL yerləşir)
         addLyr({ id: "saha-lines-solid", type: "line", source: "saha-lines-src", filter: ["!=", ["get", "dash"], true], paint: { "line-color": ["get", "color"], "line-width": ["coalesce", ["get", "width"], 3.5] }, layout: { "line-cap": "round", "line-join": "round" } });
         addLyr({ id: "saha-lines-dash", type: "line", source: "saha-lines-src", filter: ["==", ["get", "dash"], true], paint: { "line-color": ["get", "color"], "line-width": 4, "line-dasharray": [2.2, 1.5] }, layout: { "line-cap": "round" } });
         addLyr({
@@ -425,25 +480,28 @@
                 "icon-rotation-alignment": "map",
                 "icon-pitch-alignment": "viewport",
                 "icon-keep-upright": true,
-                "icon-allow-overlap": true
+                "icon-allow-overlap": false,
+                "icon-padding": 10,
+                "icon-offset": [0, -10]
             }
         });
 
-        // Yaxın zoom (zoom >= 14.2): Fərdi nöqtələr + sadə növ adı (say olmadan)
+        // Yaxın zoom (zoom >= 14.2): Fərdi nöqtələr + arxa fonsuz ağ mətn
         addLyr({ id: "saha-points", type: "symbol", source: "saha-pts-src", minzoom: DETAIL_MIN_ZOOM, layout: { "icon-image": ["get", "icon"], "icon-size": ["case", ["==", ["get", "selected"], true], 1.25, 0.95], "icon-allow-overlap": true } });
-        addLyr({ id: "saha-labels", type: "symbol", source: "saha-lbls-src", minzoom: DETAIL_MIN_ZOOM, layout: { "icon-image": ["get", "lblImg"], "icon-offset": [0, -24], "icon-allow-overlap": true } });
+        addLyr({ id: "saha-labels", type: "symbol", source: "saha-lbls-src", minzoom: DETAIL_MIN_ZOOM, layout: { "icon-image": ["get", "lblImg"], "icon-offset": [0, -22], "icon-allow-overlap": true } });
 
-        // Ümumi zoom (zoom < 14.2): Nöqtələr qarışmasın — bir nöqtə altında yığılsın və seçilən nöqtə/layihə adı çıxsın
+        // Ümumi zoom (zoom < 14.2): Yalnız nöqtə adı çıxır
         addLyr({ id: "saha-cluster-ring", type: "circle", source: "saha-cluster-src", maxzoom: DETAIL_MIN_ZOOM, paint: { "circle-radius": 14, "circle-color": "rgba(245,158,11,0.24)", "circle-stroke-width": 2.5, "circle-stroke-color": "#fbbf24" } });
         addLyr({ id: "saha-cluster-dot", type: "circle", source: "saha-cluster-src", maxzoom: DETAIL_MIN_ZOOM, paint: { "circle-radius": 6, "circle-color": "#fbbf24", "circle-stroke-width": 2, "circle-stroke-color": "#111827" } });
         addLyr({ id: "saha-cluster-lbl", type: "symbol", source: "saha-cluster-src", maxzoom: DETAIL_MIN_ZOOM, layout: { "icon-image": ["get", "lblImg"], "icon-offset": [0, -24], "icon-allow-overlap": true } });
 
+        addLyr({ id: "saha-draft-fill", type: "fill", source: "saha-draft-src", filter: ["==", ["geometry-type"], "Polygon"], paint: { "fill-color": "#38bdf8", "fill-opacity": 0.2 } });
         addLyr({ id: "saha-draft-line", type: "line", source: "saha-draft-src", filter: ["==", ["geometry-type"], "LineString"], paint: { "line-color": "#fbbf24", "line-width": 3, "line-dasharray": [2, 1.2] } });
         addLyr({ id: "saha-draft-pts", type: "circle", source: "saha-draft-src", filter: ["==", ["geometry-type"], "Point"], paint: { "circle-radius": 5, "circle-color": "#fbbf24", "circle-stroke-width": 2, "circle-stroke-color": "#111827" } });
-        addLyr({ id: "saha-edit-verts", type: "circle", source: "saha-verts-src", paint: { "circle-radius": 7, "circle-color": ["case", ["==", ["get", "active"], true], "#22c55e", "#ef4444"], "circle-stroke-width": 2.2, "circle-stroke-color": "#ffffff" } });
+        addLyr({ id: "saha-edit-verts", type: "circle", source: "saha-verts-src", paint: { "circle-radius": 7.5, "circle-color": ["case", ["==", ["get", "active"], true], "#22c55e", "#ef4444"], "circle-stroke-width": 2.2, "circle-stroke-color": "#ffffff" } });
         addLyr({ id: "saha-target-ring", type: "circle", source: "saha-target-src", minzoom: DETAIL_MIN_ZOOM, paint: { "circle-radius": 15, "circle-color": "rgba(34,197,94,0.2)", "circle-stroke-width": 2.5, "circle-stroke-color": "#4ade80" } });
         addLyr({ id: "saha-target-dot", type: "circle", source: "saha-target-src", minzoom: DETAIL_MIN_ZOOM, paint: { "circle-radius": 5.5, "circle-color": "#22c55e", "circle-stroke-width": 2, "circle-stroke-color": "#ffffff" } });
-        addLyr({ id: "saha-target-lbl", type: "symbol", source: "saha-target-src", minzoom: DETAIL_MIN_ZOOM, layout: { "icon-image": ["get", "lblImg"], "icon-offset": [0, -26], "icon-allow-overlap": true } });
+        addLyr({ id: "saha-target-lbl", type: "symbol", source: "saha-target-src", minzoom: DETAIL_MIN_ZOOM, layout: { "icon-image": ["get", "lblImg"], "icon-offset": [0, -24], "icon-allow-overlap": true } });
         addLyr({ id: "saha-myloc-dot", type: "circle", source: "saha-myloc-src", paint: { "circle-radius": 7, "circle-color": "#3b82f6", "circle-stroke-width": 2.5, "circle-stroke-color": "#ffffff" } });
         return true;
     }
@@ -466,34 +524,39 @@
         if (!m || !ensureMapLayers()) return;
 
         const visProjIds = new Set(store.projects.filter(p => p.visible !== false).map(p => p.id));
-        const pts = [], lbls = [], lines = [];
+        const pts = [], lbls = [], lines = [], polys = [];
         const projCoordsMap = new Map();
 
         store.items.forEach(it => {
             if (it.visible === false || !visProjIds.has(it.projectId)) return;
-            const meta = OBJ_META[it.objType] || OBJ_META.pole6;
+            const meta = getObjMeta(it.objType);
             const subName = resolveSubGroup(it.objType, it.owner);
             const sel = it.id === rt.selectedId;
             if (!projCoordsMap.has(it.projectId)) projCoordsMap.set(it.projectId, []);
 
             if (it.type === "point" && Array.isArray(it.coords)) {
                 projCoordsMap.get(it.projectId).push(it.coords);
-                pts.push({ type: "Feature", geometry: { type: "Point", coordinates: it.coords }, properties: { id: it.id, icon: ensureMapIcon(meta.shape, it.owner || "bcg"), selected: sel } });
-                // İkon üzərində sadəcə nə olduğunu yaz (say/nömrə olmadan)
+                pts.push({ type: "Feature", geometry: { type: "Point", coordinates: it.coords }, properties: { id: it.id, icon: ensureMapIcon(meta.shape || "square", it.owner || "bcg"), selected: sel } });
                 lbls.push({ type: "Feature", geometry: { type: "Point", coordinates: it.coords }, properties: { id: it.id, lblImg: ensureLabelImg(`pt_${subName}`, subName) } });
             } else if (it.type === "line" && Array.isArray(it.coords) && it.coords.length >= 2) {
                 projCoordsMap.get(it.projectId).push(it.coords[0]);
-                // Xəttin yalnız adı olsun və xəttin üzərində paralel görünsün
                 lines.push({
                     type: "Feature",
                     geometry: { type: "LineString", coordinates: it.coords },
                     properties: {
                         id: it.id,
-                        color: meta.color,
-                        width: meta.width,
+                        color: meta.color || "#3b82f6",
+                        width: meta.width || 3.5,
                         dash: Boolean(meta.dash),
-                        lineLblImg: ensureLabelImg(`ln_${subName}`, subName, meta.color)
+                        lineLblImg: ensureLabelImg(`ln_${subName}`, subName)
                     }
+                });
+            } else if (it.type === "polygon" && Array.isArray(it.coords) && it.coords.length >= 3) {
+                projCoordsMap.get(it.projectId).push(it.coords[0]);
+                polys.push({
+                    type: "Feature",
+                    geometry: { type: "Polygon", coordinates: [[...it.coords, it.coords[0]]] },
+                    properties: { id: it.id, color: meta.color || "#38bdf8" }
                 });
             }
         });
@@ -501,6 +564,7 @@
         m.getSource("saha-pts-src").setData({ type: "FeatureCollection", features: pts });
         m.getSource("saha-lbls-src").setData({ type: "FeatureCollection", features: lbls });
         m.getSource("saha-lines-src").setData({ type: "FeatureCollection", features: lines });
+        m.getSource("saha-polys-src").setData({ type: "FeatureCollection", features: polys });
 
         // Ümumi zoom (zoom < 14.2) üçün YALNIZ nöqtənin adı çıxsın (layihə adı ilə üst-üstə düşməsin)
         const activeSub = getSubPoints(store.config.activePmoProjId, store.config.activeRayonId).find(s => String(s.id) === String(store.config.activeSubId));
@@ -535,6 +599,9 @@
         if (rt.draftPts.length) {
             rt.draftPts.forEach(p => dFeats.push({ type: "Feature", geometry: { type: "Point", coordinates: p }, properties: {} }));
             if (rt.draftPts.length >= 2) dFeats.push({ type: "Feature", geometry: { type: "LineString", coordinates: rt.draftPts }, properties: {} });
+            if (rt.placeTool === "polygon" && rt.draftPts.length >= 3) {
+                dFeats.push({ type: "Feature", geometry: { type: "Polygon", coordinates: [[...rt.draftPts, rt.draftPts[0]]] }, properties: {} });
+            }
         }
         m.getSource("saha-draft-src").setData({ type: "FeatureCollection", features: dFeats });
 
@@ -544,7 +611,7 @@
             const ed = store.items.find(x => x.id === rt.editingId);
             if (ed && ed.type === "point" && Array.isArray(ed.coords)) {
                 vFeats.push({ type: "Feature", geometry: { type: "Point", coordinates: ed.coords }, properties: { idx: 0, active: true } });
-            } else if (ed && ed.type === "line" && Array.isArray(ed.coords)) {
+            } else if (ed && (ed.type === "line" || ed.type === "polygon") && Array.isArray(ed.coords)) {
                 ed.coords.forEach((p, idx) => vFeats.push({ type: "Feature", geometry: { type: "Point", coordinates: p }, properties: { idx, active: idx === rt.editVertIdx } }));
             }
         }
@@ -572,6 +639,12 @@
                 if (d < bestD) { bestD = d; best = it.coords.slice(); }
             }
         });
+        // Aktiv seçilmiş PMO nöqtəsinə də Snap dəstəyi
+        const activeSub = getSubPoints(store.config.activePmoProjId, store.config.activeRayonId).find(s => String(s.id) === String(store.config.activeSubId));
+        if (activeSub?.coords) {
+            const d = haversineM(lngLat, activeSub.coords);
+            if (d < bestD) { bestD = d; best = activeSub.coords.slice(); }
+        }
         return best;
     }
 
@@ -605,6 +678,7 @@
             <div class="mm-arc-tools" id="mmArcTools">
                 <button class="mm-arc-btn active" data-tool="marker" title="Nöqtə"><i class="fa-solid fa-location-dot"></i></button>
                 <button class="mm-arc-btn" data-tool="line" title="Xətt / Kabel"><i class="fa-solid fa-bezier-curve"></i></button>
+                <button class="mm-arc-btn" data-tool="polygon" title="Poliqon"><i class="fa-solid fa-draw-polygon"></i></button>
             </div>
 
             <div class="mm-reticle">
@@ -620,7 +694,12 @@
                         <button class="mm-confirm-btn addpt" id="mmPlaceAddPt" hidden title="Nöqtə əlavə et">+</button>
                         <button class="mm-confirm-btn ok" id="mmPlaceOk">OK</button>
                     </div>
-                    <div class="mm-coord-box" id="mmCoordBox">—</div>
+                    <div class="mm-coord-wrap">
+                        <span class="mm-coord-box" id="mmCoordBox">—</span>
+                        <button class="mm-coord-btn" id="mmCopyCoordBtn" title="Mərkəz koordinatını kopyala"><i class="fa-regular fa-copy"></i></button>
+                        <input class="mm-coord-inp" id="mmGoCoordInp" placeholder="Konum yaz (40.40, 49.86)">
+                        <button class="mm-coord-btn" id="mmGoCoordBtn" title="Yazılan koordinata get"><i class="fa-solid fa-magnifying-glass"></i></button>
+                    </div>
                 </div>
             </div>
         `);
@@ -873,21 +952,39 @@
     /* ========================================================================
        7) SEÇİM, YERLƏŞDİRMƏ VƏ REDAKTƏ (XƏRİTƏDƏ SÜRÜŞDÜRMƏ)
        ======================================================================== */
-    function selectItem(id, fly = false) {
+    let selBarAutoTimer = null;
+
+    function selectItem(id, fly = false, autoHideMs = 0, enableQuickDrag = false) {
+        clearTimeout(selBarAutoTimer);
         rt.selectedId = id;
         const it = store.items.find(x => x.id === id);
         const bar = document.getElementById("mmSelBar");
         if (!it) {
             bar?.classList.remove("show");
+            if (!document.getElementById("sahaEditWin") || document.getElementById("sahaEditWin").hidden) {
+                rt.editingId = null;
+            }
             refreshMap(); renderLeftTree();
             return;
         }
         document.getElementById("mmSelName").textContent = it.name;
-        const metaTxt = it.type === "line" ? `${Math.round(lineMeters(it.coords))} m · ${fmtTs(it.createdAt)}` : fmtTs(it.createdAt);
+        const metaTxt = it.type === "line" ? `${Math.round(lineMeters(it.coords))} m · ${fmtTs(it.createdAt)}`
+            : it.type === "polygon" ? `${Math.round(polyAreaM2(it.coords))} m² · ${fmtTs(it.createdAt)}`
+            : fmtTs(it.createdAt);
         document.getElementById("mmSelMeta").textContent = metaTxt;
         const pt = it.type === "point" ? it.coords : it.coords[0];
         if (pt) document.getElementById("mmSelNav").href = `https://www.google.com/maps?q=${pt[1].toFixed(6)},${pt[0].toFixed(6)}`;
-        if (rt.mode === "field" && !rt.placing) bar?.classList.add("show");
+        if (rt.mode === "field" && !rt.placing) {
+            bar?.classList.add("show");
+            if (autoHideMs > 0) {
+                selBarAutoTimer = setTimeout(() => { bar?.classList.remove("show"); }, autoHideMs);
+            }
+        }
+        // Nöqtə üzərinə klik edəndə sürüşdürmə (Edit) dərhal aktiv olsun
+        if (enableQuickDrag && canModifyItem(it)) {
+            rt.editingId = it.id;
+            rt.editVertIdx = -1;
+        }
 
         if (fly && window.map) {
             if (it.type === "point") window.map.flyTo({ center: it.coords, zoom: Math.max(window.map.getZoom(), 17.5), duration: 650 });
@@ -978,26 +1075,65 @@
         refreshMap();
     }
 
+    function promptCreateCustomType(kind) {
+        const label = prompt(kind === "point" ? "Yeni nöqtə növünün adı (məs. Kamera, Şkaf):" : "Yeni xətt növünün adı (məs. Kanalizasiya, Boru):", "");
+        if (!label || !label.trim()) return;
+        const id = uid("ct");
+        store.customTypes = store.customTypes || {};
+        if (kind === "point") {
+            const shapes = ["square", "circle", "triangle", "diamond", "star"];
+            const pick = prompt("Forma seçin: 1=Kvadrat, 2=Dairə, 3=Üçbucaq, 4=Romb, 5=Ulduz", "2");
+            const shape = shapes[Math.max(0, Math.min(4, (Number(pick) || 2) - 1))];
+            store.customTypes[id] = { label: label.trim(), kind: "point", shape };
+        } else {
+            const col = prompt("Xəttin HEX rəngi (məs. #06b6d4, #ec4899, #84cc16):", "#06b6d4") || "#06b6d4";
+            const dash = confirm("Xətt qırıq-qırıq (dashed) olsun? (OK = Qırıq, Cancel = Bütöv)");
+            store.customTypes[id] = { label: label.trim(), kind: "line", color: /^#[0-9a-f]{3,6}$/i.test(col.trim()) ? col.trim() : "#06b6d4", width: 3.5, dash };
+        }
+        rt.placeObjType = id;
+        saveStore();
+        updatePlacementUI();
+        notify(`Yeni növ əlavə olundu: ${label.trim()}`, "success");
+    }
+
     function updatePlacementUI() {
         document.querySelectorAll("#mmArcTools .mm-arc-btn").forEach(b => b.classList.toggle("active", b.dataset.tool === rt.placeTool));
-        const isLine = rt.placeTool === "line";
-        document.getElementById("mmPlaceAddPt").hidden = !isLine;
-        document.getElementById("mmPlaceUndoPt").hidden = !isLine;
+        const isMulti = rt.placeTool === "line" || rt.placeTool === "polygon";
+        document.getElementById("mmPlaceAddPt").hidden = !isMulti;
+        document.getElementById("mmPlaceUndoPt").hidden = !isMulti;
         const sub = document.getElementById("mmPlaceSubbar");
+        const custEntries = Object.entries(store.customTypes || {});
+
         if (rt.placeTool === "marker") {
-            const pts = [["pole6", "6m"], ["pole8", "8m"], ["well", "Quyu"], ["mufta12", "M12"], ["mufta24", "M24"], ["mufta48", "M48"], ["trafo", "TR"], ["antenna", "Ant"]];
-            if (OBJ_META[rt.placeObjType]?.kind !== "point") rt.placeObjType = "pole6";
-            sub.innerHTML = pts.map(([k, l]) => `<button class="mm-place-chip ${rt.placeObjType === k ? "active" : ""}" data-ot="${k}">${l}</button>`).join("")
-                + `<button class="mm-place-chip ${rt.placeOwner === "bcg" ? "active" : ""}" data-own="1">${rt.placeOwner === "bcg" ? "□ BCG" : "■ Başqa"}</button>`;
+            const pts = [
+                ["pole6", "6m"], ["pole8", "8m"], ["well", "Quyu"],
+                ["mufta12", "M12"], ["mufta24", "M24"], ["mufta48", "M48"],
+                ["source", "Mənbə"], ["sp", "SP"], ["trafo", "TR"], ["antenna", "Ant"],
+                ...custEntries.filter(([, m]) => m.kind === "point").map(([k, m]) => [k, m.label])
+            ];
+            if (getObjMeta(rt.placeObjType)?.kind !== "point") rt.placeObjType = "pole6";
+            sub.innerHTML = pts.map(([k, l]) => `<button class="mm-place-chip ${rt.placeObjType === k ? "active" : ""}" data-ot="${k}">${esc(l)}</button>`).join("")
+                + `<button class="mm-place-chip ${rt.placeOwner === "bcg" ? "active" : ""}" data-own="1">${rt.placeOwner === "bcg" ? "□ BCG" : "■ Başqa"}</button>`
+                + `<button class="mm-place-chip add-custom" data-new-type="point">+ Yeni</button>`;
+        } else if (rt.placeTool === "line") {
+            const lns = [
+                ["cable12", "FO 12"], ["cable24", "FO 24"], ["cable48", "FO 48"],
+                ["trench", "Qazıntı"], ["hidden_pass", "Gizli keçid"],
+                ["electric", "Elektrik"], ["copper", "Mis"],
+                ...custEntries.filter(([, m]) => m.kind === "line").map(([k, m]) => [k, m.label])
+            ];
+            if (getObjMeta(rt.placeObjType)?.kind !== "line") rt.placeObjType = "cable24";
+            sub.innerHTML = lns.map(([k, l]) => `<button class="mm-place-chip ${rt.placeObjType === k ? "active" : ""}" data-ot="${k}">${esc(l)}</button>`).join("")
+                + `<button class="mm-place-chip ${rt.placeSnap ? "active" : ""}" data-snap="1">🧲 Snap</button>`
+                + `<button class="mm-place-chip add-custom" data-new-type="line">+ Yeni</button>`;
         } else {
-            const lns = [["cable12", "FO 12"], ["cable24", "FO 24"], ["cable48", "FO 48"], ["trench", "Qazıntı"], ["electric", "Elektrik"]];
-            if (OBJ_META[rt.placeObjType]?.kind !== "line") rt.placeObjType = "cable24";
-            sub.innerHTML = lns.map(([k, l]) => `<button class="mm-place-chip ${rt.placeObjType === k ? "active" : ""}" data-ot="${k}">${l}</button>`).join("")
+            sub.innerHTML = `<span class="mm-place-chip active">⬟ Poliqon · ${rt.draftPts.length} nöqtə (${Math.round(polyAreaM2(rt.draftPts))} m²)</span>`
                 + `<button class="mm-place-chip ${rt.placeSnap ? "active" : ""}" data-snap="1">🧲 Snap</button>`;
         }
         sub.querySelectorAll("[data-ot]").forEach(b => b.onclick = () => { rt.placeObjType = b.dataset.ot; updatePlacementUI(); });
         sub.querySelector("[data-own]")?.addEventListener("click", () => { rt.placeOwner = rt.placeOwner === "bcg" ? "other" : "bcg"; updatePlacementUI(); });
         sub.querySelector("[data-snap]")?.addEventListener("click", () => { rt.placeSnap = !rt.placeSnap; updatePlacementUI(); });
+        sub.querySelector("[data-new-type]")?.addEventListener("click", e => promptCreateCustomType(e.currentTarget.dataset.newType));
     }
 
     function updateReticleCoords() {
@@ -1008,6 +1144,9 @@
         if (rt.placeTool === "line" && rt.draftPts.length >= 1) {
             const m = Math.round(lineMeters([...rt.draftPts, [c.lng, c.lat]]));
             extra = ` · <b style="color:#fbbf24">${m}m (${rt.draftPts.length})</b>`;
+        } else if (rt.placeTool === "polygon" && rt.draftPts.length >= 2) {
+            const a = Math.round(polyAreaM2([...rt.draftPts, [c.lng, c.lat]]));
+            extra = ` · <b style="color:#38bdf8">${a}m² (${rt.draftPts.length})</b>`;
         }
         box.innerHTML = `${c.lat.toFixed(5)}, ${c.lng.toFixed(5)}${extra}`;
     }
@@ -1036,13 +1175,18 @@
 
         let item = null;
         if (rt.placeTool === "marker") {
-            const ot = OBJ_META[rt.placeObjType]?.kind === "point" ? rt.placeObjType : "pole6";
+            const ot = getObjMeta(rt.placeObjType)?.kind === "point" ? rt.placeObjType : "pole6";
             item = { id: uid("pt"), projectId: prj.id, type: "point", objType: ot, owner: rt.placeOwner, name: nextItemName(prj.id, ot, rt.placeOwner), pointLabel: ptLbl, coords: rawPt, visible: true, verified: false, createdBy: author, createdAt: new Date().toISOString() };
+        } else if (rt.placeTool === "polygon") {
+            const snapped = snapPoint(rawPt);
+            const pts = rt.draftPts.length >= 3 ? rt.draftPts.slice() : [...rt.draftPts, snapped];
+            if (pts.length < 3) return notify("Poliqon üçün ən azı 3 nöqtə qoyun (+ düyməsi ilə)", "warning");
+            item = { id: uid("pg"), projectId: prj.id, type: "polygon", objType: "polygon", owner: "bcg", name: nextItemName(prj.id, "polygon", "bcg"), pointLabel: ptLbl, coords: pts, visible: true, verified: false, createdBy: author, createdAt: new Date().toISOString() };
         } else {
             const snapped = snapPoint(rawPt);
             const pts = rt.draftPts.length >= 2 ? rt.draftPts.slice() : [...rt.draftPts, snapped];
             if (pts.length < 2) return notify("Ən azı 2 nöqtə qoyun (+ düyməsi ilə)", "warning");
-            const ot = OBJ_META[rt.placeObjType]?.kind === "line" ? rt.placeObjType : "cable24";
+            const ot = getObjMeta(rt.placeObjType)?.kind === "line" ? rt.placeObjType : "cable24";
             item = { id: uid("ln"), projectId: prj.id, type: "line", objType: ot, owner: "bcg", name: nextItemName(prj.id, ot, "bcg"), pointLabel: ptLbl, coords: pts, visible: true, verified: false, createdBy: author, createdAt: new Date().toISOString() };
         }
 
@@ -1050,7 +1194,8 @@
         store.items.push(item);
         saveStore();
         exitPlacement();
-        selectItem(item.id, false);
+        // Əlavə etdikdən sonra seçim pəncərəsi 5 saniyə qalıb avtomatik bağlansın
+        selectItem(item.id, false, 5000, false);
         notify(`Əlavə edildi: ${item.name}`, "success");
     }
 
@@ -1293,13 +1438,13 @@
             const styles = new Map();
 
             const getStyleId = it => {
-                const meta = OBJ_META[it.objType] || OBJ_META.pole6;
+                const meta = getObjMeta(it.objType);
                 if (it.type === "point") {
                     const own = it.owner === "other" ? "other" : "bcg";
-                    const sid = `st_pt_${meta.shape}_${own}`;
+                    const sid = `st_pt_${meta.shape || "square"}_${own}`;
                     if (!styles.has(sid)) {
                         const fn = `files/${sid}.png`;
-                        const b64 = renderPointIconCanvas(meta.shape, own, 48).toDataURL("image/png").split(",")[1];
+                        const b64 = renderPointIconCanvas(meta.shape || "square", own, 48).toDataURL("image/png").split(",")[1];
                         zip.file(fn, b64, { base64: true });
                         styles.set(sid, `<Style id="${sid}"><IconStyle><scale>0.85</scale><Icon><href>${fn}</href></Icon></IconStyle></Style>`);
                     }
@@ -1307,7 +1452,8 @@
                 } else {
                     const sid = `st_ln_${it.objType}`;
                     if (!styles.has(sid)) {
-                        styles.set(sid, `<Style id="${sid}"><LineStyle><color>${hexToKmlColor(meta.color, "ff")}</color><width>${meta.width || 3.5}</width></LineStyle></Style>`);
+                        const col = meta.color || "#3b82f6";
+                        styles.set(sid, `<Style id="${sid}"><LineStyle><color>${hexToKmlColor(col, "ff")}</color><width>${meta.width || 3.5}</width></LineStyle><PolyStyle><color>${hexToKmlColor(col, "44")}</color></PolyStyle></Style>`);
                     }
                     return sid;
                 }
@@ -1326,9 +1472,14 @@
                 const subsXml = Array.from(groups.entries()).map(([subName, list]) => {
                     const pms = list.map(it => {
                         const sid = getStyleId(it);
-                        const geom = it.type === "point"
-                            ? `<Point><coordinates>${it.coords[0]},${it.coords[1]},0</coordinates></Point>`
-                            : `<LineString><tessellate>1</tessellate><coordinates>${it.coords.map(c => `${c[0]},${c[1]},0`).join(" ")}</coordinates></LineString>`;
+                        let geom = "";
+                        if (it.type === "point") geom = `<Point><coordinates>${it.coords[0]},${it.coords[1]},0</coordinates></Point>`;
+                        else if (it.type === "polygon") {
+                            const ring = [...it.coords, it.coords[0]];
+                            geom = `<Polygon><outerBoundaryIs><LinearRing><coordinates>${ring.map(c => `${c[0]},${c[1]},0`).join(" ")}</coordinates></LinearRing></outerBoundaryIs></Polygon>`;
+                        } else {
+                            geom = `<LineString><tessellate>1</tessellate><coordinates>${it.coords.map(c => `${c[0]},${c[1]},0`).join(" ")}</coordinates></LineString>`;
+                        }
                         const lbl = it.type === "line" ? `${it.name} (${Math.round(lineMeters(it.coords))} m)` : it.name;
                         return `<Placemark><name>${esc(lbl)}</name><styleUrl>#${sid}</styleUrl>${geom}</Placemark>`;
                     }).join("");
@@ -1393,32 +1544,37 @@
        ======================================================================== */
     function handleMapClick(e) {
         if (rt.mode !== "field") return false;
+        // Xəritənin istənilən yerinə toxunduqda sol panel avtomatik bağlansın
+        if (!document.body.classList.contains("saha-side-closed")) {
+            setSahaSideClosed(true);
+        }
         const pt = [Number(e.lngLat.lng.toFixed(6)), Number(e.lngLat.lat.toFixed(6))];
 
-        if (rt.placing && rt.placeTool === "line") {
+        if (rt.placing && (rt.placeTool === "line" || rt.placeTool === "polygon")) {
             rt.draftPts.push(snapPoint(pt));
-            updateReticleCoords(); refreshMap();
+            updatePlacementUI(); updateReticleCoords(); refreshMap();
             return true;
-        }
-        if (rt.editingId) {
-            const ed = store.items.find(x => x.id === rt.editingId);
-            if (ed && ed.type === "line") {
-                ed.coords.push(snapPoint(pt));
-                saveStore(); refreshMap(); openEditWin(ed.id);
-                return true;
-            }
         }
         const m = window.map;
         if (m) {
-            // Ümumi zoom-da yığılmış klaster nöqtəsinə klikləyəndə ora yaxınlaş
             const clHits = m.queryRenderedFeatures(e.point, { layers: ["saha-cluster-dot", "saha-cluster-ring", "saha-cluster-lbl"].filter(l => m.getLayer(l)) });
             if (clHits.length && clHits[0].geometry?.coordinates) {
                 m.flyTo({ center: clHits[0].geometry.coordinates, zoom: 16.8, duration: 700 });
                 return true;
             }
-            const hits = m.queryRenderedFeatures(e.point, { layers: ["saha-points", "saha-lines-solid", "saha-lines-dash"].filter(l => m.getLayer(l)) });
+            const hits = m.queryRenderedFeatures(e.point, { layers: ["saha-points", "saha-lines-solid", "saha-lines-dash", "saha-polys-fill"].filter(l => m.getLayer(l)) });
             if (hits.length && hits[0].properties?.id) {
-                selectItem(hits[0].properties.id, false);
+                // Nöqtə/obyekt üzərinə klik edəndə Edit və xəritədə sürüşdürmə dərhal aktiv olsun
+                selectItem(hits[0].properties.id, false, 0, true);
+                return true;
+            }
+        }
+        if (rt.editingId && !document.getElementById("sahaEditWin")?.hidden) {
+            const ed = store.items.find(x => x.id === rt.editingId);
+            if (ed && (ed.type === "line" || ed.type === "polygon")) {
+                pushUndo();
+                ed.coords.push(snapPoint(pt));
+                saveStore(); refreshMap(); openEditWin(ed.id);
                 return true;
             }
         }
@@ -1510,13 +1666,29 @@
             if (!window.map) return;
             const c = window.map.getCenter();
             rt.draftPts.push(snapPoint([Number(c.lng.toFixed(6)), Number(c.lat.toFixed(6))]));
-            updateReticleCoords(); refreshMap();
+            updatePlacementUI(); updateReticleCoords(); refreshMap();
         };
         document.getElementById("mmPlaceUndoPt").onclick = () => {
             if (!rt.draftPts.length) return notify("Geri alınacaq nöqtə yoxdur", "info");
             rt.draftPts.pop();
-            updateReticleCoords(); refreshMap();
+            updatePlacementUI(); updateReticleCoords(); refreshMap();
         };
+        document.getElementById("mmCopyCoordBtn").onclick = async () => {
+            if (!window.map) return;
+            const c = window.map.getCenter();
+            const txt = `${c.lat.toFixed(6)}, ${c.lng.toFixed(6)}`;
+            try { await navigator.clipboard.writeText(txt); } catch (_) {}
+            notify(`Kopyalandı: ${txt}`, "success");
+        };
+        const goCoordNow = () => {
+            const inp = document.getElementById("mmGoCoordInp");
+            const pt = parseCoordInput(inp?.value);
+            if (!pt) return notify("Düzgün koordinat yazın (məs. 40.4093, 49.8671)", "warning");
+            window.map?.flyTo({ center: pt, zoom: Math.max(window.map.getZoom(), 17.5), duration: 650 });
+            notify(`Konuma gedildi: ${pt[1].toFixed(5)}, ${pt[0].toFixed(5)}`, "success");
+        };
+        document.getElementById("mmGoCoordBtn").onclick = goCoordNow;
+        document.getElementById("mmGoCoordInp").onkeydown = e => { if (e.key === "Enter") goCoordNow(); };
         document.querySelectorAll("#mmArcTools .mm-arc-btn").forEach(b => b.onclick = () => {
             rt.placeTool = b.dataset.tool;
             rt.draftPts = [];
@@ -1590,10 +1762,10 @@
                 ed.coords = p;
                 const el = document.getElementById("edMeas");
                 if (el) el.textContent = `Lat: ${p[1].toFixed(6)} · Lng: ${p[0].toFixed(6)}`;
-            } else if (ed.type === "line") {
+            } else if (ed.type === "line" || ed.type === "polygon") {
                 ed.coords[rt.draggingVert.idx] = p;
                 const el = document.getElementById("edMeas");
-                if (el) el.textContent = `Uzunluq: ${Math.round(lineMeters(ed.coords))} m`;
+                if (el) el.textContent = ed.type === "line" ? `Uzunluq: ${Math.round(lineMeters(ed.coords))} m` : `Sahə: ${Math.round(polyAreaM2(ed.coords))} m²`;
             }
             refreshMap();
         };
