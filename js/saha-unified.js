@@ -812,8 +812,8 @@
                 const subIsOpen = Boolean(prj.subOpen && prj.subOpen[subName]); // standart yığılı (collapsed ▸)
 
                 const itemsHtml = subIsOpen ? `<div class="saha-node-items">${list.map(it => {
-                    const extra = it.type === "line" ? ` — ${Math.round(lineMeters(it.coords))} m` : "";
-                    return `<div class="saha-node ${rt.selectedId === it.id ? "selected" : ""}" data-item="${it.id}">
+                    const extra = it.type === "line" ? ` — ${Math.round(lineMeters(it.coords))} m` : (it.type === "polygon" ? ` — ${Math.round(polyAreaM2(it.coords))} m²` : "");
+                    return `<div class="saha-node saha-node-itemrow ${rt.selectedId === it.id ? "selected" : ""}" data-item="${it.id}">
                         <input type="checkbox" data-item-cb="${it.id}" ${it.visible !== false ? "checked" : ""}>
                         ${inlineIconSvg(it.objType, it.owner)}
                         <span class="saha-node-lbl">${esc(it.name)}${extra}</span>
@@ -822,11 +822,12 @@
                 }).join("")}</div>` : "";
 
                 return `<div>
-                    <div class="saha-node" data-sub-toggle="${prj.id}||${esc(subName)}">
+                    <div class="saha-node saha-node-subrow" data-sub-toggle="${prj.id}||${esc(subName)}">
                         <span class="saha-caret">${subIsOpen ? "▾" : "▸"}</span>
                         <input type="checkbox" data-sub-cb="${prj.id}||${esc(subName)}" ${allVis ? "checked" : ""} data-indet="${someVis ? "1" : "0"}">
                         ${inlineIconSvg(first.objType, first.owner)}
-                        <span class="saha-node-lbl">${esc(subName)} (${metric})</span>
+                        <span class="saha-node-lbl">${esc(subName)}</span>
+                        <span class="saha-sub-metric">${metric}</span>
                         <button class="saha-node-del" data-sub-del="${prj.id}||${esc(subName)}" title="Alt-qovluğu sil"><i class="fa-solid fa-trash"></i></button>
                     </div>
                     ${itemsHtml}
@@ -836,7 +837,7 @@
             const canVerify = rbac().can("verifyMap");
             const canKmz = rbac().can("kmzExport");
             return `<div>
-                <div class="saha-node ${isAct ? "active-proj" : ""}" data-prj-row="${prj.id}">
+                <div class="saha-node saha-node-proj ${isAct ? "active-proj" : ""}" data-prj-row="${prj.id}">
                     <span class="saha-caret" data-prj-toggle="${prj.id}">${prj.open !== false ? "▾" : "▸"}</span>
                     <input type="checkbox" data-prj-cb="${prj.id}" ${prj.visible !== false ? "checked" : ""}>
                     <i class="fa-solid fa-folder" style="color:${prj.verified ? "#4ade80" : (isAct ? "#fbbf24" : "#9aa0a6")}"></i>

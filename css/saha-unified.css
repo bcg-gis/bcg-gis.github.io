@@ -126,10 +126,12 @@ body[data-workspace-mode="status"] .saha-modal-bg {
     max-width: 78vw;
     z-index: 645;
     flex-direction: column;
-    background: #202124;
+    background: rgba(15, 23, 42, 0.50);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
     color: #f1f3f4;
-    border-right: 1px solid rgba(255, 255, 255, 0.1);
-    box-shadow: 6px 0 24px rgba(0, 0, 0, 0.55);
+    border-right: 1px solid rgba(255, 255, 255, 0.16);
+    box-shadow: 6px 0 24px rgba(0, 0, 0, 0.45);
 }
 body[data-workspace-mode="field"] .saha-side { display: flex; }
 body[data-workspace-mode="field"] .saha-side.collapsed { display: none !important; }
@@ -141,8 +143,8 @@ body[data-workspace-mode="field"] .saha-side.collapsed { display: none !importan
     justify-content: space-between;
     gap: 6px;
     padding: 7px 10px;
-    background: #202124;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(15, 23, 42, 0.45);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
 }
 .saha-top-btn {
     height: 30px;
@@ -197,9 +199,9 @@ body[data-workspace-mode="field"].saha-side-closed .saha-map-float-left {
 
 .saha-picker-box {
     flex: none;
-    padding: 10px 10px 8px;
-    background: #28292e;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+    padding: 9px 10px 8px;
+    background: rgba(15, 23, 42, 0.42);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
     display: flex;
     flex-direction: column;
     gap: 6px;
@@ -254,6 +256,7 @@ body[data-workspace-mode="field"].saha-side-closed .saha-map-float-left {
     line-height: 1.5;
 }
 
+/* 3 SƏVİYYƏLİ AYDIN İYERARXİYA: 1) Əsas Layihə → 2) Material Alt-Qovluğu → 3) Daxili Obyekt */
 .saha-node {
     display: flex;
     align-items: center;
@@ -266,9 +269,69 @@ body[data-workspace-mode="field"].saha-side-closed .saha-map-float-left {
     border: 1px solid transparent;
     user-select: none;
 }
-.saha-node:hover { background: rgba(255, 255, 255, 0.07); }
-.saha-node.active-proj { background: rgba(245, 158, 11, 0.14); border-color: rgba(245, 158, 11, 0.45); }
-.saha-node.selected { background: rgba(56, 189, 248, 0.18); border-color: rgba(56, 189, 248, 0.55); }
+.saha-node:hover { background: rgba(255, 255, 255, 0.10); }
+
+/* Səviyyə 1: Əsas Layihə */
+.saha-node.saha-node-proj {
+    padding: 7px 7px;
+    margin-top: 3px;
+    background: rgba(15, 23, 42, 0.65);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-left: 3.5px solid #94a3b8;
+    font-size: 13.5px;
+    font-weight: 800;
+    color: #ffffff;
+}
+.saha-node.saha-node-proj.active-proj {
+    background: rgba(245, 158, 11, 0.22);
+    border-color: rgba(251, 191, 36, 0.55);
+    border-left: 3.5px solid #fbbf24;
+}
+
+/* Səviyyə 2: Material Alt-Qovluğu */
+.saha-node-sub {
+    margin: 4px 0 4px 12px;
+    padding-left: 8px;
+    border-left: 2px solid rgba(56, 189, 248, 0.5);
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+.saha-node.saha-node-subrow {
+    padding: 5px 6px;
+    background: rgba(56, 189, 248, 0.12);
+    border: 1px solid rgba(56, 189, 248, 0.22);
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #bae6fd;
+}
+.saha-sub-metric {
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: rgba(251, 191, 36, 0.2);
+    color: #fde68a;
+    font-size: 11px;
+    font-weight: 800;
+    flex: none;
+}
+
+/* Səviyyə 3: Materialın içindəki ayrı-ayrı obyektlər */
+.saha-node-items {
+    margin: 2px 0 3px 14px;
+    padding-left: 8px;
+    border-left: 1.5px dashed rgba(255, 255, 255, 0.28);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+.saha-node.saha-node-itemrow {
+    padding: 3px 6px;
+    background: rgba(15, 23, 42, 0.38);
+    font-size: 11.5px;
+    font-weight: 500;
+    color: #cbd5e1;
+}
+.saha-node.selected { background: rgba(56, 189, 248, 0.28); border-color: rgba(56, 189, 248, 0.7); color: #ffffff; }
 .saha-node input[type="checkbox"] {
     width: 15px;
     height: 15px;
@@ -296,19 +359,6 @@ body[data-workspace-mode="field"].saha-side-closed .saha-map-float-left {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    font-weight: 600;
-}
-.saha-node-sub {
-    padding-left: 18px;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-}
-.saha-node-items {
-    padding-left: 20px;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
 }
 .saha-glyph-svg {
     width: 16px;
@@ -348,8 +398,8 @@ body[data-user-role="view"] #sahaNewProjBtn {
 .saha-side-foot {
     flex: none;
     padding: 8px 10px;
-    background: #28292e;
-    border-top: 1px solid rgba(255, 255, 255, 0.09);
+    background: rgba(15, 23, 42, 0.45);
+    border-top: 1px solid rgba(255, 255, 255, 0.12);
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
