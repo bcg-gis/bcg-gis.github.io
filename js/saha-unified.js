@@ -463,7 +463,7 @@
         const m = window.map;
         if (!m || !m.isStyleLoaded?.()) return false;
         const addSrc = id => { if (!m.getSource(id)) m.addSource(id, { type: "geojson", data: { type: "FeatureCollection", features: [] } }); };
-        ["saha-polys-src", "saha-lines-src", "saha-pts-src", "saha-lbls-src", "saha-cluster-src", "saha-faults-src", "saha-draft-src", "saha-verts-src", "saha-target-src", "saha-myloc-src"].forEach(addSrc);
+        ["saha-polys-src", "saha-lines-src", "saha-pts-src", "saha-lbls-src", "saha-mufta-pts-src", "saha-mufta-lbls-src", "saha-cluster-src", "saha-faults-src", "saha-draft-src", "saha-verts-src", "saha-target-src", "saha-myloc-src"].forEach(addSrc);
 
         const addLyr = def => { if (!m.getLayer(def.id)) m.addLayer(def); };
         const DETAIL_MIN_ZOOM = 14.2;
@@ -489,9 +489,13 @@
             }
         });
 
-        // Fərdi nöqtələr (zoom >= 8 — HOME və Optikçi xəritəsində uzaqdan da görünsün) + mətnlər (zoom >= 12)
+        // Fərdi nöqtələr (zoom >= 8) + mətnlər (zoom >= 12)
         addLyr({ id: "saha-points", type: "symbol", source: "saha-pts-src", minzoom: 8, layout: { "icon-image": ["get", "icon"], "icon-size": ["case", ["==", ["get", "selected"], true], 1.25, 0.95], "icon-allow-overlap": true } });
         addLyr({ id: "saha-labels", type: "symbol", source: "saha-lbls-src", minzoom: 12, layout: { "icon-image": ["get", "lblImg"], "icon-offset": [0, -22], "icon-allow-overlap": true } });
+
+        // Optik Muftalar: BÜTÜN zoom səviyyələrində öz dəqiq koordinatında adı ilə birlikdə qalır (heç vaxt bir yerə yığılmır!)
+        addLyr({ id: "saha-mufta-points", type: "symbol", source: "saha-mufta-pts-src", layout: { "icon-image": ["get", "icon"], "icon-size": ["case", ["==", ["get", "selected"], true], 1.25, 1.0], "icon-allow-overlap": true } });
+        addLyr({ id: "saha-mufta-labels", type: "symbol", source: "saha-mufta-lbls-src", layout: { "icon-image": ["get", "lblImg"], "icon-offset": [0, -22], "icon-allow-overlap": true } });
 
         // Ümumi zoom (zoom < 14.2): Yalnız nöqtə adı çıxır
         addLyr({ id: "saha-cluster-ring", type: "circle", source: "saha-cluster-src", maxzoom: DETAIL_MIN_ZOOM, paint: { "circle-radius": 14, "circle-color": "rgba(245,158,11,0.24)", "circle-stroke-width": 2.5, "circle-stroke-color": "#fbbf24" } });
@@ -535,10 +539,10 @@
         const isOptic = rbac().getRole() === "optic";
         const isFieldRole = rbac().getRole() === "field";
         const visProjIds = new Set(store.projects.filter(p => p.visible !== false && p.pmoId !== "optic_mufta" && p.name !== "Optik Muftalar").map(p => p.id));
-        const pts = [], lbls = [], lines = [], polys = [];
+        const pts = [], lbls = [], muftaPts = [], muftaLbls = [], lines = [], polys = [];
         const projCoordsMap = new Map();
 
-        const showInventoryOnMap = !isHome || activeAdminHomeTab === "projects" || activeAdminHomeTab === "mufta";
+        const showInventoryOnMap = !isHome || activeAdminHomeTab === "projects" || activeAdminHomeTab === "pending";
         if (showInventoryOnMap) {
             store.items.forEach(it => {
                 const isMuftaItem = /^mufta/i.test(it.objType || "") || it.sourceRole === "optic";
@@ -549,13 +553,31 @@
                 } else if (isFieldRole) {
                     // Sahə mühəndisi yalnız öz layihə işlərini görür — optikçinin muftalarını yox
                     if (it.sourceRole === "optic" || !visProjIds.has(it.projectId)) return;
+                } else if (isHome) {
+                    if (activeAdminHomeTab === "projects") {
+                        // İnventar tabında: təsdiqlənmiş layihələr + BÜTÜN optik muftalar (təsdiqsiz)
+                        if (!isMuftaItem && it.approvalStatus !== "map_ok" && !it.verified) return;
+                        if (!isMuftaItem && !visProjIds.has(it.projectId)) return;
+                    } else if (activeAdminHomeTab === "pending") {
+                        // Təsdiq tabında: yalnız təsdiq gözləyən sahə obyektləri
+                        if (isMuftaItem || it.approvalStatus === "map_ok" || it.verified) return;
+                    }
                 } else {
-                    if (!isHome && !visProjIds.has(it.projectId)) return;
-                    if (isHome && activeAdminHomeTab === "mufta" && !isMuftaItem) return;
+                    if (!visProjIds.has(it.projectId)) return;
                 }
                 const meta = getObjMeta(it.objType);
                 const subName = resolveSubGroup(it.objType, it.owner);
                 const sel = it.id === rt.selectedId;
+
+                if (isMuftaItem && it.type === "point" && Array.isArray(it.coords)) {
+                    // Muftalar HEÇ VAXT bir yerə (klasterə) yığılmır — vurulduğu yerdə adı + BCG/AZRC ilə qalır!
+                    const ownTag = it.owner === "other" ? "AZRC" : "BCG";
+                    const mLabel = `${it.name} (${ownTag})`;
+                    muftaPts.push({ type: "Feature", geometry: { type: "Point", coordinates: it.coords }, properties: { id: it.id, icon: ensureMapIcon(meta.shape || "circle", it.owner || "bcg"), selected: sel } });
+                    muftaLbls.push({ type: "Feature", geometry: { type: "Point", coordinates: it.coords }, properties: { id: it.id, lblImg: ensureLabelImg(`mft_${it.id}`, mLabel) } });
+                    return;
+                }
+
                 if (!projCoordsMap.has(it.projectId)) projCoordsMap.set(it.projectId, []);
 
                 if (it.type === "point" && Array.isArray(it.coords)) {
@@ -604,6 +626,8 @@
 
         m.getSource("saha-pts-src").setData({ type: "FeatureCollection", features: pts });
         m.getSource("saha-lbls-src").setData({ type: "FeatureCollection", features: lbls });
+        m.getSource("saha-mufta-pts-src")?.setData({ type: "FeatureCollection", features: muftaPts });
+        m.getSource("saha-mufta-lbls-src")?.setData({ type: "FeatureCollection", features: muftaLbls });
         m.getSource("saha-lines-src").setData({ type: "FeatureCollection", features: lines });
         m.getSource("saha-polys-src").setData({ type: "FeatureCollection", features: polys });
 
@@ -667,8 +691,8 @@
             features: sub?.coords ? [{ type: "Feature", geometry: { type: "Point", coordinates: sub.coords }, properties: { lblImg: ensureLabelImg(`tgt_${sub.id}`, sub.label) } }] : []
         });
 
-        // Aktiv optik qəzalar — YALNIZ HOME-da aktiv görünür (Sahə və Optikçi xəritəsinə qarışmır!)
-        const showFaults = isHome && (activeAdminHomeTab === "daily" || activeAdminHomeTab === "projects");
+        // Aktiv optik qəzalar — YALNIZ HOME → Qəza / Gündəlik tabında görünür (İnventar-da QƏZA OLMUR!)
+        const showFaults = isHome && activeAdminHomeTab === "daily";
         const faultFeats = showFaults ? (store.faults || []).filter(f => f && f.status === "active" && Number.isFinite(Number(f.lat)) && Number.isFinite(Number(f.lng))).map(f => ({
             type: "Feature",
             geometry: { type: "Point", coordinates: [Number(f.lng), Number(f.lat)] },
@@ -812,7 +836,7 @@
                 <div class="ah-tabs" id="ahTabs">
                     <button class="ah-tab" id="ahDrawerToggle" title="Siyahını aç/bağla"><i class="fa-solid fa-bars"></i></button>
                     <button class="ah-tab active" data-ahtab="projects"><i class="fa-solid fa-boxes-stacked"></i> İnventar <span class="ah-cnt" id="ahCntProj">0</span></button>
-                    <button class="ah-tab" data-ahtab="mufta"><i class="fa-solid fa-plug"></i> Mufta <span class="ah-cnt" id="ahCntMufta">0</span></button>
+                    <button class="ah-tab" data-ahtab="pending"><i class="fa-solid fa-clipboard-check" style="color:#fbbf24"></i> Təsdiq <span class="ah-cnt" id="ahCntPend">0</span></button>
                     <button class="ah-tab" data-ahtab="daily"><i class="fa-solid fa-triangle-exclamation" style="color:#fca5a5"></i> Qəza / Gündəlik <span class="ah-cnt" id="ahCntFault">0</span></button>
                     <button class="ah-tab" id="ahRefreshBtn" style="border-color:rgba(74,222,128,0.45);color:#4ade80" title="Bazadan yenilə"><i class="fa-solid fa-rotate"></i></button>
                 </div>
@@ -922,7 +946,7 @@
                     <div class="saha-node saha-node-itemrow ${rt.selectedId === it.id ? "selected" : ""}" data-item="${it.id}">
                         <input type="checkbox" data-item-cb="${it.id}" ${it.visible !== false ? "checked" : ""}>
                         ${inlineIconSvg(it.objType, it.owner)}
-                        <span class="saha-node-lbl">${idx + 1}. ${esc(it.name)}${it.handedTo ? ` · ${esc(it.handedTo)}` : ""}</span>
+                        <span class="saha-node-lbl">${idx + 1}. ${esc(it.name)} (${it.owner === "other" ? "AZRC" : "BCG"})${it.handedTo ? ` · ${esc(it.handedTo)}` : ""}</span>
                         ${canModifyItem(it) ? `<button class="saha-node-del" data-item-del="${it.id}" title="Sil"><i class="fa-solid fa-trash"></i></button>` : ""}
                     </div>`).join("")
                     : `<div class="saha-tree-empty" style="padding:8px 10px">Hələ mufta əlavə edilməyib. <b>+📍</b> ilə əlavə edin.</div>`
@@ -1355,7 +1379,7 @@
             const mfts = [["mufta12", "Mufta 12"], ["mufta24", "Mufta 24"], ["mufta48", "Mufta 48"]];
             if (!["mufta12", "mufta24", "mufta48"].includes(rt.placeObjType)) rt.placeObjType = "mufta24";
             sub.innerHTML = mfts.map(([k, l]) => `<button class="mm-place-chip ${rt.placeObjType === k ? "active" : ""}" data-ot="${k}">${l}</button>`).join("")
-                + `<button class="mm-place-chip ${rt.placeOwner === "bcg" ? "active" : ""}" data-own="1">${rt.placeOwner === "bcg" ? "□ BCG (mufta)" : "■ Başqa (Mövcud)"}</button>`;
+                + `<button class="mm-place-chip ${rt.placeOwner === "bcg" ? "active" : ""}" data-own="1">${rt.placeOwner === "bcg" ? "□ BCG" : "■ AZRC"}</button>`;
         } else if (rt.placeTool === "optic_fault") {
             sub.innerHTML = `<span class="mm-place-chip active" style="background:#dc2626;color:#fff;border-color:#fca5a5">🚨 Qəza yeri — qırmızı pin-i dəqiq nöqtəyə gətirib OK basın</span>`;
         } else if (rt.placeTool === "marker") {
@@ -1558,6 +1582,30 @@
         });
     }
 
+    function dataUrlToJpegFile(dataUrl, baseName = "photo") {
+        try {
+            const parts = String(dataUrl).split(",");
+            const bin = atob(parts[1] || "");
+            const arr = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+            return new File([arr], `${baseName}.jpg`, { type: "image/jpeg" });
+        } catch (_) { return null; }
+    }
+
+    function normalizePhotoUrls(raw) {
+        if (!raw) return [];
+        if (Array.isArray(raw)) return raw.filter(x => typeof x === "string" && x.trim().length > 5);
+        if (typeof raw === "string") {
+            const s = raw.trim();
+            if (!s) return [];
+            if (s.startsWith("[")) {
+                try { const p = JSON.parse(s); return Array.isArray(p) ? p.filter(Boolean) : []; } catch (_) {}
+            }
+            return [s];
+        }
+        return [];
+    }
+
     function openPhotoLightbox(url) {
         if (!url) return;
         const ov = document.createElement("div");
@@ -1569,11 +1617,15 @@
     }
 
     function renderPhotoStrip(urls) {
-        const list = Array.isArray(urls) ? urls.filter(Boolean) : [];
+        const list = normalizePhotoUrls(urls);
         if (!list.length) return "";
-        return `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:5px">${list.map((u, i) => `
-            <img src="${esc(u)}" data-photo-view="${esc(u)}" alt="Foto ${i + 1}" title="Böyütmək üçün klikləyin"
-                 style="width:58px;height:58px;object-fit:cover;border-radius:7px;border:1px solid rgba(255,255,255,0.22);cursor:pointer;background:#0f172a">`).join("")}</div>`;
+        return `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">${list.map((u, i) => `
+            <div style="position:relative;display:inline-flex">
+                <img src="${esc(u)}" data-photo-view="${esc(u)}" alt="Foto ${i + 1}" title="Böyütmək üçün klikləyin"
+                     onerror="this.style.display='none';this.nextElementSibling.style.display='inline-flex'"
+                     style="width:64px;height:64px;object-fit:cover;border-radius:7px;border:1px solid rgba(255,255,255,0.28);cursor:pointer;background:#0f172a">
+                <a href="${esc(u)}" target="_blank" rel="noopener" style="display:none;align-items:center;padding:4px 8px;border-radius:6px;background:rgba(56,189,248,0.18);color:#38bdf8;font-size:11px;text-decoration:none">📷 Şəkil ${i + 1}</a>
+            </div>`).join("")}</div>`;
     }
 
     function bindPhotoClicks(container) {
@@ -1588,20 +1640,21 @@
         const db = getDbApi();
         if (!fileList || !fileList.length) return urls;
         for (const f of Array.from(fileList)) {
+            // Əvvəlcə telefon fotosunu (HEIC/böyük JPG) universal kiçik JPEG-ə çevir ki, həm telefonda, həm kompüterdə 100% açılsın!
+            const compressedUrl = await compressImageToDataUrl(f, 960, 0.72);
+            const jpgFile = compressedUrl ? (dataUrlToJpegFile(compressedUrl, "img") || f) : f;
             let uploaded = null;
             if (db && navigator.onLine) {
                 try {
-                    uploaded = await db.uploadFieldPhoto(f, folder);
+                    uploaded = await db.uploadFieldPhoto(jpgFile, folder);
                 } catch (err) {
-                    console.warn("Supabase field-photos yükləmə xətası, sıxılmış foto istifadə olunur:", err);
+                    console.warn("Supabase field-photos yükləmə xətası, sıxılmış foto bazaya yazılır:", err);
                 }
             }
             if (uploaded) {
                 urls.push(uploaded);
-            } else {
-                // Storage bucket icazəsi və ya şəbəkə xətası olarsa belə foto İTMƏSİN — sıxılıb bazaya yazılır!
-                const fallbackDataUrl = await compressImageToDataUrl(f, 960, 0.72);
-                if (fallbackDataUrl) urls.push(fallbackDataUrl);
+            } else if (compressedUrl) {
+                urls.push(compressedUrl);
             }
         }
         return urls;
@@ -1810,16 +1863,16 @@
                     <option value="mufta48" ${presetKind === "mufta48" ? "selected" : ""}>Mufta 48</option>
                 </select>
             </div>
-            <div class="saha-field"><span>Mülkiyyət</span>
+            <div class="saha-field"><span>Şəbəkə / Mülkiyyət</span>
                 <select class="saha-sel" id="omOwner">
-                    <option value="bcg" ${presetOwner !== "other" ? "selected" : ""}>□ BCG (subfolder: mufta)</option>
-                    <option value="other" ${presetOwner === "other" ? "selected" : ""}>■ Başqa (subfolder: Mövcud mufta)</option>
+                    <option value="bcg" ${presetOwner !== "other" ? "selected" : ""}>□ BCG</option>
+                    <option value="other" ${presetOwner === "other" ? "selected" : ""}>■ AZRC</option>
                 </select>
             </div>
-            <div class="saha-field"><span>Kimə təhvil verildi (handed_to)</span><input class="saha-sel" id="omHanded" placeholder="Məs. Əli / Briqada 2"></div>
-            <div class="saha-field"><span>Foto (field-photos)</span><input type="file" id="omPhoto" accept="image/*" multiple style="font-size:11.5px;color:#cbd5e1"></div>
+            <div class="saha-field"><span>Kimə təhvil verildi</span><input class="saha-sel" id="omHanded" placeholder="Məs. Əli / Briqada 2"></div>
+            <div class="saha-field"><span>Foto əlavə et</span><input type="file" id="omPhoto" accept="image/*" multiple style="font-size:11.5px;color:#cbd5e1"></div>
             <div class="saha-field"><span>Qeyd</span><input class="saha-sel" id="omNote" placeholder="Lif sayı / qaynaq qeydi"></div>
-            <button class="saha-foot-btn primary" id="omSendBtn" style="width:100%"><i class="fa-solid fa-check"></i> Birbaşa Bazaya Yaz (map_ok)</button>`, body => {
+            <button class="saha-foot-btn primary" id="omSendBtn" style="width:100%"><i class="fa-solid fa-check"></i> HOME-a Göndər (Təsdiqsiz)</button>`, body => {
             body.querySelector("#omSendBtn").onclick = async () => {
                 const btn = body.querySelector("#omSendBtn");
                 btn.disabled = true; btn.textContent = "Yazılır...";
@@ -2117,88 +2170,175 @@
         const canAdmin = rbac().can("verifyMap");
         const canKmz = rbac().can("kmzExport");
 
-        const projsWithItems = store.projects.filter(p => {
-            if (p.pmoId === "optic_mufta" || p.name === "Optik Muftalar") return false;
-            return store.items.some(it => it.projectId === p.id);
+        const fieldProjs = store.projects.filter(p => p.pmoId !== "optic_mufta" && p.name !== "Optik Muftalar");
+        // Bitmiş / Təsdiqlənmiş sahə layihələri (İnventar)
+        const approvedProjs = fieldProjs.filter(p => {
+            const its = store.items.filter(it => it.projectId === p.id && it.sourceRole !== "optic");
+            return its.length > 0 && its.some(it => it.approvalStatus === "map_ok" || it.verified);
+        });
+        // Təsdiq gözləyən sahə layihələri (Təsdiq tabı)
+        const pendingProjs = fieldProjs.filter(p => {
+            const its = store.items.filter(it => it.projectId === p.id && it.sourceRole !== "optic");
+            return its.some(it => it.approvalStatus !== "map_ok" && !it.verified);
         });
         const donePmoProjs = getCompletedStatusProjects();
-        const muftas = store.items.filter(it => /^mufta/i.test(it.objType || "") || it.sourceRole === "optic");
+        const muftas = store.items
+            .filter(it => /^mufta/i.test(it.objType || "") || it.sourceRole === "optic")
+            .slice()
+            .sort((a, b) => String(a.createdAt || "").localeCompare(String(b.createdAt || "")));
         const activeFaults = (store.faults || []).filter(f => f && f.status === "active");
 
         const cP = document.getElementById("ahCntProj");
-        const cM = document.getElementById("ahCntMufta");
+        const cPend = document.getElementById("ahCntPend");
         const cF = document.getElementById("ahCntFault");
-        if (cP) cP.textContent = projsWithItems.length + donePmoProjs.length;
-        if (cM) cM.textContent = muftas.length;
+        if (cP) cP.textContent = approvedProjs.length + donePmoProjs.length;
+        if (cPend) cPend.textContent = pendingProjs.length;
         if (cF) cF.textContent = activeFaults.length;
 
         document.querySelectorAll("#ahTabs .ah-tab[data-ahtab]").forEach(t => t.classList.toggle("active", t.dataset.ahtab === activeAdminHomeTab));
 
         if (activeAdminHomeTab === "projects") {
-            const fieldCards = projsWithItems.map(prj => {
-                const its = store.items.filter(it => it.projectId === prj.id);
-                const pendCnt = its.filter(it => it.approvalStatus !== "map_ok" && !it.verified).length;
+            store.homeOpen = store.homeOpen || { mufta: true, prj: {}, sub: {} };
+
+            // 1) Təsdiqlənmiş Sahə Layihələri — Sol paneldə layihə adı → alt-qovluqlar → obyektlər
+            const approvedTreeHtml = approvedProjs.map(prj => {
+                const its = store.items.filter(it => it.projectId === prj.id && it.sourceRole !== "optic" && (it.approvalStatus === "map_ok" || it.verified));
+                const isOpen = Boolean(store.homeOpen.prj[prj.id]);
                 const groups = new Map();
                 its.forEach(it => {
                     const sub = resolveSubGroup(it.objType, it.owner);
-                    const val = it.type === "line" ? Math.round(lineMeters(it.coords)) : 1;
-                    groups.set(sub, (groups.get(sub) || 0) + val);
+                    if (!groups.has(sub)) groups.set(sub, []);
+                    groups.get(sub).push(it);
                 });
-                const chips = Array.from(groups.entries()).map(([k, v]) => {
-                    const isLn = ["FO 12", "FO 24", "FO 48", "Qazıntı", "Gizli keçid", "Elektrik", "Mis"].includes(k);
-                    return `<span class="ah-chip">${esc(k)}: <b>${v}${isLn ? " m" : ""}</b></span>`;
-                }).join("");
-                const authors = [...new Set(its.map(x => x.createdByName || x.createdBy).filter(Boolean))].join(", ") || "—";
-                return `<div class="ah-card">
-                    <div class="ah-card-top">
-                        <strong>📁 ${esc(prj.name)}</strong>
-                        <span class="ah-badge ${pendCnt ? "pend" : "ok"}">${pendCnt ? `${pendCnt} gözləyir` : "İnventarda ✓"}</span>
+                const orderedSubs = Array.from(groups.keys()).sort((a, b) => {
+                    const ia = SUB_ORDER.indexOf(a), ib = SUB_ORDER.indexOf(b);
+                    return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+                });
+                const subsHtml = isOpen ? `<div class="saha-node-sub">${orderedSubs.map(subName => {
+                    const list = groups.get(subName);
+                    const first = list[0];
+                    const isLineG = OBJ_META[first.objType]?.kind === "line";
+                    const metric = isLineG ? `${Math.round(list.reduce((s, it) => s + lineMeters(it.coords), 0))} m` : `${list.length}`;
+                    const subKey = `${prj.id}||${subName}`;
+                    const subOpen = Boolean(store.homeOpen.sub[subKey]);
+                    const itemsHtml = subOpen ? `<div class="saha-node-items">${list.map(it => `
+                        <div class="saha-node saha-node-itemrow" data-ah-fly-item="${it.id}">
+                            ${inlineIconSvg(it.objType, it.owner)}
+                            <span class="saha-node-lbl">${esc(it.name)}${it.type === "line" ? ` — ${Math.round(lineMeters(it.coords))} m` : ""}</span>
+                        </div>`).join("")}</div>` : "";
+                    return `<div>
+                        <div class="saha-node saha-node-subrow" data-ah-sub-toggle="${esc(subKey)}">
+                            <span class="saha-caret">${subOpen ? "▾" : "▸"}</span>
+                            ${inlineIconSvg(first.objType, first.owner)}
+                            <span class="saha-node-lbl">${esc(subName)}</span>
+                            <span class="saha-sub-metric">${metric}</span>
+                        </div>
+                        ${itemsHtml}
+                    </div>`;
+                }).join("")}</div>` : "";
+
+                return `<div>
+                    <div class="saha-node saha-node-proj" data-ah-prj-toggle="${prj.id}">
+                        <span class="saha-caret">${isOpen ? "▾" : "▸"}</span>
+                        <input type="checkbox" data-ah-prj-cb="${prj.id}" ${prj.visible !== false ? "checked" : ""}>
+                        <i class="fa-solid fa-folder" style="color:#4ade80"></i>
+                        <span class="saha-node-lbl">${esc(prj.name)} ✓</span>
+                        ${canKmz ? `<button class="saha-node-kmz" data-ah-kmz="${prj.id}" title="KMZ endir">KMZ</button>` : ""}
                     </div>
-                    <small style="color:#94a3b8">👤 ${esc(authors)} · ${its.length} obyekt</small>
-                    <div class="ah-chips">${chips}</div>
-                    <div class="ah-actions">
-                        <button class="saha-foot-btn" data-ah-open="${prj.id}"><i class="fa-solid fa-location-dot"></i> Göstər</button>
-                        ${canAdmin && pendCnt ? `<button class="saha-foot-btn primary" data-ah-ok="${prj.id}"><i class="fa-solid fa-check"></i> Təsdiqlə</button>` : ""}
-                        ${canKmz ? `<button class="saha-foot-btn" data-ah-kmz="${prj.id}"><i class="fa-solid fa-file-zipper"></i> KMZ</button>` : ""}
-                    </div>
+                    ${subsHtml}
                 </div>`;
             }).join("");
 
-            // Status-da 100% bitmiş layihələr avtomatik HOME İnventar siyahısına düşür
-            const donePmoCards = donePmoProjs.map(p => `<div class="ah-card done-pmo">
-                <div class="ah-card-top">
-                    <strong>🏆 ${esc(p.name)}</strong>
-                    <span class="ah-badge ok">Status 100% ✓</span>
-                </div>
-                <small style="color:#86efac">Bitmiş PMO layihəsi · ${p.items.length} rayon/qrup</small>
-                <div class="ah-actions">
-                    <button class="saha-foot-btn" data-ah-fly-pmo="${esc(p.id)}"><i class="fa-solid fa-location-dot"></i> Xəritədə göstər</button>
-                </div>
-            </div>`).join("");
+            // 2) Status-da 100% bitmiş PMO layihələri (alt-qovluq kimi rayon/nöqtələri ilə)
+            const donePmoHtml = donePmoProjs.map(p => {
+                const isOpen = Boolean(store.homeOpen.prj[`pmo_${p.id}`]);
+                const subRows = isOpen ? `<div class="saha-node-sub">${(p.items || []).map(r => `
+                    <div class="saha-node saha-node-subrow" data-ah-fly-pmo="${esc(p.id)}">
+                        <i class="fa-solid fa-location-dot" style="color:#4ade80;font-size:11px"></i>
+                        <span class="saha-node-lbl">${esc(r.name || r.pointA || "Rayon")}</span>
+                    </div>`).join("")}</div>` : "";
+                return `<div>
+                    <div class="saha-node saha-node-proj" data-ah-prj-toggle="pmo_${esc(p.id)}">
+                        <span class="saha-caret">${isOpen ? "▾" : "▸"}</span>
+                        <i class="fa-solid fa-trophy" style="color:#4ade80"></i>
+                        <span class="saha-node-lbl">${esc(p.name)}</span>
+                        <span class="saha-sub-metric" style="color:#4ade80">100%</span>
+                    </div>
+                    ${subRows}
+                </div>`;
+            }).join("");
 
-            // Optikçinin əlavə etdiyi muftalar təsdiqsiz birbaşa HOME-a düşür (İnventar tabında da görünür)
-            const opticMuftaSummaryCard = muftas.length ? `<div class="ah-card done-pmo" style="border-left-color:#38bdf8">
-                <div class="ah-card-top">
-                    <strong>🔌 Optik Muftalar (${muftas.length})</strong>
-                    <span class="ah-badge ok">Avtomatik HOME ✓</span>
-                </div>
-                <small style="color:#93c5fd">Optikçi tərəfindən birbaşa əlavə edilib (təsdiqə ehtiyac yoxdur)</small>
-                <div class="ah-actions">
-                    <button class="saha-foot-btn" id="ahOpenMuftaTabBtn"><i class="fa-solid fa-plug"></i> Muftalara bax (${muftas.length})</button>
-                </div>
-            </div>` : "";
+            // 3) Muftalar qovluğu — Optikçinin vurduğu bütün muftalar təsdiqsiz avtomatik bura düşür və xəritədə görünür!
+            const visMuftaCnt = muftas.filter(m => m.visible !== false).length;
+            const allMuftaVis = muftas.length > 0 && visMuftaCnt === muftas.length;
+            const someMuftaVis = visMuftaCnt > 0 && visMuftaCnt < muftas.length;
+            const muftaOpen = store.homeOpen.mufta !== false;
+            const muftaItemsHtml = muftaOpen ? `<div class="saha-node-sub">${
+                muftas.length ? muftas.map((m, idx) => {
+                    const ownTag = m.owner === "other" ? "AZRC" : "BCG";
+                    const pStrip = renderPhotoStrip(m.photoUrls);
+                    return `<div style="margin-bottom:3px">
+                        <div class="saha-node saha-node-itemrow" data-ah-fly-item="${m.id}">
+                            <input type="checkbox" data-ah-item-cb="${m.id}" ${m.visible !== false ? "checked" : ""}>
+                            ${inlineIconSvg(m.objType, m.owner)}
+                            <span class="saha-node-lbl">${idx + 1}. ${esc(m.name)} (${ownTag})${m.handedTo ? ` · ${esc(m.handedTo)}` : ""}</span>
+                        </div>
+                        ${pStrip ? `<div style="padding-left:24px">${pStrip}</div>` : ""}
+                    </div>`;
+                }).join("") : `<div style="color:#94a3b8;font-size:11.5px;padding:6px 10px">Hələ mufta əlavə edilməyib.</div>`
+            }</div>` : "";
 
-            body.innerHTML = (opticMuftaSummaryCard + fieldCards + donePmoCards) || `<div style="color:#94a3b8;padding:14px">İnventarda hələ layihə yoxdur.</div>`;
+            const muftaFolderHtml = `<div style="margin-top:6px">
+                <div class="saha-node saha-node-proj active-proj" data-ah-mufta-toggle="1">
+                    <span class="saha-caret">${muftaOpen ? "▾" : "▸"}</span>
+                    <input type="checkbox" id="ahAllMuftaCb" ${allMuftaVis || !muftas.length ? "checked" : ""} data-indet="${someMuftaVis ? "1" : "0"}">
+                    <i class="fa-solid fa-plug" style="color:#38bdf8"></i>
+                    <span class="saha-node-lbl">Muftalar</span>
+                    <span class="saha-sub-metric">${muftas.length}</span>
+                </div>
+                ${muftaItemsHtml}
+            </div>`;
 
-            body.querySelector("#ahOpenMuftaTabBtn")?.addEventListener("click", () => {
-                activeAdminHomeTab = "mufta";
-                renderAdminHome();
+            body.innerHTML = (approvedTreeHtml + donePmoHtml + muftaFolderHtml) || `<div style="color:#94a3b8;padding:14px">İnventarda hələ bitmiş layihə yoxdur.</div>`;
+            body.querySelectorAll("[data-indet='1']").forEach(cb => { cb.indeterminate = true; });
+            bindPhotoClicks(body);
+
+            body.querySelectorAll("[data-ah-prj-toggle]").forEach(row => row.onclick = e => {
+                if (e.target.closest("input,button")) return;
+                const k = row.dataset.ahPrjToggle;
+                store.homeOpen.prj[k] = !store.homeOpen.prj[k];
+                saveStore(); renderAdminHome();
             });
-
-            // HOME-da qalaraq birbaşa HOME xəritəsində göstər (Sahə rejiminə keçmədən!)
-            body.querySelectorAll("[data-ah-open]").forEach(b => b.onclick = () => {
-                const firstIt = store.items.find(it => it.projectId === b.dataset.ahOpen);
-                if (firstIt) flyHomeToItem(firstIt);
+            body.querySelectorAll("[data-ah-sub-toggle]").forEach(row => row.onclick = e => {
+                if (e.target.closest("input,button")) return;
+                const k = row.dataset.ahSubToggle;
+                store.homeOpen.sub[k] = !store.homeOpen.sub[k];
+                saveStore(); renderAdminHome();
+            });
+            body.querySelector("[data-ah-mufta-toggle]")?.addEventListener("click", e => {
+                if (e.target.closest("input,button")) return;
+                store.homeOpen.mufta = store.homeOpen.mufta === false;
+                saveStore(); renderAdminHome();
+            });
+            body.querySelector("#ahAllMuftaCb")?.addEventListener("change", e => {
+                e.stopPropagation();
+                muftas.forEach(m => { m.visible = e.target.checked; });
+                saveStore(); refreshMap(); renderAdminHome();
+            });
+            body.querySelectorAll("[data-ah-prj-cb]").forEach(cb => cb.onchange = e => {
+                e.stopPropagation();
+                const p = store.projects.find(x => x.id === cb.dataset.ahPrjCb);
+                if (p) { p.visible = cb.checked; saveStore(); refreshMap(); }
+            });
+            body.querySelectorAll("[data-ah-item-cb]").forEach(cb => cb.onchange = e => {
+                e.stopPropagation();
+                const it = store.items.find(x => x.id === cb.dataset.ahItemCb);
+                if (it) { it.visible = cb.checked; saveStore(); refreshMap(); renderAdminHome(); }
+            });
+            body.querySelectorAll("[data-ah-fly-item]").forEach(row => row.onclick = e => {
+                if (e.target.closest("input,button,img,a")) return;
+                const it = store.items.find(x => x.id === row.dataset.ahFlyItem);
+                if (it) flyHomeToItem(it);
             });
             body.querySelectorAll("[data-ah-fly-pmo]").forEach(b => b.onclick = () => {
                 const p = donePmoProjs.find(x => String(x.id) === String(b.dataset.ahFlyPmo));
@@ -2213,6 +2353,44 @@
                 });
                 if (!bd.isEmpty()) window.map.fitBounds(bd, { padding: 70, maxZoom: 15, duration: 700 });
             });
+            body.querySelectorAll("[data-ah-kmz]").forEach(b => b.onclick = e => { e.stopPropagation(); exportToKmz(b.dataset.ahKmz); });
+        } else if (activeAdminHomeTab === "pending") {
+            // TƏSDİQ TABI: Yalnız sahə mühəndislərindən gələn təsdiq gözləyən layihələr
+            body.innerHTML = pendingProjs.length ? pendingProjs.map(prj => {
+                const its = store.items.filter(it => it.projectId === prj.id && it.sourceRole !== "optic" && it.approvalStatus !== "map_ok" && !it.verified);
+                const groups = new Map();
+                its.forEach(it => {
+                    const sub = resolveSubGroup(it.objType, it.owner);
+                    const val = it.type === "line" ? Math.round(lineMeters(it.coords)) : 1;
+                    groups.set(sub, (groups.get(sub) || 0) + val);
+                });
+                const chips = Array.from(groups.entries()).map(([k, v]) => {
+                    const isLn = ["FO 12", "FO 24", "FO 48", "Qazıntı", "Gizli keçid", "Elektrik", "Mis"].includes(k);
+                    return `<span class="ah-chip">${esc(k)}: <b>${v}${isLn ? " m" : ""}</b></span>`;
+                }).join("");
+                const authors = [...new Set(its.map(x => x.createdByName || x.createdBy).filter(Boolean))].join(", ") || "—";
+                const allPhotos = its.flatMap(x => normalizePhotoUrls(x.photoUrls));
+                return `<div class="ah-card">
+                    <div class="ah-card-top">
+                        <strong>📁 ${esc(prj.name)}</strong>
+                        <span class="ah-badge pend">${its.length} gözləyir</span>
+                    </div>
+                    <small style="color:#94a3b8">👤 ${esc(authors)} · ${its.length} obyekt</small>
+                    <div class="ah-chips">${chips}</div>
+                    ${renderPhotoStrip(allPhotos)}
+                    <div class="ah-actions">
+                        <button class="saha-foot-btn" data-ah-open="${prj.id}"><i class="fa-solid fa-location-dot"></i> Göstər</button>
+                        ${canAdmin ? `<button class="saha-foot-btn primary" data-ah-ok="${prj.id}"><i class="fa-solid fa-check"></i> Təsdiqlə</button>` : ""}
+                        ${canKmz ? `<button class="saha-foot-btn" data-ah-kmz="${prj.id}"><i class="fa-solid fa-file-zipper"></i> KMZ</button>` : ""}
+                    </div>
+                </div>`;
+            }).join("") : `<div style="color:#94a3b8;padding:14px">Təsdiq gözləyən sahə layihəsi yoxdur.</div>`;
+
+            bindPhotoClicks(body);
+            body.querySelectorAll("[data-ah-open]").forEach(b => b.onclick = () => {
+                const firstIt = store.items.find(it => it.projectId === b.dataset.ahOpen);
+                if (firstIt) flyHomeToItem(firstIt);
+            });
             body.querySelectorAll("[data-ah-ok]").forEach(b => b.onclick = async () => {
                 const pid = b.dataset.ahOk;
                 const prj = store.projects.find(p => p.id === pid);
@@ -2222,34 +2400,9 @@
                 saveStore();
                 for (const it of its) { if (it.fromDb) syncDbUpdate(it.id, { approval_status: "map_ok" }); }
                 renderAdminHome(); renderLeftTree(); refreshMap();
-                notify(`"${prj?.name}" təsdiqləndi (map_ok) ✓`, "success");
+                notify(`"${prj?.name}" təsdiqləndi və İnventara keçirildi ✓`, "success");
             });
             body.querySelectorAll("[data-ah-kmz]").forEach(b => b.onclick = () => exportToKmz(b.dataset.ahKmz));
-        } else if (activeAdminHomeTab === "mufta") {
-            body.innerHTML = muftas.length ? muftas.map(m => {
-                const prj = store.projects.find(p => p.id === m.projectId);
-                const photoStrip = renderPhotoStrip(m.photoUrls);
-                return `<div class="ah-card">
-                    <div class="ah-card-top">
-                        <strong>🔌 ${esc(m.name)} (${esc(resolveSubGroup(m.objType, m.owner))})</strong>
-                        <span class="ah-badge ok">${m.owner === "other" ? "Mövcud" : "BCG"} · HOME ✓</span>
-                    </div>
-                    <small style="color:#94a3b8">📁 ${esc(prj?.name || "Optik Muftalar")} · 👤 ${esc(m.createdByName || m.createdBy || "Optikçi")} · 🕒 ${fmtTs(m.createdAt)}</small>
-                    <div style="font-size:11.5px;color:#e2e8f0">
-                        ${m.handedTo ? `<b>Təhvil:</b> ${esc(m.handedTo)} · ` : ""}${m.note ? esc(m.note) : ""}
-                    </div>
-                    ${photoStrip}
-                    <div class="ah-actions">
-                        <button class="saha-foot-btn" data-ah-fly-item="${m.id}"><i class="fa-solid fa-location-dot"></i> Xəritədə göstər</button>
-                    </div>
-                </div>`;
-            }).join("") : `<div style="color:#94a3b8;padding:14px">Mufta qeydi yoxdur.</div>`;
-
-            bindPhotoClicks(body);
-            body.querySelectorAll("[data-ah-fly-item]").forEach(b => b.onclick = () => {
-                const it = store.items.find(x => x.id === b.dataset.ahFlyItem);
-                if (it) flyHomeToItem(it);
-            });
         } else {
             const today = new Date().toISOString().slice(0, 10);
             const todayLogs = (store.journal || []).filter(j => j.date === today);
@@ -2495,7 +2648,7 @@
                 m.flyTo({ center: clHits[0].geometry.coordinates, zoom: 16.8, duration: 700 });
                 return true;
             }
-            const hits = m.queryRenderedFeatures(e.point, { layers: ["saha-points", "saha-lines-solid", "saha-lines-dash", "saha-polys-fill"].filter(l => m.getLayer(l)) });
+            const hits = m.queryRenderedFeatures(e.point, { layers: ["saha-mufta-points", "saha-points", "saha-lines-solid", "saha-lines-dash", "saha-polys-fill"].filter(l => m.getLayer(l)) });
             if (hits.length && hits[0].properties?.id) {
                 // Nöqtə/obyekt üzərinə klik edəndə Edit və xəritədə sürüşdürmə dərhal aktiv olsun
                 selectItem(hits[0].properties.id, false, 0, true);
