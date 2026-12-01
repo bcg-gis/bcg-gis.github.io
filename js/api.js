@@ -272,7 +272,8 @@ const api = (() => {
                 const delUsers = getDeletedUsersSet();
                 const localRaw = JSON.parse(localStorage.getItem(USERS_STORAGE_KEY) || "[]");
                 const mergedMap = new Map();
-                [...v.adminUsers, ...(Array.isArray(localRaw) ? localRaw : [])].forEach(u => {
+                // Buluddan gələn yeni istifadəçi, rol və şifrə lokal köhnə keşin üstünə yazılsın (telefonda dərhal işləsin)
+                [...(Array.isArray(localRaw) ? localRaw : []), ...v.adminUsers].forEach(u => {
                     if (!u || !u.email) return;
                     const k = String(u.email).trim().toLowerCase();
                     if (delUsers.has(k) || isLegacyTemplateUser(u)) return;
@@ -403,7 +404,7 @@ const api = (() => {
             if (projectIds.length === 0 && Array.isArray(snapshot?.projects)) {
                 projectIds = snapshot.projects.map(p => p.id).filter(Boolean);
             }
-            await client.from("share_links").upsert({
+            const { error: upErr } = await client.from("share_links").upsert({
                 token: CLOUD_SYNC_TOKEN,
                 project_ids: projectIds,
                 expires_at: null,
@@ -423,8 +424,14 @@ const api = (() => {
                     updatedAt: nowIso
                 }
             }, { onConflict: "token" });
+            if (upErr) {
+                console.warn("syncCloudRegistry upsert xətası:", upErr);
+                return { ok: false, error: upErr };
+            }
+            return { ok: true };
         } catch (e) {
             console.warn("syncCloudRegistry xətası:", e);
+            return { ok: false, error: e };
         }
     }
 
@@ -463,7 +470,11 @@ const api = (() => {
         if (!cleanEmail || !cleanPass) return null;
 
         const list = getAdminUsersList();
-        const found = list.find(u => String(u.email || "").trim().toLowerCase() === cleanEmail);
+        const found = list.find(u => {
+            const em = String(u.email || "").trim().toLowerCase();
+            const nm = String(u.name || "").trim().toLowerCase();
+            return em === cleanEmail || nm === cleanEmail || (em.split("@")[0] === cleanEmail);
+        });
         if (!found) return null;
 
         const storedPass = extractUserPassword(found);
@@ -527,20 +538,16 @@ const api = (() => {
         /* { user } və ya { error: "credentials" | "network" } */
         async signIn(email, password) {
             const cleanEmail = String(email || "").trim();
-            // Reyestr (artıq səhifə açılanda öncədən yüklənməyə başlayıb) və giriş sorğusu PARALEL gedir
-            const registryPromise = pullCloudRegistry().catch(() => null);
+            // Giriş zamanı bulud reyestrini MƏCBURİ (force=true) yenilə ki, yeni əlavə edilən istifadəçi/rol/şifrə telefonda dərhal tanınsın
+            const registryPromise = pullCloudRegistry(true).catch(() => null);
             const authPromise = client.auth.signInWithPassword({ email: cleanEmail, password })
                 .catch(err => ({ data: null, error: err || { message: "network" }, thrown: true }));
             const authRes = await authPromise;
             if (!authRes.error && authRes.data?.user) {
-                // Uğurlu girişdə reyestri gözləmədən dərhal davam et
-                registryPromise.then(() => {
-                    const m = findAdminPanelUser(cleanEmail, password);
-                    markAdminUserLogin(cleanEmail);
-                    if (m) localStorage.setItem(LOCAL_SESSION_KEY, JSON.stringify({ ...m, id: authRes.data.user.id, isLocalUser: false }));
-                });
-                const m0 = findAdminPanelUser(cleanEmail, password);
-                if (m0) localStorage.setItem(LOCAL_SESSION_KEY, JSON.stringify({ ...m0, id: authRes.data.user.id, isLocalUser: false }));
+                await registryPromise;
+                const m = findAdminPanelUser(cleanEmail, password);
+                markAdminUserLogin(cleanEmail);
+                if (m) localStorage.setItem(LOCAL_SESSION_KEY, JSON.stringify({ ...m, id: authRes.data.user.id, isLocalUser: false }));
                 else localStorage.removeItem(LOCAL_SESSION_KEY);
                 return { user: authRes.data.user };
             }
@@ -560,9 +567,9 @@ const api = (() => {
                     return { user: data.user };
                 }
 
-                // Əgər Supabase Auth-da tapılmadısa, amma Admin Paneldə yaradılıbsa (başqa kompüterdə belə):
+                // Əgər Supabase Auth-da tapılmadısa, amma Admin Paneldə yaradılıbsa (başqa kompüter/telefonda belə):
                 if (!localMatch) {
-                    await pullCloudRegistry();
+                    await pullCloudRegistry(true);
                     localMatch = findAdminPanelUser(cleanEmail, password);
                 }
                 if (localMatch) {

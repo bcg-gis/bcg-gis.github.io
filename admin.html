@@ -778,7 +778,11 @@
         function saveUsers(list) {
             localStorage.setItem(USERS_KEY, JSON.stringify(list));
             if (typeof api !== "undefined" && api.syncCloudRegistry) {
-                api.syncCloudRegistry().catch(() => {});
+                api.syncCloudRegistry().then(res => {
+                    if (res && res.ok === false) {
+                        toast("⚠️ Buluda yazıla bilmədi — əsas saytda Admin kimi daxil olun və səhifəni yeniləyin");
+                    }
+                }).catch(() => {});
             }
         }
 
