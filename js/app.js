@@ -425,11 +425,12 @@ function setThemeMenu(open) {
     $("themeBtn").setAttribute("aria-expanded", open);
 }
 
-/* GİRİŞ & 4-ROLLU RBAC SİSTEMİ (admin | pmo | field | view) */
+/* GİRİŞ & 5-ROLLU RBAC SİSTEMİ (admin | pmo | field | optic | view) */
 function normalizeUserRole(raw) {
     const r = String(raw || "").trim().toLowerCase();
     if (r === "admin") return "admin";
     if (r === "pmo" || r === "editor" || r === "manager") return "pmo";
+    if (r === "optic" || r === "optik") return "optic";
     if (r === "field" || r === "engineer") return "field";
     return "view";
 }
@@ -437,6 +438,7 @@ const getUserRole = () => normalizeUserRole(state.role);
 const isAdmin = () => getUserRole() === "admin";
 const isPmoRole = () => getUserRole() === "pmo";
 const isFieldRole = () => getUserRole() === "field";
+const isOpticRole = () => getUserRole() === "optic";
 const isViewer = () => getUserRole() === "view";
 
 window.BCG_RBAC = {
@@ -444,25 +446,28 @@ window.BCG_RBAC = {
     getRole: getUserRole,
     getUserName: () => state.user?.name || state.user?.email || "İstifadəçi",
     getUserEmail: () => state.user?.email || "",
-    label: role => ({ admin: "GIS Admin", pmo: "PMO Excel", field: "Mühəndis", view: "Baxış" }[normalizeUserRole(role)] || "Baxış"),
+    label: role => ({ admin: "GIS Admin", pmo: "PMO Excel", field: "Mühəndis", optic: "Optikçi", view: "Baxış" }[normalizeUserRole(role)] || "Baxış"),
     can(perm) {
         const r = getUserRole();
         const matrix = {
             adminPanel:     r === "admin",
             viewStatus:     r === "admin" || r === "pmo" || r === "view",
+            viewHome:       r === "admin" || r === "pmo" || r === "view",
+            viewField:      r === "field" || r === "optic",
             editStatus:     r === "pmo",
             writeExcel:     r === "pmo",
             undoExcel:      r === "pmo",
             editMaterials:  r === "pmo",
-            viewJournal:    r === "admin" || r === "pmo" || r === "field",
+            viewJournal:    r === "admin" || r === "pmo" || r === "field" || r === "optic",
             viewAllJournal: r === "admin" || r === "pmo",
             exportJournal:  r === "pmo" || r === "admin",
             viewMap:        true,
-            editMap:        r === "admin" || r === "field",
+            editMap:        r === "admin" || r === "field" || r === "optic",
             verifyMap:      r === "admin",
             kmzManage:      r === "admin" || r === "field",
-            kmzExport:      r === "admin" || r === "field",
-            fieldSubmit:    r === "field"
+            kmzExport:      r === "admin" || r === "field" || r === "optic",
+            fieldSubmit:    r === "field",
+            opticActions:   r === "optic" || r === "admin"
         };
         return Boolean(matrix[perm]);
     }
@@ -472,6 +477,9 @@ function renderRole() {
     const r = getUserRole();
     state.role = r;
     document.body.dataset.userRole = r;
+    if (r === "field" || r === "optic") {
+        document.body.dataset.workspaceMode = "field";
+    }
     const email = state.user?.email || "";
     const displayName = state.user?.name || email;
     $("roleBadge").textContent = window.BCG_RBAC.label(r);
@@ -486,6 +494,9 @@ function renderRole() {
     if ($("noteForm")) $("noteForm").hidden = r === "view";
     tools.refresh();
     window.applySahaRoleUI?.();
+    if (r === "field" || r === "optic") {
+        window.drawRoutes?.();
+    }
 }
 
 async function handleLogin(event) {

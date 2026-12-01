@@ -1136,6 +1136,57 @@ const api = (() => {
 
         async revokeShare(token) {
             unwrap(await client.from("share_links").delete().eq("token", token));
+        },
+
+        /* ====================================================================
+           SAHƏ & OPTİKÇİ ↔ SUPABASE BAZA KÖRPÜSÜ (field_inventory, optic_faults, field-photos)
+           ==================================================================== */
+        async uploadFieldPhoto(file, folder = "field") {
+            if (!client || !file) return null;
+            const ext = (file.name.split(".").pop() || "jpg").replace(/[^a-z0-9]/gi, "").toLowerCase() || "jpg";
+            const path = `${folder}/${Date.now()}_${Math.random().toString(36).slice(2, 7)}.${ext}`;
+            const { error } = await client.storage.from("field-photos").upload(path, file, { upsert: true, contentType: file.type || "image/jpeg" });
+            if (error) throw error;
+            const { data } = client.storage.from("field-photos").getPublicUrl(path);
+            return data?.publicUrl || null;
+        },
+
+        async fetchFieldInventory(projectId = null) {
+            if (!client) return [];
+            let q = client.from("field_inventory").select("*").neq("approval_status", "archived").order("created_at", { ascending: true });
+            if (projectId) q = q.eq("project_id", String(projectId));
+            return unwrap(await q) || [];
+        },
+
+        async upsertFieldInventory(rows) {
+            if (!client || !Array.isArray(rows) || !rows.length) return [];
+            return unwrap(await client.from("field_inventory").upsert(rows, { onConflict: "id" }).select()) || [];
+        },
+
+        async updateFieldInventory(id, patch) {
+            if (!client || !id) return null;
+            return unwrap(await client.from("field_inventory").update(patch).eq("id", id).select().single());
+        },
+
+        async deleteFieldInventory(id) {
+            if (!client || !id) return;
+            unwrap(await client.from("field_inventory").delete().eq("id", id));
+        },
+
+        async fetchActiveOpticFaults() {
+            if (!client) return [];
+            return unwrap(await client.from("optic_faults").select("*").eq("status", "active").order("reported_at", { ascending: false })) || [];
+        },
+
+        async insertOpticFault(payload) {
+            if (!client || !payload) return null;
+            return unwrap(await client.from("optic_faults").insert(payload).select().single());
+        },
+
+        async resolveOpticFault(id, patch) {
+            if (!client || !id) return null;
+            return unwrap(await client.from("optic_faults").update({ ...patch, status: "resolved", resolved_at: new Date().toISOString() }).eq("id", id).select().single());
         }
     };
 })();
+if (typeof window !== "undefined") window.bcgApi = api;
