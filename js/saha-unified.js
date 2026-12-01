@@ -489,9 +489,9 @@
             }
         });
 
-        // Yaxın zoom (zoom >= 14.2): Fərdi nöqtələr + arxa fonsuz ağ mətn
-        addLyr({ id: "saha-points", type: "symbol", source: "saha-pts-src", minzoom: DETAIL_MIN_ZOOM, layout: { "icon-image": ["get", "icon"], "icon-size": ["case", ["==", ["get", "selected"], true], 1.25, 0.95], "icon-allow-overlap": true } });
-        addLyr({ id: "saha-labels", type: "symbol", source: "saha-lbls-src", minzoom: DETAIL_MIN_ZOOM, layout: { "icon-image": ["get", "lblImg"], "icon-offset": [0, -22], "icon-allow-overlap": true } });
+        // Fərdi nöqtələr (zoom >= 8 — HOME və Optikçi xəritəsində uzaqdan da görünsün) + mətnlər (zoom >= 12)
+        addLyr({ id: "saha-points", type: "symbol", source: "saha-pts-src", minzoom: 8, layout: { "icon-image": ["get", "icon"], "icon-size": ["case", ["==", ["get", "selected"], true], 1.25, 0.95], "icon-allow-overlap": true } });
+        addLyr({ id: "saha-labels", type: "symbol", source: "saha-lbls-src", minzoom: 12, layout: { "icon-image": ["get", "lblImg"], "icon-offset": [0, -22], "icon-allow-overlap": true } });
 
         // Ümumi zoom (zoom < 14.2): Yalnız nöqtə adı çıxır
         addLyr({ id: "saha-cluster-ring", type: "circle", source: "saha-cluster-src", maxzoom: DETAIL_MIN_ZOOM, paint: { "circle-radius": 14, "circle-color": "rgba(245,158,11,0.24)", "circle-stroke-width": 2.5, "circle-stroke-color": "#fbbf24" } });
@@ -858,8 +858,8 @@
         const flt = getOpticArchivedFaults().find(f => f.id === faultId);
         if (!flt) return;
         const isResolved = flt.status === "resolved";
-        const beforeImgs = (Array.isArray(flt.before_photos) ? flt.before_photos : []).map(u => `<a href="${esc(u)}" target="_blank" rel="noopener" style="color:#38bdf8;font-size:11.5px">📷 Foto</a>`).join(" ");
-        const afterImgs = (Array.isArray(flt.after_photos) ? flt.after_photos : []).map(u => `<a href="${esc(u)}" target="_blank" rel="noopener" style="color:#4ade80;font-size:11.5px">📷 Bərpa</a>`).join(" ");
+        const beforeStrip = renderPhotoStrip(flt.before_photos);
+        const afterStrip = renderPhotoStrip(flt.after_photos);
         openModal(`📦 Qəza Arxivi · ${flt.tsh_no || "Ünvan"}`, `
             <div style="font-size:12px;color:#e2e8f0;line-height:1.55">
                 <b>Status:</b> <span style="color:${isResolved ? "#4ade80" : "#fbbf24"};font-weight:700">${isResolved ? "Bərpa olundu ✓" : "HOME-a göndərildi (Baxılır)"}</span><br>
@@ -867,10 +867,11 @@
                 <b>Bildirən:</b> ${esc(flt.reported_by_name || flt.reported_by || "—")}<br>
                 <b>Lazım olan material:</b> ${esc(flt.needed_material || "—")}<br>
                 <b>Qeyd:</b> ${esc(flt.note || "—")}<br>
-                ${beforeImgs ? `<b>Qəza fotoları:</b> ${beforeImgs}<br>` : ""}
-                ${isResolved ? `<hr style="border-color:rgba(255,255,255,0.12);margin:6px 0"><b>Bərpa edən:</b> ${esc(flt.resolved_by_name || flt.resolved_by || "—")}<br><b>İstifadə olunan:</b> ${esc(flt.used_material || "—")}<br><b>Bərpa qeydi:</b> ${esc(flt.resolve_note || "—")}<br>${afterImgs ? `<b>Bərpa fotoları:</b> ${afterImgs}` : ""}` : ""}
+                ${beforeStrip ? `<b>Qəza fotoları:</b>${beforeStrip}` : ""}
+                ${isResolved ? `<hr style="border-color:rgba(255,255,255,0.12);margin:6px 0"><b>Bərpa edən:</b> ${esc(flt.resolved_by_name || flt.resolved_by || "—")}<br><b>İstifadə olunan:</b> ${esc(flt.used_material || "—")}<br><b>Bərpa qeydi:</b> ${esc(flt.resolve_note || "—")}${afterStrip ? `<br><b>Bərpa fotoları:</b>${afterStrip}` : ""}` : ""}
             </div>
             ${Number.isFinite(Number(flt.lat)) && Number.isFinite(Number(flt.lng)) ? `<button class="saha-foot-btn" id="ofArchFlyBtn" style="width:100%"><i class="fa-solid fa-location-dot"></i> Xəritədə yerinə bax</button>` : ""}`, body => {
+            bindPhotoClicks(body);
             body.querySelector("#ofArchFlyBtn")?.addEventListener("click", () => {
                 document.getElementById("sahaKmzModal").hidden = true;
                 window.map?.flyTo({ center: [Number(flt.lng), Number(flt.lat)], zoom: 17.5, duration: 650 });
@@ -1525,15 +1526,78 @@
         catch (_) { queueOfflineOp({ kind: "inv_delete", id }); }
     }
 
+    function compressImageToDataUrl(file, maxDim = 960, quality = 0.72) {
+        return new Promise(resolve => {
+            try {
+                const reader = new FileReader();
+                reader.onerror = () => resolve(null);
+                reader.onload = () => {
+                    const img = new Image();
+                    img.onerror = () => resolve(typeof reader.result === "string" ? reader.result : null);
+                    img.onload = () => {
+                        let w = img.width, h = img.height;
+                        if (w > maxDim || h > maxDim) {
+                            const scale = Math.min(maxDim / w, maxDim / h);
+                            w = Math.round(w * scale);
+                            h = Math.round(h * scale);
+                        }
+                        const c = document.createElement("canvas");
+                        c.width = w; c.height = h;
+                        c.getContext("2d").drawImage(img, 0, 0, w, h);
+                        resolve(c.toDataURL("image/jpeg", quality));
+                    };
+                    img.src = reader.result;
+                };
+                reader.readAsDataURL(file);
+            } catch (_) { resolve(null); }
+        });
+    }
+
+    function openPhotoLightbox(url) {
+        if (!url) return;
+        const ov = document.createElement("div");
+        ov.style.cssText = "position:fixed;inset:0;z-index:9999;background:rgba(2,6,23,0.92);display:flex;align-items:center;justify-content:center;padding:16px;cursor:zoom-out";
+        ov.innerHTML = `<img src="${esc(url)}" style="max-width:94vw;max-height:88vh;border-radius:10px;box-shadow:0 12px 40px rgba(0,0,0,0.7);object-fit:contain">
+            <button style="position:fixed;top:16px;right:16px;width:38px;height:38px;border-radius:50%;border:1px solid rgba(255,255,255,0.25);background:rgba(15,23,42,0.85);color:#fff;font-size:18px;cursor:pointer">✕</button>`;
+        ov.onclick = () => ov.remove();
+        document.body.appendChild(ov);
+    }
+
+    function renderPhotoStrip(urls) {
+        const list = Array.isArray(urls) ? urls.filter(Boolean) : [];
+        if (!list.length) return "";
+        return `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:5px">${list.map((u, i) => `
+            <img src="${esc(u)}" data-photo-view="${esc(u)}" alt="Foto ${i + 1}" title="Böyütmək üçün klikləyin"
+                 style="width:58px;height:58px;object-fit:cover;border-radius:7px;border:1px solid rgba(255,255,255,0.22);cursor:pointer;background:#0f172a">`).join("")}</div>`;
+    }
+
+    function bindPhotoClicks(container) {
+        if (!container) return;
+        container.querySelectorAll("[data-photo-view]").forEach(img => {
+            img.onclick = e => { e.stopPropagation(); openPhotoLightbox(img.dataset.photoView); };
+        });
+    }
+
     async function uploadPhotosList(fileList, folder) {
         const urls = [];
         const db = getDbApi();
-        if (!db || !fileList || !fileList.length) return urls;
+        if (!fileList || !fileList.length) return urls;
         for (const f of Array.from(fileList)) {
-            try {
-                const u = await db.uploadFieldPhoto(f, folder);
-                if (u) urls.push(u);
-            } catch (_) {}
+            let uploaded = null;
+            if (db && navigator.onLine) {
+                try {
+                    uploaded = await db.uploadFieldPhoto(f, folder);
+                } catch (err) {
+                    console.warn("Supabase field-photos yükləmə xətası, sıxılmış foto istifadə olunur:", err);
+                }
+            }
+            if (uploaded) {
+                urls.push(uploaded);
+            } else {
+                // Storage bucket icazəsi və ya şəbəkə xətası olarsa belə foto İTMƏSİN — sıxılıb bazaya yazılır!
+                const fallbackDataUrl = await compressImageToDataUrl(f, 960, 0.72);
+                if (fallbackDataUrl) urls.push(fallbackDataUrl);
+            }
         }
         return urls;
     }
@@ -1772,9 +1836,10 @@
                     created_by: rbac().getUserEmail(), created_by_name: rbac().getUserName()
                 };
                 const db = getDbApi();
-                let ok = false;
+                let ok = false, errMsg = "";
                 if (db && navigator.onLine) {
-                    try { await db.upsertFieldInventory([row]); ok = true; } catch (_) {}
+                    try { await db.upsertFieldInventory([row]); ok = true; }
+                    catch (e) { errMsg = e?.message || ""; console.error("Optic mufta DB xətası:", e); }
                 }
                 if (!ok) queueOfflineOp({ kind: "inventory", rows: [row] });
                 store.items.push({
@@ -1782,9 +1847,9 @@
                     coords, visible: true, verified: true, approvalStatus: "map_ok", sourceRole: "optic",
                     handedTo, note, photoUrls, createdBy: rbac().getUserEmail(), createdByName: rbac().getUserName(), createdAt: new Date().toISOString(), fromDb: ok
                 });
-                saveStore(); renderLeftTree(); refreshMap();
+                saveStore(); renderLeftTree(); if (rt.mode === "admin_home") renderAdminHome(); refreshMap();
                 document.getElementById("sahaKmzModal").hidden = true;
-                notify(ok ? `✅ Mufta birbaşa bazaya yazıldı (${label})` : `⏳ Oflayn növbəyə yazıldı (${label})`, ok ? "success" : "info");
+                notify(ok ? `✅ Mufta birbaşa HOME-a yazıldı (${label})` : `⏳ Bazaya yazıla bilmədi${errMsg ? " (" + errMsg + ")" : ""} — növbəyə saxlandı`, ok ? "success" : "warning");
             };
         });
     }
@@ -1822,18 +1887,19 @@
                     reported_at: new Date().toISOString()
                 };
                 const db = getDbApi();
-                let ok = false;
+                let ok = false, errMsg = "";
                 if (db && navigator.onLine) {
-                    try { await db.insertOpticFault(payload); ok = true; } catch (_) {}
+                    try { await db.insertOpticFault(payload); ok = true; }
+                    catch (e) { errMsg = e?.message || ""; console.error("Optic fault DB xətası:", e); }
                 }
                 if (!ok) queueOfflineOp({ kind: "fault_new", payload });
                 store.faults = store.faults || [];
                 store.faults.unshift(payload);
                 store.opticFaultArchive = store.opticFaultArchive || [];
                 store.opticFaultArchive.unshift(payload);
-                saveStore(); renderLeftTree(); refreshMap();
+                saveStore(); renderLeftTree(); if (rt.mode === "admin_home") renderAdminHome(); refreshMap();
                 document.getElementById("sahaKmzModal").hidden = true;
-                notify(ok ? "🚨 Qəza HOME-a göndərildi və Arxivə köçürüldü!" : "⏳ Qəza oflayn növbəyə və Arxivə saxlandı", "warning");
+                notify(ok ? "🚨 Qəza HOME-a göndərildi və Arxivə köçürüldü!" : `⏳ Qəza növbəyə saxlandı${errMsg ? " (" + errMsg + ")" : ""}`, "warning");
             };
         });
     }
@@ -1842,13 +1908,13 @@
         const flt = (store.faults || []).find(f => f.id === faultId);
         if (!flt) return;
         const canResolve = rbac().can("opticActions");
-        const beforeImgs = (Array.isArray(flt.before_photos) ? flt.before_photos : []).map(u => `<a href="${esc(u)}" target="_blank" rel="noopener" style="color:#38bdf8;font-size:11.5px">📷 Foto</a>`).join(" ");
+        const beforeStrip = renderPhotoStrip(flt.before_photos);
         openModal(`🚨 Aktiv Qəza${flt.tsh_no ? " · " + flt.tsh_no : ""}`, `
             <div style="font-size:12px;color:#e2e8f0;line-height:1.5">
                 <b>Bildirən:</b> ${esc(flt.reported_by_name || flt.reported_by || "—")}<br>
                 <b>Lazım olan material:</b> ${esc(flt.needed_material || "—")}<br>
                 <b>Qeyd:</b> ${esc(flt.note || "—")}<br>
-                ${beforeImgs ? `<b>Fotolar:</b> ${beforeImgs}` : ""}
+                ${beforeStrip ? `<b>Fotolar:</b>${beforeStrip}` : ""}
             </div>
             ${canResolve ? `
                 <hr style="border-color:rgba(255,255,255,0.12);margin:4px 0">
@@ -1857,6 +1923,7 @@
                 <div class="saha-field"><span>Bərpa qeydi</span><input class="saha-sel" id="frNote" placeholder="Qəza aradan qaldırıldı"></div>
                 <button class="saha-foot-btn primary" id="frResolveBtn" style="width:100%"><i class="fa-solid fa-check-double"></i> ✓ Bərpa olundu</button>
             ` : ""}`, body => {
+            bindPhotoClicks(body);
             body.querySelector("#frResolveBtn")?.addEventListener("click", async () => {
                 const btn = body.querySelector("#frResolveBtn");
                 btn.disabled = true; btn.textContent = "Yenilənir...";
@@ -2104,7 +2171,24 @@
                 </div>
             </div>`).join("");
 
-            body.innerHTML = (fieldCards + donePmoCards) || `<div style="color:#94a3b8;padding:14px">İnventarda hələ layihə yoxdur.</div>`;
+            // Optikçinin əlavə etdiyi muftalar təsdiqsiz birbaşa HOME-a düşür (İnventar tabında da görünür)
+            const opticMuftaSummaryCard = muftas.length ? `<div class="ah-card done-pmo" style="border-left-color:#38bdf8">
+                <div class="ah-card-top">
+                    <strong>🔌 Optik Muftalar (${muftas.length})</strong>
+                    <span class="ah-badge ok">Avtomatik HOME ✓</span>
+                </div>
+                <small style="color:#93c5fd">Optikçi tərəfindən birbaşa əlavə edilib (təsdiqə ehtiyac yoxdur)</small>
+                <div class="ah-actions">
+                    <button class="saha-foot-btn" id="ahOpenMuftaTabBtn"><i class="fa-solid fa-plug"></i> Muftalara bax (${muftas.length})</button>
+                </div>
+            </div>` : "";
+
+            body.innerHTML = (opticMuftaSummaryCard + fieldCards + donePmoCards) || `<div style="color:#94a3b8;padding:14px">İnventarda hələ layihə yoxdur.</div>`;
+
+            body.querySelector("#ahOpenMuftaTabBtn")?.addEventListener("click", () => {
+                activeAdminHomeTab = "mufta";
+                renderAdminHome();
+            });
 
             // HOME-da qalaraq birbaşa HOME xəritəsində göstər (Sahə rejiminə keçmədən!)
             body.querySelectorAll("[data-ah-open]").forEach(b => b.onclick = () => {
@@ -2139,22 +2223,24 @@
         } else if (activeAdminHomeTab === "mufta") {
             body.innerHTML = muftas.length ? muftas.map(m => {
                 const prj = store.projects.find(p => p.id === m.projectId);
-                const photos = (Array.isArray(m.photoUrls) ? m.photoUrls : []).map(u => `<a href="${esc(u)}" target="_blank" rel="noopener" style="color:#38bdf8">📷 Foto</a>`).join(" ");
+                const photoStrip = renderPhotoStrip(m.photoUrls);
                 return `<div class="ah-card">
                     <div class="ah-card-top">
                         <strong>🔌 ${esc(m.name)} (${esc(resolveSubGroup(m.objType, m.owner))})</strong>
-                        <span class="ah-badge ok">${m.owner === "other" ? "Mövcud" : "BCG"}</span>
+                        <span class="ah-badge ok">${m.owner === "other" ? "Mövcud" : "BCG"} · HOME ✓</span>
                     </div>
-                    <small style="color:#94a3b8">📁 ${esc(prj?.name || "—")} · 👤 ${esc(m.createdByName || m.createdBy || "Optikçi")}</small>
+                    <small style="color:#94a3b8">📁 ${esc(prj?.name || "Optik Muftalar")} · 👤 ${esc(m.createdByName || m.createdBy || "Optikçi")} · 🕒 ${fmtTs(m.createdAt)}</small>
                     <div style="font-size:11.5px;color:#e2e8f0">
-                        ${m.handedTo ? `<b>Təhvil:</b> ${esc(m.handedTo)} · ` : ""}${m.note ? esc(m.note) : ""} ${photos}
+                        ${m.handedTo ? `<b>Təhvil:</b> ${esc(m.handedTo)} · ` : ""}${m.note ? esc(m.note) : ""}
                     </div>
+                    ${photoStrip}
                     <div class="ah-actions">
                         <button class="saha-foot-btn" data-ah-fly-item="${m.id}"><i class="fa-solid fa-location-dot"></i> Xəritədə göstər</button>
                     </div>
                 </div>`;
             }).join("") : `<div style="color:#94a3b8;padding:14px">Mufta qeydi yoxdur.</div>`;
 
+            bindPhotoClicks(body);
             body.querySelectorAll("[data-ah-fly-item]").forEach(b => b.onclick = () => {
                 const it = store.items.find(x => x.id === b.dataset.ahFlyItem);
                 if (it) flyHomeToItem(it);
@@ -2163,7 +2249,7 @@
             const today = new Date().toISOString().slice(0, 10);
             const todayLogs = (store.journal || []).filter(j => j.date === today);
             const faultCards = activeFaults.map(f => {
-                const imgs = (Array.isArray(f.before_photos) ? f.before_photos : []).map(u => `<a href="${esc(u)}" target="_blank" rel="noopener" style="color:#38bdf8">📷 Foto</a>`).join(" ");
+                const photoStrip = renderPhotoStrip(f.before_photos);
                 return `<div class="ah-card fault">
                     <div class="ah-card-top">
                         <strong>🚨 Qəza · ${esc(f.tsh_no || "Ünvan")}</strong>
@@ -2172,8 +2258,9 @@
                     <small style="color:#fca5a5">👤 ${esc(f.reported_by_name || f.reported_by || "Optikçi")} · 🕒 ${fmtTs(f.reported_at)}</small>
                     <div style="font-size:11.5px;color:#f1f5f9">
                         <b>Material:</b> ${esc(f.needed_material || "—")}<br>
-                        <b>Qeyd:</b> ${esc(f.note || "—")} ${imgs}
+                        <b>Qeyd:</b> ${esc(f.note || "—")}
                     </div>
+                    ${photoStrip}
                     <div class="ah-actions">
                         <button class="saha-foot-btn" data-ah-fly-flt="${f.id}"><i class="fa-solid fa-location-dot"></i> Xəritədə göstər</button>
                         ${rbac().can("opticActions") ? `<button class="saha-foot-btn primary" data-ah-res-flt="${f.id}"><i class="fa-solid fa-check-double"></i> Bərpa</button>` : ""}
@@ -2186,6 +2273,8 @@
                 <div style="font-size:11.5px;color:#e2e8f0">${esc(j.materials || "—")}</div>
             </div>`).join("");
             body.innerHTML = (faultCards + logCards) || `<div style="color:#94a3b8;padding:14px">Aktiv qəza və ya gündəlik iş yoxdur.</div>`;
+
+            bindPhotoClicks(body);
 
             // Qəzaya baxanda Sahə rejiminə KEÇMİR — birbaşa HOME xəritəsində göstərir!
             body.querySelectorAll("[data-ah-fly-flt]").forEach(b => b.onclick = () => {
@@ -2505,6 +2594,7 @@
                 activeAdminHomeTab = btn.dataset.ahtab;
                 document.getElementById("adminHomeDrawer")?.classList.remove("collapsed");
                 renderAdminHome();
+                pullSupabaseFieldData();
             };
         });
         document.getElementById("ahRefreshBtn").onclick = () => {
@@ -2677,6 +2767,10 @@
                 window.map.setPaintProperty("saha-faults-ring", "circle-opacity", pulseOn ? 0.45 : 0.18);
             } catch (_) {}
         }, 700);
+        // HOME rejimində hər 20 saniyədə bazadan canlı yeniləmə (yeni mufta / qəza avtomatik düşsün)
+        setInterval(() => {
+            if (rt.mode === "admin_home" && navigator.onLine) pullSupabaseFieldData();
+        }, 20000);
     }
 
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
