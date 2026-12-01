@@ -425,23 +425,67 @@ function setThemeMenu(open) {
     $("themeBtn").setAttribute("aria-expanded", open);
 }
 
-/* GİRİŞ */
-const isAdmin = () => state.role === "admin";
-const isViewer = () => !isAdmin();
+/* GİRİŞ & 4-ROLLU RBAC SİSTEMİ (admin | pmo | field | view) */
+function normalizeUserRole(raw) {
+    const r = String(raw || "").trim().toLowerCase();
+    if (r === "admin") return "admin";
+    if (r === "pmo" || r === "editor" || r === "manager") return "pmo";
+    if (r === "field" || r === "engineer") return "field";
+    return "view";
+}
+const getUserRole = () => normalizeUserRole(state.role);
+const isAdmin = () => getUserRole() === "admin";
+const isPmoRole = () => getUserRole() === "pmo";
+const isFieldRole = () => getUserRole() === "field";
+const isViewer = () => getUserRole() === "view";
+
+window.BCG_RBAC = {
+    normalize: normalizeUserRole,
+    getRole: getUserRole,
+    getUserName: () => state.user?.name || state.user?.email || "İstifadəçi",
+    getUserEmail: () => state.user?.email || "",
+    label: role => ({ admin: "GIS Admin", pmo: "PMO Excel", field: "Mühəndis", view: "Baxış" }[normalizeUserRole(role)] || "Baxış"),
+    can(perm) {
+        const r = getUserRole();
+        const matrix = {
+            adminPanel:     r === "admin",
+            viewStatus:     r === "admin" || r === "pmo" || r === "view",
+            editStatus:     r === "pmo",
+            writeExcel:     r === "pmo",
+            undoExcel:      r === "pmo",
+            editMaterials:  r === "pmo",
+            viewJournal:    r === "admin" || r === "pmo" || r === "field",
+            viewAllJournal: r === "admin" || r === "pmo",
+            exportJournal:  r === "pmo" || r === "admin",
+            viewMap:        true,
+            editMap:        r === "admin" || r === "field",
+            verifyMap:      r === "admin",
+            kmzManage:      r === "admin",
+            kmzExport:      r === "admin" || r === "field",
+            fieldSubmit:    r === "field"
+        };
+        return Boolean(matrix[perm]);
+    }
+};
 
 function renderRole() {
+    const r = getUserRole();
+    state.role = r;
+    document.body.dataset.userRole = r;
     const email = state.user?.email || "";
-    const roleMap = { admin: "Rol: Admin", editor: "Rol: Redaktor", viewer: "Rol: Baxış", manager: "Rol" };
-    $("roleBadge").textContent = roleMap[state.role] || "Rol";
-    $("userEmail").textContent = email;
-    $("userAvatar").textContent = (state.user?.name || email).charAt(0).toUpperCase();
-    $("importBtn").hidden = !isAdmin();
-    $("addProjectBtn").hidden = !isAdmin();
-    if ($("usersBtn")) $("usersBtn").hidden = !isAdmin();
-    if ($("pmoExcelBtn")) $("pmoExcelBtn").hidden = !isAdmin();
-    if ($("shareBtn")) $("shareBtn").hidden = !isAdmin();
-    if ($("noteForm")) $("noteForm").hidden = false;
+    const displayName = state.user?.name || email;
+    $("roleBadge").textContent = window.BCG_RBAC.label(r);
+    $("userEmail").textContent = displayName;
+    $("userAvatar").textContent = (displayName || "U").charAt(0).toUpperCase();
+    $("importBtn").hidden = !window.BCG_RBAC.can("kmzManage");
+    $("addProjectBtn").hidden = !window.BCG_RBAC.can("editStatus");
+    if ($("usersBtn")) $("usersBtn").hidden = !window.BCG_RBAC.can("adminPanel");
+    if ($("pmoExcelBtn")) $("pmoExcelBtn").hidden = !window.BCG_RBAC.can("writeExcel");
+    if ($("pmoQuickSyncBtn")) $("pmoQuickSyncBtn").hidden = !(r === "pmo" || r === "admin");
+    if ($("shareBtn")) $("shareBtn").hidden = !(r === "admin" || r === "pmo");
+    if ($("noteForm")) $("noteForm").hidden = r === "view";
     tools.refresh();
+    window.applySahaRoleUI?.();
 }
 
 async function handleLogin(event) {

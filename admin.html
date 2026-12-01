@@ -598,9 +598,10 @@
                         <label>
                             <span>Səlahiyyət (Rol) *</span>
                             <select id="uRole">
-                                <option value="viewer">👁️ Yalnız Baxış (Oxuma + Digər KMZ)</option>
-                                <option value="editor">✏️ Redaktə (NİM/Azconnect/Layihə statusu)</option>
-                                <option value="admin">👑 Admin (Tam səlahiyyət + Qaimə + Admin Panel)</option>
+                                <option value="view">👁️ Baxış (Rəhbərlik / Qonaq — Yalnız baxış)</option>
+                                <option value="field">📍 Mühəndis (Sahə — Nöqtə/Xətt/Material göndər)</option>
+                                <option value="pmo">📊 PMO / Excel Menecer (Status, Excel-ə yaz, Jurnal, Undo)</option>
+                                <option value="admin">👑 GIS Admin (Xəritə tam idarə, KMZ, Təsdiq, Admin Panel)</option>
                             </select>
                         </label>
                         <div style="display:flex;gap:6px">
@@ -845,10 +846,19 @@
             return `<span class="${cls}">${label}</span>`;
         };
 
+        const normAdminRole = r => {
+            const v = String(r || "").toLowerCase();
+            if (v === "admin") return "admin";
+            if (v === "pmo" || v === "editor" || v === "manager") return "pmo";
+            if (v === "field" || v === "engineer") return "field";
+            return "view";
+        };
         const roleBadge = role => {
-            if (role === "admin") return `<span class="pill green">👑 Admin</span>`;
-            if (role === "editor") return `<span class="pill amber">✏️ Redaktə</span>`;
-            return `<span class="pill">👁️ Yalnız Baxış</span>`;
+            const r = normAdminRole(role);
+            if (r === "admin") return `<span class="pill green">👑 GIS Admin</span>`;
+            if (r === "pmo") return `<span class="pill amber">📊 PMO Excel</span>`;
+            if (r === "field") return `<span class="pill" style="background:rgba(56,189,248,0.18);color:#38bdf8;border-color:rgba(56,189,248,0.45)">📍 Mühəndis</span>`;
+            return `<span class="pill">👁️ Baxış</span>`;
         };
 
         function updateLiveKpisFromProjects() {
@@ -967,9 +977,10 @@
                     <td><span class="pill">${esc(u.authMode || "📧 Email kodu ilə")}</span></td>
                     <td>
                         <select data-role-id="${u.id}" style="height:28px;font-size:11.5px">
-                            <option value="viewer" ${u.role === "viewer" ? "selected" : ""}>👁️ Yalnız Baxış</option>
-                            <option value="editor" ${u.role === "editor" ? "selected" : ""}>✏️ Redaktə</option>
-                            <option value="admin" ${u.role === "admin" ? "selected" : ""}>👑 Admin</option>
+                            <option value="view" ${normAdminRole(u.role) === "view" ? "selected" : ""}>👁️ Baxış</option>
+                            <option value="field" ${normAdminRole(u.role) === "field" ? "selected" : ""}>📍 Mühəndis</option>
+                            <option value="pmo" ${normAdminRole(u.role) === "pmo" ? "selected" : ""}>📊 PMO Excel</option>
+                            <option value="admin" ${normAdminRole(u.role) === "admin" ? "selected" : ""}>👑 GIS Admin</option>
                         </select>
                     </td>
                     <td class="mono">${esc(u.lastLogin || "Yeni əlavə edilib")}</td>

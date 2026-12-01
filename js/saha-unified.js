@@ -38,6 +38,28 @@
     const esc = s => String(s ?? "").replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[m]));
     const notify = (msg, type = "info") => { if (typeof window.toast === "function") window.toast(msg, type); };
 
+    function rbac() {
+        return window.BCG_RBAC || {
+            getRole: () => "view",
+            getUserName: () => "İstifadəçi",
+            getUserEmail: () => "",
+            can: () => false
+        };
+    }
+
+    function canModifyItem(it) {
+        if (!rbac().can("editMap")) return false;
+        if (rbac().getRole() === "admin") return true;
+        if (rbac().getRole() === "field") {
+            if (!it) return true;
+            if (it.verified) return false;
+            const me = rbac().getUserEmail();
+            if (it.createdBy && me && it.createdBy !== me) return false;
+            return true;
+        }
+        return false;
+    }
+
     function fmtTs(iso) {
         const d = iso ? new Date(iso) : new Date();
         const p = n => String(n).padStart(2, "0");
@@ -86,13 +108,16 @@
        ======================================================================== */
     function defaultStore() {
         return {
-            projects: [], // [{ id, pmoId, name, visible: true, open: true, subOpen: {} }]
-            items: [],    // [{ id, projectId, type: "point"|"line", objType, owner: "bcg"|"other", name, coords, visible: true, createdAt }]
+            projects: [], // [{ id, pmoId, name, visible: true, open: true, subOpen: {}, verified: false }]
+            items: [],    // [{ id, projectId, type: "point"|"line", objType, owner: "bcg"|"other", name, coords, visible: true, verified: false, createdBy, createdAt }]
+            journal: [],  // [{ id, date, time, engineer, authorEmail, projectName, pointLabel, materials, note, photoName, excelWritten, undone }]
             config: {
                 activePmoProjId: "",
                 activeRayonId: "",
                 activeSubId: "",
-                baseMap: "esri"
+                baseMap: "esri",
+                webAppUrl: "",
+                token: ""
             }
         };
     }
@@ -312,9 +337,9 @@
         return key;
     }
 
-    function ensureLabelImg(id, text) {
-        const clean = String(text || "").slice(0, 26);
-        const key = `saha2-lbl-${id}-${clean}`;
+    function ensureLabelImg(id, text, borderColor = "rgba(255, 255, 255, 0.85)") {
+        const clean = String(text || "").slice(0, 30);
+        const key = `saha2-lbl-${id}-${clean}-${borderColor}`;
         if (!window.map || regLabels.has(key) || window.map.hasImage?.(key)) {
             regLabels.add(key);
             return key;
@@ -322,12 +347,12 @@
         const c = document.createElement("canvas");
         const ctx = c.getContext("2d");
         ctx.font = "700 20px Inter, sans-serif";
-        const w = Math.min(300, Math.ceil(ctx.measureText(clean).width) + 18), h = 30;
+        const w = Math.min(340, Math.ceil(ctx.measureText(clean).width) + 20), h = 30;
         c.width = w; c.height = h;
         ctx.font = "700 20px Inter, sans-serif";
-        ctx.fillStyle = "rgba(15, 23, 42, 0.82)";
-        ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
-        ctx.lineWidth = 1.8;
+        ctx.fillStyle = "rgba(15, 23, 42, 0.86)";
+        ctx.strokeStyle = borderColor;
+        ctx.lineWidth = 2;
         ctx.beginPath();
         if (ctx.roundRect) ctx.roundRect(1, 1, w - 2, h - 2, 7); else ctx.rect(1, 1, w - 2, h - 2);
         ctx.fill(); ctx.stroke();
@@ -344,19 +369,41 @@
         const m = window.map;
         if (!m || !m.isStyleLoaded?.()) return false;
         const addSrc = id => { if (!m.getSource(id)) m.addSource(id, { type: "geojson", data: { type: "FeatureCollection", features: [] } }); };
-        ["saha-lines-src", "saha-pts-src", "saha-lbls-src", "saha-draft-src", "saha-verts-src", "saha-target-src", "saha-myloc-src"].forEach(addSrc);
+        ["saha-lines-src", "saha-pts-src", "saha-lbls-src", "saha-cluster-src", "saha-draft-src", "saha-verts-src", "saha-target-src", "saha-myloc-src"].forEach(addSrc);
 
         const addLyr = def => { if (!m.getLayer(def.id)) m.addLayer(def); };
+        const DETAIL_MIN_ZOOM = 14.2;
+
+        // Xətlər (həmişə görünür, xəttin adı isə xəttin üzərində PARALEL yerləşir)
         addLyr({ id: "saha-lines-solid", type: "line", source: "saha-lines-src", filter: ["!=", ["get", "dash"], true], paint: { "line-color": ["get", "color"], "line-width": ["coalesce", ["get", "width"], 3.5] }, layout: { "line-cap": "round", "line-join": "round" } });
         addLyr({ id: "saha-lines-dash", type: "line", source: "saha-lines-src", filter: ["==", ["get", "dash"], true], paint: { "line-color": ["get", "color"], "line-width": 4, "line-dasharray": [2.2, 1.5] }, layout: { "line-cap": "round" } });
-        addLyr({ id: "saha-points", type: "symbol", source: "saha-pts-src", layout: { "icon-image": ["get", "icon"], "icon-size": ["case", ["==", ["get", "selected"], true], 1.25, 0.95], "icon-allow-overlap": true } });
-        addLyr({ id: "saha-labels", type: "symbol", source: "saha-lbls-src", minzoom: 11, layout: { "icon-image": ["get", "lblImg"], "icon-offset": [0, -24], "icon-allow-overlap": true } });
+        addLyr({
+            id: "saha-line-labels", type: "symbol", source: "saha-lines-src", minzoom: DETAIL_MIN_ZOOM,
+            layout: {
+                "symbol-placement": "line-center",
+                "icon-image": ["get", "lineLblImg"],
+                "icon-rotation-alignment": "map",
+                "icon-pitch-alignment": "viewport",
+                "icon-keep-upright": true,
+                "icon-allow-overlap": true
+            }
+        });
+
+        // Yaxın zoom (zoom >= 14.2): Fərdi nöqtələr + sadə növ adı (say olmadan)
+        addLyr({ id: "saha-points", type: "symbol", source: "saha-pts-src", minzoom: DETAIL_MIN_ZOOM, layout: { "icon-image": ["get", "icon"], "icon-size": ["case", ["==", ["get", "selected"], true], 1.25, 0.95], "icon-allow-overlap": true } });
+        addLyr({ id: "saha-labels", type: "symbol", source: "saha-lbls-src", minzoom: DETAIL_MIN_ZOOM, layout: { "icon-image": ["get", "lblImg"], "icon-offset": [0, -24], "icon-allow-overlap": true } });
+
+        // Ümumi zoom (zoom < 14.2): Nöqtələr qarışmasın — bir nöqtə altında yığılsın və seçilən nöqtə/layihə adı çıxsın
+        addLyr({ id: "saha-cluster-ring", type: "circle", source: "saha-cluster-src", maxzoom: DETAIL_MIN_ZOOM, paint: { "circle-radius": 14, "circle-color": "rgba(245,158,11,0.24)", "circle-stroke-width": 2.5, "circle-stroke-color": "#fbbf24" } });
+        addLyr({ id: "saha-cluster-dot", type: "circle", source: "saha-cluster-src", maxzoom: DETAIL_MIN_ZOOM, paint: { "circle-radius": 6, "circle-color": "#fbbf24", "circle-stroke-width": 2, "circle-stroke-color": "#111827" } });
+        addLyr({ id: "saha-cluster-lbl", type: "symbol", source: "saha-cluster-src", maxzoom: DETAIL_MIN_ZOOM, layout: { "icon-image": ["get", "lblImg"], "icon-offset": [0, -24], "icon-allow-overlap": true } });
+
         addLyr({ id: "saha-draft-line", type: "line", source: "saha-draft-src", filter: ["==", ["geometry-type"], "LineString"], paint: { "line-color": "#fbbf24", "line-width": 3, "line-dasharray": [2, 1.2] } });
         addLyr({ id: "saha-draft-pts", type: "circle", source: "saha-draft-src", filter: ["==", ["geometry-type"], "Point"], paint: { "circle-radius": 5, "circle-color": "#fbbf24", "circle-stroke-width": 2, "circle-stroke-color": "#111827" } });
         addLyr({ id: "saha-edit-verts", type: "circle", source: "saha-verts-src", paint: { "circle-radius": 7, "circle-color": ["case", ["==", ["get", "active"], true], "#22c55e", "#ef4444"], "circle-stroke-width": 2.2, "circle-stroke-color": "#ffffff" } });
-        addLyr({ id: "saha-target-ring", type: "circle", source: "saha-target-src", paint: { "circle-radius": 15, "circle-color": "rgba(34,197,94,0.2)", "circle-stroke-width": 2.5, "circle-stroke-color": "#4ade80" } });
-        addLyr({ id: "saha-target-dot", type: "circle", source: "saha-target-src", paint: { "circle-radius": 5.5, "circle-color": "#22c55e", "circle-stroke-width": 2, "circle-stroke-color": "#ffffff" } });
-        addLyr({ id: "saha-target-lbl", type: "symbol", source: "saha-target-src", layout: { "icon-image": ["get", "lblImg"], "icon-offset": [0, -26], "icon-allow-overlap": true } });
+        addLyr({ id: "saha-target-ring", type: "circle", source: "saha-target-src", minzoom: DETAIL_MIN_ZOOM, paint: { "circle-radius": 15, "circle-color": "rgba(34,197,94,0.2)", "circle-stroke-width": 2.5, "circle-stroke-color": "#4ade80" } });
+        addLyr({ id: "saha-target-dot", type: "circle", source: "saha-target-src", minzoom: DETAIL_MIN_ZOOM, paint: { "circle-radius": 5.5, "circle-color": "#22c55e", "circle-stroke-width": 2, "circle-stroke-color": "#ffffff" } });
+        addLyr({ id: "saha-target-lbl", type: "symbol", source: "saha-target-src", minzoom: DETAIL_MIN_ZOOM, layout: { "icon-image": ["get", "lblImg"], "icon-offset": [0, -26], "icon-allow-overlap": true } });
         addLyr({ id: "saha-myloc-dot", type: "circle", source: "saha-myloc-src", paint: { "circle-radius": 7, "circle-color": "#3b82f6", "circle-stroke-width": 2.5, "circle-stroke-color": "#ffffff" } });
         return true;
     }
@@ -380,24 +427,68 @@
 
         const visProjIds = new Set(store.projects.filter(p => p.visible !== false).map(p => p.id));
         const pts = [], lbls = [], lines = [];
+        const projCoordsMap = new Map();
 
         store.items.forEach(it => {
             if (it.visible === false || !visProjIds.has(it.projectId)) return;
             const meta = OBJ_META[it.objType] || OBJ_META.pole6;
+            const subName = resolveSubGroup(it.objType, it.owner);
             const sel = it.id === rt.selectedId;
+            if (!projCoordsMap.has(it.projectId)) projCoordsMap.set(it.projectId, []);
+
             if (it.type === "point" && Array.isArray(it.coords)) {
+                projCoordsMap.get(it.projectId).push(it.coords);
                 pts.push({ type: "Feature", geometry: { type: "Point", coordinates: it.coords }, properties: { id: it.id, icon: ensureMapIcon(meta.shape, it.owner || "bcg"), selected: sel } });
-                lbls.push({ type: "Feature", geometry: { type: "Point", coordinates: it.coords }, properties: { id: it.id, lblImg: ensureLabelImg(it.id, it.name) } });
+                // İkon üzərində sadəcə nə olduğunu yaz (say/nömrə olmadan)
+                lbls.push({ type: "Feature", geometry: { type: "Point", coordinates: it.coords }, properties: { id: it.id, lblImg: ensureLabelImg(`pt_${subName}`, subName) } });
             } else if (it.type === "line" && Array.isArray(it.coords) && it.coords.length >= 2) {
-                lines.push({ type: "Feature", geometry: { type: "LineString", coordinates: it.coords }, properties: { id: it.id, color: meta.color, width: meta.width, dash: Boolean(meta.dash) } });
-                const mid = it.coords[Math.floor(it.coords.length / 2)];
-                lbls.push({ type: "Feature", geometry: { type: "Point", coordinates: mid }, properties: { id: it.id, lblImg: ensureLabelImg(it.id, `${it.name} (${Math.round(lineMeters(it.coords))}m)`) } });
+                projCoordsMap.get(it.projectId).push(it.coords[0]);
+                // Xəttin yalnız adı olsun və xəttin üzərində paralel görünsün
+                lines.push({
+                    type: "Feature",
+                    geometry: { type: "LineString", coordinates: it.coords },
+                    properties: {
+                        id: it.id,
+                        color: meta.color,
+                        width: meta.width,
+                        dash: Boolean(meta.dash),
+                        lineLblImg: ensureLabelImg(`ln_${subName}`, subName, meta.color)
+                    }
+                });
             }
         });
 
         m.getSource("saha-pts-src").setData({ type: "FeatureCollection", features: pts });
         m.getSource("saha-lbls-src").setData({ type: "FeatureCollection", features: lbls });
         m.getSource("saha-lines-src").setData({ type: "FeatureCollection", features: lines });
+
+        // Ümumi zoom (zoom < 14.2) üçün YALNIZ nöqtənin adı çıxsın (layihə adı ilə üst-üstə düşməsin)
+        const activeSub = getSubPoints(store.config.activePmoProjId, store.config.activeRayonId).find(s => String(s.id) === String(store.config.activeSubId));
+        const clusterFeats = [];
+        projCoordsMap.forEach((coordsList, pid) => {
+            if (!coordsList.length) return;
+            const prj = store.projects.find(p => p.id === pid);
+            if (!prj) return;
+            const avgLng = coordsList.reduce((s, c) => s + c[0], 0) / coordsList.length;
+            const avgLat = coordsList.reduce((s, c) => s + c[1], 0) / coordsList.length;
+            const savedPtLbl = store.items.find(it => it.projectId === pid && it.pointLabel)?.pointLabel || "";
+            const isActPrj = String(store.config.activePmoProjId || "") === String(prj.pmoId) || String(store.config.activePmoProjId || "") === `custom:${prj.id}`;
+            const clusterTitle = (isActPrj && activeSub?.label) ? activeSub.label : (savedPtLbl || prj.name);
+            clusterFeats.push({
+                type: "Feature",
+                geometry: { type: "Point", coordinates: [avgLng, avgLat] },
+                properties: { projectId: pid, lblImg: ensureLabelImg(`cl_${pid}`, clusterTitle, "#fbbf24") }
+            });
+        });
+        // Əgər hələ obyekt çəkilməyibsə amma nöqtə seçilibsə, ümumi zoom-da həmin nöqtənin öz adını göstər
+        if (!clusterFeats.length && activeSub?.coords) {
+            clusterFeats.push({
+                type: "Feature",
+                geometry: { type: "Point", coordinates: activeSub.coords },
+                properties: { lblImg: ensureLabelImg(`cl_sub_${activeSub.id}`, activeSub.label, "#4ade80") }
+            });
+        }
+        m.getSource("saha-cluster-src").setData({ type: "FeatureCollection", features: clusterFeats });
 
         // Draft
         const dFeats = [];
@@ -508,8 +599,11 @@
                     </div>
                 </div>
                 <div class="saha-tree-wrap" id="sahaTreeWrap"></div>
-                <div class="saha-side-foot">
-                    <button class="saha-foot-btn primary" id="sahaExportKmz"><i class="fa-solid fa-file-zipper"></i> Hazır KMZ</button>
+                <div class="saha-side-foot" id="sahaSideFoot">
+                    <button class="saha-foot-btn primary" id="sahaSendFieldBtn" hidden><i class="fa-solid fa-paper-plane"></i> Göndər</button>
+                    <button class="saha-foot-btn" id="sahaJournalBtn" hidden><i class="fa-solid fa-book"></i> Jurnal</button>
+                    <button class="saha-foot-btn" id="sahaImportKmzBtn" hidden><i class="fa-solid fa-file-import"></i> KMZ İdxal</button>
+                    <button class="saha-foot-btn primary" id="sahaExportKmz" hidden><i class="fa-solid fa-file-zipper"></i> Hazır KMZ</button>
                 </div>
             </aside>
 
@@ -519,11 +613,12 @@
             </div>
 
             <div class="saha-modal-bg" id="sahaKmzModal" hidden>
-                <div class="saha-modal-card">
-                    <div class="saha-edit-head"><span>KMZ İxracı — Hansı layihə?</span><button class="saha-node-kmz" id="sahaKmzClose">✕</button></div>
-                    <div class="saha-edit-body" id="sahaKmzBody"></div>
+                <div class="saha-modal-card" style="width:min(460px,100%);max-height:85vh;display:flex;flex-direction:column">
+                    <div class="saha-edit-head"><span id="sahaModalTitle">KMZ İxracı</span><button class="saha-node-kmz" id="sahaKmzClose">✕</button></div>
+                    <div class="saha-edit-body" id="sahaKmzBody" style="overflow-y:auto"></div>
                 </div>
             </div>
+            <input type="file" id="sahaKmzFileInp" accept=".kmz,.kml" hidden>
         `);
     }
 
@@ -613,13 +708,16 @@
                 </div>`;
             }).join("") : "";
 
+            const canVerify = rbac().can("verifyMap");
+            const canKmz = rbac().can("kmzExport");
             return `<div>
                 <div class="saha-node ${isAct ? "active-proj" : ""}" data-prj-row="${prj.id}">
                     <span class="saha-caret" data-prj-toggle="${prj.id}">${prj.open !== false ? "▾" : "▸"}</span>
                     <input type="checkbox" data-prj-cb="${prj.id}" ${prj.visible !== false ? "checked" : ""}>
-                    <i class="fa-solid fa-folder" style="color:${isAct ? "#fbbf24" : "#9aa0a6"}"></i>
-                    <span class="saha-node-lbl">${esc(prj.name)}</span>
-                    <button class="saha-node-kmz" data-prj-kmz="${prj.id}" title="Bu layihəni KMZ endir">KMZ</button>
+                    <i class="fa-solid fa-folder" style="color:${prj.verified ? "#4ade80" : (isAct ? "#fbbf24" : "#9aa0a6")}"></i>
+                    <span class="saha-node-lbl">${esc(prj.name)}${prj.verified ? " ✓" : ""}</span>
+                    ${canVerify ? `<button class="saha-node-kmz" data-prj-verify="${prj.id}" title="Xəritəni təsdiqlə" style="${prj.verified ? "color:#4ade80;border-color:#4ade80" : ""}">✓</button>` : ""}
+                    ${canKmz ? `<button class="saha-node-kmz" data-prj-kmz="${prj.id}" title="Bu layihəni KMZ endir">KMZ</button>` : ""}
                     <button class="saha-node-del" data-prj-del="${prj.id}" title="Qovluğu sil"><i class="fa-solid fa-trash"></i></button>
                 </div>
                 ${prj.open !== false && subsHtml ? `<div class="saha-node-sub">${subsHtml}</div>` : ""}
@@ -647,15 +745,29 @@
             const p = store.projects.find(x => x.id === cb.dataset.prjCb);
             if (p) { p.visible = cb.checked; saveStore(); refreshMap(); }
         });
+        wrap.querySelectorAll("[data-prj-verify]").forEach(b => b.onclick = e => {
+            e.stopPropagation();
+            if (!rbac().can("verifyMap")) return notify("Yalnız GIS Admin xəritəni təsdiqləyə bilər", "warning");
+            const pid = b.dataset.prjVerify;
+            const p = store.projects.find(x => x.id === pid);
+            if (!p) return;
+            p.verified = !p.verified;
+            store.items.filter(it => it.projectId === pid).forEach(it => { it.verified = p.verified; });
+            saveStore(); renderLeftTree();
+            notify(p.verified ? `"${p.name}" — Xəritə təsdiqləndi ✓` : `"${p.name}" təsdiqi ləğv edildi`, "success");
+        });
         wrap.querySelectorAll("[data-prj-kmz]").forEach(b => b.onclick = e => {
             e.stopPropagation();
+            if (!rbac().can("kmzExport")) return notify("Bu rolda KMZ ixrac icazəsi yoxdur", "warning");
             exportToKmz(b.dataset.prjKmz);
         });
         wrap.querySelectorAll("[data-prj-del]").forEach(b => b.onclick = e => {
             e.stopPropagation();
             const pid = b.dataset.prjDel;
             const p = store.projects.find(x => x.id === pid);
-            if (!p || !confirm(`"${p.name}" qovluğu və içindəki bütün obyektlər silinsin?`)) return;
+            if (!p) return;
+            if (!rbac().can("editMap") || (rbac().getRole() === "field" && p.verified)) return notify("Təsdiqlənmiş layihəni silmək olmaz", "warning");
+            if (!confirm(`"${p.name}" qovluğu və içindəki bütün obyektlər silinsin?`)) return;
             store.projects = store.projects.filter(x => x.id !== pid);
             store.items = store.items.filter(it => it.projectId !== pid);
             if (store.config.activePmoProjId === `custom:${pid}` || store.config.activePmoProjId === String(p.pmoId)) {
@@ -676,6 +788,8 @@
         wrap.querySelectorAll("[data-sub-del]").forEach(b => b.onclick = e => {
             e.stopPropagation();
             const [pid, sub] = b.dataset.subDel.split("||");
+            const subItems = store.items.filter(it => it.projectId === pid && resolveSubGroup(it.objType, it.owner) === sub);
+            if (!rbac().can("editMap") || subItems.some(it => !canModifyItem(it))) return notify("Təsdiqlənmiş və ya başqasının işini silmək olmaz", "warning");
             if (!confirm(`"${sub}" alt-qovluğundakı bütün obyektlər silinsin?`)) return;
             store.items = store.items.filter(it => !(it.projectId === pid && resolveSubGroup(it.objType, it.owner) === sub));
             closeEditWin(); saveStore(); selectItem(null); renderLeftTree(); refreshMap();
@@ -695,7 +809,9 @@
             e.stopPropagation();
             const id = b.dataset.itemDel;
             const it = store.items.find(x => x.id === id);
-            if (!it || !confirm(`"${it.name}" silinsin?`)) return;
+            if (!it) return;
+            if (!canModifyItem(it)) return notify("Təsdiqlənmiş və ya başqasının obyektini silmək olmaz", "warning");
+            if (!confirm(`"${it.name}" silinsin?`)) return;
             store.items = store.items.filter(x => x.id !== id);
             closeEditWin(); saveStore(); selectItem(null); renderLeftTree(); refreshMap();
         });
@@ -738,6 +854,7 @@
     function openEditWin(id) {
         const it = store.items.find(x => x.id === id);
         if (!it) return;
+        if (!canModifyItem(it)) return notify("Bu rolda redaktə icazəsi yoxdur (və ya təsdiqlənib)", "warning");
         rt.editingId = id;
         rt.editVertIdx = -1;
         refreshMap();
@@ -791,6 +908,7 @@
     }
 
     function enterPlacement(tool = "marker") {
+        if (!rbac().can("editMap")) return notify("Bu rolda xəritəyə obyekt əlavə etmək icazəsi yoxdur", "warning");
         closeEditWin();
         rt.placing = true;
         rt.placeTool = tool;
@@ -843,6 +961,7 @@
     }
 
     function commitPlacement() {
+        if (!rbac().can("editMap")) return notify("Bu rolda xəritəyə əlavə etmək icazəsi yoxdur", "warning");
         if (!window.map) return;
         const c = window.map.getCenter();
         // Nöqtə əlavə edəndə HEÇ VAXT başqa nöqtəyə yapışmasın (üst-üstə düşməsin)! Snap yalnız xətt üçündür.
@@ -859,16 +978,20 @@
         }
         if (!prj) prj = ensureFieldProject("", "Ümumi Sahə");
 
+        const activeSubNow = getSubPoints(store.config.activePmoProjId, store.config.activeRayonId).find(s => String(s.id) === String(store.config.activeSubId));
+        const ptLbl = activeSubNow?.label || "";
+        const author = rbac().getUserEmail();
+
         let item = null;
         if (rt.placeTool === "marker") {
             const ot = OBJ_META[rt.placeObjType]?.kind === "point" ? rt.placeObjType : "pole6";
-            item = { id: uid("pt"), projectId: prj.id, type: "point", objType: ot, owner: rt.placeOwner, name: nextItemName(prj.id, ot, rt.placeOwner), coords: rawPt, visible: true, createdAt: new Date().toISOString() };
+            item = { id: uid("pt"), projectId: prj.id, type: "point", objType: ot, owner: rt.placeOwner, name: nextItemName(prj.id, ot, rt.placeOwner), pointLabel: ptLbl, coords: rawPt, visible: true, verified: false, createdBy: author, createdAt: new Date().toISOString() };
         } else {
             const snapped = snapPoint(rawPt);
             const pts = rt.draftPts.length >= 2 ? rt.draftPts.slice() : [...rt.draftPts, snapped];
             if (pts.length < 2) return notify("Ən azı 2 nöqtə qoyun (+ düyməsi ilə)", "warning");
             const ot = OBJ_META[rt.placeObjType]?.kind === "line" ? rt.placeObjType : "cable24";
-            item = { id: uid("ln"), projectId: prj.id, type: "line", objType: ot, owner: "bcg", name: nextItemName(prj.id, ot, "bcg"), coords: pts, visible: true, createdAt: new Date().toISOString() };
+            item = { id: uid("ln"), projectId: prj.id, type: "line", objType: ot, owner: "bcg", name: nextItemName(prj.id, ot, "bcg"), pointLabel: ptLbl, coords: pts, visible: true, verified: false, createdBy: author, createdAt: new Date().toISOString() };
         }
 
         store.items.push(item);
@@ -878,12 +1001,19 @@
         notify(`Əlavə edildi: ${item.name}`, "success");
     }
 
+    function openModal(title, html, onBind) {
+        document.getElementById("sahaModalTitle").textContent = title;
+        const body = document.getElementById("sahaKmzBody");
+        body.innerHTML = html;
+        document.getElementById("sahaKmzModal").hidden = false;
+        if (onBind) onBind(body);
+    }
+
     function openKmzChoiceModal() {
+        if (!rbac().can("kmzExport")) return notify("Bu rolda KMZ ixrac icazəsi yoxdur", "warning");
         const projsWithItems = store.projects.filter(p => store.items.some(it => it.projectId === p.id));
         if (!projsWithItems.length) return notify("İxrac etmək üçün xəritədə obyekt yoxdur", "warning");
-        const modal = document.getElementById("sahaKmzModal");
-        const body = document.getElementById("sahaKmzBody");
-        body.innerHTML = `
+        openModal("KMZ İxracı — Hansı layihə?", `
             <button class="saha-foot-btn primary" id="kmzAllBtn" style="width:100%"><i class="fa-solid fa-layer-group"></i> Hamısını ixrac et (${projsWithItems.length} layihə)</button>
             <div style="font-size:11px;color:#9aa0a6;margin-top:4px">Və ya tək bir layihə seçin:</div>
             <div style="display:flex;flex-direction:column;gap:5px;max-height:42vh;overflow-y:auto">
@@ -891,10 +1021,212 @@
                     const cnt = store.items.filter(it => it.projectId === p.id).length;
                     return `<button class="saha-foot-btn" data-kmz-one="${p.id}" style="justify-content:space-between;padding:0 10px"><span>📁 ${esc(p.name)}</span><small style="color:#9aa0a6">${cnt} obyekt</small></button>`;
                 }).join("")}
-            </div>`;
-        body.querySelector("#kmzAllBtn").onclick = () => { modal.hidden = true; exportToKmz(null); };
-        body.querySelectorAll("[data-kmz-one]").forEach(b => b.onclick = () => { modal.hidden = true; exportToKmz(b.dataset.kmzOne); });
-        modal.hidden = false;
+            </div>`, body => {
+            const modal = document.getElementById("sahaKmzModal");
+            body.querySelector("#kmzAllBtn").onclick = () => { modal.hidden = true; exportToKmz(null); };
+            body.querySelectorAll("[data-kmz-one]").forEach(b => b.onclick = () => { modal.hidden = true; exportToKmz(b.dataset.kmzOne); });
+        });
+    }
+
+    function openFieldSubmitModal() {
+        if (!rbac().can("fieldSubmit")) return notify("Yalnız Mühəndis sahə qeydi göndərə bilər", "warning");
+        const curVal = String(store.config.activePmoProjId || "");
+        const pmoProj = getLiveExcelProjects().find(p => String(p.id) === curVal);
+        const custProj = curVal.startsWith("custom:") ? store.projects.find(p => p.id === curVal.slice(7)) : null;
+        const projName = pmoProj?.name || custProj?.name || "Ümumi Sahə";
+        const sub = getSubPoints(store.config.activePmoProjId, store.config.activeRayonId).find(s => String(s.id) === String(store.config.activeSubId));
+        const prjObj = store.projects.find(p => (pmoProj && String(p.pmoId) === String(pmoProj.id)) || (custProj && p.id === custProj.id));
+
+        const matTotals = {};
+        if (prjObj) {
+            store.items.filter(it => it.projectId === prjObj.id && it.owner !== "other").forEach(it => {
+                const subG = resolveSubGroup(it.objType, it.owner);
+                const val = it.type === "line" ? Math.round(lineMeters(it.coords)) : 1;
+                matTotals[subG] = (matTotals[subG] || 0) + val;
+            });
+        }
+        const defaultMatTxt = Object.entries(matTotals).map(([k, v]) => `${k}: ${v}`).join(", ");
+
+        openModal("Sahə İşini Göndər (Mühəndis)", `
+            <div style="font-size:12px;color:#cbd5e1"><b>Layihə:</b> ${esc(projName)}<br><b>Nöqtə:</b> ${esc(sub?.label || "—")}</div>
+            <div class="saha-field"><span>İstifadə olunan materiallar</span><input class="saha-sel" id="fsMats" value="${esc(defaultMatTxt)}" placeholder="Məs. 6 m: 3, FO 24: 180 m"></div>
+            <div class="saha-field"><span>Foto əlavə et (istəyə bağlı)</span><input type="file" id="fsPhoto" accept="image/*" style="font-size:11.5px;color:#cbd5e1"></div>
+            <div class="saha-field"><span>Qeyd</span><input class="saha-sel" id="fsNote" placeholder="Qısa sahə qeydi"></div>
+            <button class="saha-foot-btn primary" id="fsSendNow" style="width:100%"><i class="fa-solid fa-paper-plane"></i> Göndər</button>`, body => {
+            body.querySelector("#fsSendNow").onclick = () => {
+                const mats = body.querySelector("#fsMats").value.trim();
+                const note = body.querySelector("#fsNote").value.trim();
+                const photoName = body.querySelector("#fsPhoto").files?.[0]?.name || "";
+                if (!mats && !note) return notify("Material və ya qeyd daxil edin", "warning");
+                const now = new Date();
+                store.journal.unshift({
+                    id: uid("jrn"),
+                    date: now.toISOString().slice(0, 10),
+                    time: fmtTs(now.toISOString()),
+                    engineer: rbac().getUserName(),
+                    authorEmail: rbac().getUserEmail(),
+                    projectName: projName,
+                    pointLabel: sub?.label || "—",
+                    materials: mats,
+                    note,
+                    photoName,
+                    excelWritten: false,
+                    undone: false
+                });
+                saveStore();
+                document.getElementById("sahaKmzModal").hidden = true;
+                notify("Sahə qeydi jurnala göndərildi!", "success");
+            };
+        });
+    }
+
+    function openJournalModal() {
+        if (!rbac().can("viewJournal")) return notify("Jurnala baxış icazəniz yoxdur", "warning");
+        const isPmo = rbac().can("writeExcel");
+        const onlyOwn = !rbac().can("viewAllJournal");
+        const me = rbac().getUserEmail();
+        const title = isPmo ? "Sahə Jurnalı · Excel-ə Yaz · Undo" : (onlyOwn ? "Mənim Göndərdiyim Qeydlər" : "Sahə Jurnalı (Yalnız Baxış)");
+
+        openModal(title, `
+            ${!onlyOwn ? `<div class="saha-jrn-filters">
+                <input class="saha-sel" id="jfProj" placeholder="Layihə filtri...">
+                <input class="saha-sel" id="jfPoint" placeholder="Nöqtə filtri...">
+                <input class="saha-sel" id="jfEng" placeholder="Mühəndis filtri...">
+                <input class="saha-sel" id="jfDate" type="date">
+            </div>` : ""}
+            <div id="jfRows" style="display:flex;flex-direction:column;gap:6px;max-height:46vh;overflow-y:auto"></div>
+            ${rbac().can("exportJournal") ? `<button class="saha-foot-btn" id="jfCsv" style="width:100%"><i class="fa-solid fa-file-csv"></i> CSV İxrac et</button>` : ""}`, body => {
+            const rowsEl = body.querySelector("#jfRows");
+            const render = () => {
+                const qP = (body.querySelector("#jfProj")?.value || "").toLowerCase();
+                const qPt = (body.querySelector("#jfPoint")?.value || "").toLowerCase();
+                const qE = (body.querySelector("#jfEng")?.value || "").toLowerCase();
+                const qD = body.querySelector("#jfDate")?.value || "";
+                const list = (store.journal || []).filter(j => {
+                    if (onlyOwn && j.authorEmail !== me) return false;
+                    if (qP && !String(j.projectName || "").toLowerCase().includes(qP)) return false;
+                    if (qPt && !String(j.pointLabel || "").toLowerCase().includes(qPt)) return false;
+                    if (qE && !String(j.engineer || "").toLowerCase().includes(qE)) return false;
+                    if (qD && j.date !== qD) return false;
+                    return true;
+                });
+                rowsEl.innerHTML = list.length ? list.map(j => `
+                    <div class="saha-jrn-row">
+                        <div style="display:flex;justify-content:space-between;gap:6px">
+                            <b>${esc(j.projectName)} · ${esc(j.pointLabel)}</b>
+                            <small style="color:${j.undone ? "#f87171" : (j.excelWritten ? "#4ade80" : "#fbbf24")}">${j.undone ? "Geri alındı" : (j.excelWritten ? "Excel ✓" : "Gözləyir")}</small>
+                        </div>
+                        <small style="color:#9aa0a6">👤 ${esc(j.engineer)} · 🕒 ${esc(j.time)}${j.photoName ? ` · 📷 ${esc(j.photoName)}` : ""}</small>
+                        <div style="color:#e8eaed">${esc(j.materials || "—")}${j.note ? ` — <i>${esc(j.note)}</i>` : ""}</div>
+                        ${isPmo ? `<div style="display:flex;gap:5px;margin-top:4px">
+                            <button class="saha-node-kmz" data-j-edit="${j.id}">✏️ Düzəliş</button>
+                            ${!j.excelWritten || j.undone ? `<button class="saha-node-kmz" data-j-excel="${j.id}" style="color:#4ade80;border-color:#4ade80">📊 Excel-ə yaz</button>` : ""}
+                            ${j.excelWritten && !j.undone ? `<button class="saha-node-kmz" data-j-undo="${j.id}" style="color:#f87171;border-color:#f87171">↩ Geri al (Undo)</button>` : ""}
+                        </div>` : ""}
+                    </div>`).join("") : `<div style="color:#9aa0a6;text-align:center;padding:14px">Qeyd tapılmadı.</div>`;
+
+                if (isPmo) {
+                    rowsEl.querySelectorAll("[data-j-edit]").forEach(b => b.onclick = () => {
+                        if (!rbac().can("editMaterials")) return;
+                        const j = store.journal.find(x => x.id === b.dataset.jEdit);
+                        if (!j) return;
+                        const nv = prompt("Materiallara düzəliş:", j.materials || "");
+                        if (nv !== null) { j.materials = nv.trim(); saveStore(); render(); }
+                    });
+                    rowsEl.querySelectorAll("[data-j-excel]").forEach(b => b.onclick = () => {
+                        if (!rbac().can("writeExcel")) return;
+                        const j = store.journal.find(x => x.id === b.dataset.jExcel);
+                        if (!j) return;
+                        j.excelWritten = true; j.undone = false; saveStore(); render();
+                        window.__triggerPmoQuickSync?.();
+                        notify("Excel-ə yazıldı ✓", "success");
+                    });
+                    rowsEl.querySelectorAll("[data-j-undo]").forEach(b => b.onclick = () => {
+                        if (!rbac().can("undoExcel")) return;
+                        const j = store.journal.find(x => x.id === b.dataset.jUndo);
+                        if (!j || !confirm("Bu Excel yazılışı geri alınsın (Undo)?")) return;
+                        j.undone = true; j.excelWritten = false; saveStore(); render();
+                        notify("Əməliyyat geri alındı (Undo)");
+                    });
+                }
+            };
+            ["#jfProj", "#jfPoint", "#jfEng", "#jfDate"].forEach(s => body.querySelector(s)?.addEventListener("input", render));
+            body.querySelector("#jfCsv")?.addEventListener("click", () => {
+                const rows = [["Tarix", "Vaxt", "Mühəndis", "Layihə", "Nöqtə", "Materiallar", "Qeyd", "Status"]];
+                (store.journal || []).forEach(j => rows.push([j.date, j.time, j.engineer, j.projectName, j.pointLabel, j.materials, j.note, j.undone ? "Undo" : (j.excelWritten ? "Excel" : "Gozleyir")]));
+                const csv = "\uFEFF" + rows.map(r => r.map(c => `"${String(c ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
+                const a = document.createElement("a");
+                a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+                a.download = `BCG_Saha_Jurnal_${new Date().toISOString().slice(0, 10)}.csv`;
+                a.click();
+            });
+            render();
+        });
+    }
+
+    async function importKmzFile(file) {
+        if (!rbac().can("kmzManage")) return notify("Yalnız GIS Admin KMZ idxal edə bilər", "warning");
+        try {
+            let kml = "";
+            if (file.name.toLowerCase().endsWith(".kmz")) {
+                const JSZip = await window.__pmoEnsureJSZip?.().catch(() => window.JSZip);
+                const zip = await JSZip.loadAsync(file);
+                const ent = Object.values(zip.files).find(f => f.name.toLowerCase().endsWith(".kml"));
+                if (!ent) throw new Error("KMZ daxilində KML tapılmadı");
+                kml = await ent.async("text");
+            } else kml = await file.text();
+            const doc = new DOMParser().parseFromString(kml, "text/xml");
+            const prj = ensureFieldProject("", file.name.replace(/\.(kmz|kml)$/i, ""));
+            let cnt = 0;
+            const parseC = t => String(t || "").trim().split(/\s+/).map(p => p.split(",").map(Number)).filter(c => c.length >= 2 && Number.isFinite(c[0]) && Number.isFinite(c[1])).map(c => [c[0], c[1]]);
+            doc.querySelectorAll("Placemark").forEach(pm => {
+                const nm = pm.querySelector("name")?.textContent?.trim() || `Obyekt ${cnt + 1}`;
+                const ptEl = pm.querySelector("Point coordinates"), lnEl = pm.querySelector("LineString coordinates");
+                if (ptEl) {
+                    const c = parseC(ptEl.textContent)[0];
+                    if (c) {
+                        const ot = /8\s*m|d8/i.test(nm) ? "pole8" : /mufta\s*48|m48/i.test(nm) ? "mufta48" : /mufta\s*12|m12/i.test(nm) ? "mufta12" : /mufta|m24/i.test(nm) ? "mufta24" : /kks|quyu|mq/i.test(nm) ? "well" : /tr/i.test(nm) ? "trafo" : /ant/i.test(nm) ? "antenna" : "pole6";
+                        const own = /md|mq|mövcud|başqa/i.test(nm) ? "other" : "bcg";
+                        store.items.push({ id: uid("pt"), projectId: prj.id, type: "point", objType: ot, owner: own, name: nm, coords: c, visible: true, createdBy: rbac().getUserEmail(), createdAt: new Date().toISOString() });
+                        cnt++;
+                    }
+                } else if (lnEl) {
+                    const cs = parseC(lnEl.textContent);
+                    if (cs.length >= 2) {
+                        const ot = /48/i.test(nm) ? "cable48" : /12/i.test(nm) ? "cable12" : /qaz/i.test(nm) ? "trench" : /elek/i.test(nm) ? "electric" : "cable24";
+                        store.items.push({ id: uid("ln"), projectId: prj.id, type: "line", objType: ot, owner: "bcg", name: nm, coords: cs, visible: true, createdBy: rbac().getUserEmail(), createdAt: new Date().toISOString() });
+                        cnt++;
+                    }
+                }
+            });
+            saveStore(); renderPickerDropdowns(); renderLeftTree(); refreshMap();
+            notify(`${cnt} obyekt KMZ-dən idxal edildi`, "success");
+        } catch (err) {
+            notify(`KMZ idxal xətası: ${err.message}`, "error");
+        }
+    }
+
+    function applySahaRoleUI() {
+        const r = rbac().getRole();
+        const sendBtn = document.getElementById("sahaSendFieldBtn");
+        const jrnBtn = document.getElementById("sahaJournalBtn");
+        const impBtn = document.getElementById("sahaImportKmzBtn");
+        const expBtn = document.getElementById("sahaExportKmz");
+        if (sendBtn) sendBtn.hidden = !rbac().can("fieldSubmit");
+        if (jrnBtn) {
+            jrnBtn.hidden = !rbac().can("viewJournal");
+            jrnBtn.innerHTML = r === "pmo"
+                ? `<i class="fa-solid fa-table"></i> Jurnal & Excel`
+                : (r === "field" ? `<i class="fa-solid fa-clock-rotate-left"></i> Qeydlərim` : `<i class="fa-solid fa-book"></i> Jurnal (Baxış)`);
+        }
+        if (impBtn) impBtn.hidden = !rbac().can("kmzManage");
+        if (expBtn) expBtn.hidden = !rbac().can("kmzExport");
+
+        // Mühəndis (field) giriş edən kimi birbaşa Sahə bölməsi açılsın!
+        if (r === "field" && rt.mode !== "field") {
+            setWorkspaceMode("field");
+        }
+        renderLeftTree();
     }
 
     /* ========================================================================
@@ -970,6 +1302,7 @@
        ======================================================================== */
     function setWorkspaceMode(mode) {
         if (mode !== "status" && mode !== "field") mode = "status";
+        if (mode === "status" && !rbac().can("viewStatus")) mode = "field";
         if (rt.mode === mode) return;
 
         if (window.map && window.map.getCenter) {
@@ -1020,6 +1353,12 @@
         }
         const m = window.map;
         if (m) {
+            // Ümumi zoom-da yığılmış klaster nöqtəsinə klikləyəndə ora yaxınlaş
+            const clHits = m.queryRenderedFeatures(e.point, { layers: ["saha-cluster-dot", "saha-cluster-ring", "saha-cluster-lbl"].filter(l => m.getLayer(l)) });
+            if (clHits.length && clHits[0].geometry?.coordinates) {
+                m.flyTo({ center: clHits[0].geometry.coordinates, zoom: 16.8, duration: 700 });
+                return true;
+            }
             const hits = m.queryRenderedFeatures(e.point, { layers: ["saha-points", "saha-lines-solid", "saha-lines-dash"].filter(l => m.getLayer(l)) });
             if (hits.length && hits[0].properties?.id) {
                 selectItem(hits[0].properties.id, false);
@@ -1125,21 +1464,28 @@
         // Seçim zolağı
         document.getElementById("mmSelEdit").onclick = () => { if (rt.selectedId) openEditWin(rt.selectedId); };
         document.getElementById("mmSelDup").onclick = () => {
+            if (!rbac().can("editMap")) return notify("Bu rolda dublikat icazəsi yoxdur", "warning");
             const it = store.items.find(x => x.id === rt.selectedId);
             if (!it) return;
             const cp = JSON.parse(JSON.stringify(it));
-            cp.id = uid("cp"); cp.name = nextItemName(it.projectId, it.objType, it.owner); cp.createdAt = new Date().toISOString();
+            cp.id = uid("cp"); cp.name = nextItemName(it.projectId, it.objType, it.owner); cp.verified = false; cp.createdBy = rbac().getUserEmail(); cp.createdAt = new Date().toISOString();
             if (cp.type === "point") cp.coords = [cp.coords[0] + 0.00007, cp.coords[1] + 0.00007];
             store.items.push(cp); saveStore(); selectItem(cp.id, false);
         };
         document.getElementById("mmSelDel").onclick = () => {
             const it = store.items.find(x => x.id === rt.selectedId);
-            if (!it || !confirm(`"${it.name}" silinsin?`)) return;
+            if (!it) return;
+            if (!canModifyItem(it)) return notify("Təsdiqlənmiş və ya başqasının obyektini silmək olmaz", "warning");
+            if (!confirm(`"${it.name}" silinsin?`)) return;
             store.items = store.items.filter(x => x.id !== it.id);
             closeEditWin(); saveStore(); selectItem(null);
         };
 
         document.getElementById("sahaEditClose").onclick = closeEditWin;
+        document.getElementById("sahaSendFieldBtn").onclick = openFieldSubmitModal;
+        document.getElementById("sahaJournalBtn").onclick = openJournalModal;
+        document.getElementById("sahaImportKmzBtn").onclick = () => document.getElementById("sahaKmzFileInp").click();
+        document.getElementById("sahaKmzFileInp").onchange = e => { if (e.target.files?.[0]) importKmzFile(e.target.files[0]); e.target.value = ""; };
         document.getElementById("sahaExportKmz").onclick = openKmzChoiceModal;
         document.getElementById("sahaKmzClose").onclick = () => { document.getElementById("sahaKmzModal").hidden = true; };
         document.getElementById("sahaKmzModal").onclick = e => { if (e.target.id === "sahaKmzModal") e.target.hidden = true; };
@@ -1160,7 +1506,7 @@
 
         // Xəritədə nöqtə və xətt təpələrini sürüşdürmə (Mouse + Touch)
         const startDrag = e => {
-            if (!rt.editingId || rt.mode !== "field") return;
+            if (!rt.editingId || rt.mode !== "field" || !rbac().can("editMap")) return;
             const hit = m.queryRenderedFeatures(e.point, { layers: ["saha-edit-verts"].filter(l => m.getLayer(l)) });
             if (!hit.length) return;
             e.preventDefault();
@@ -1208,6 +1554,7 @@
     window.refreshSahaUnifiedMap = refreshMap;
     window.handleSahaUnifiedMapClick = handleMapClick;
     window.setBcgWorkspaceMode = setWorkspaceMode;
+    window.applySahaRoleUI = applySahaRoleUI;
 
     function init() {
         document.body.dataset.workspaceMode = "status";
@@ -1216,6 +1563,7 @@
         attachMapListeners();
         renderPickerDropdowns();
         renderLeftTree();
+        applySahaRoleUI();
     }
 
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
