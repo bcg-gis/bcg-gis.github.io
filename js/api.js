@@ -1178,6 +1178,11 @@ const api = (() => {
             return unwrap(await client.from("optic_faults").select("*").eq("status", "active").order("reported_at", { ascending: false })) || [];
         },
 
+        async fetchAllOpticFaults() {
+            if (!client) return [];
+            return unwrap(await client.from("optic_faults").select("*").order("reported_at", { ascending: false }).limit(200)) || [];
+        },
+
         async insertOpticFault(payload) {
             if (!client || !payload) return null;
             return unwrap(await client.from("optic_faults").insert(payload).select().single());

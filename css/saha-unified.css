@@ -61,7 +61,8 @@ body[data-user-role="field"] #pmoQuickSyncBtn,
 body[data-user-role="optic"] #pmoQuickSyncBtn,
 body[data-user-role="optic"] #sahaNewProjBtn,
 body[data-user-role="optic"] #sahaImportKmzBtn,
-body[data-user-role="optic"] #sahaSendFieldBtn {
+body[data-user-role="optic"] #sahaSendFieldBtn,
+body[data-user-role="optic"] .saha-picker-box {
     display: none !important;
 }
 body[data-user-role="field"] .workspace,
