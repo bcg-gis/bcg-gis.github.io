@@ -18,7 +18,7 @@
         mufta12:     { label: "Mufta 12",      kind: "point",   shape: "triangle" },
         mufta24:     { label: "Mufta 24",      kind: "point",   shape: "triangle" },
         mufta48:     { label: "Mufta 48",      kind: "point",   shape: "triangle" },
-        source:      { label: "Mövcud mənbə",  kind: "point",   shape: "circle" },
+        source:      { label: "Mövcud mənbə",  kind: "point",   shape: "hexagon" },
         sp:          { label: "SP",            kind: "point",   shape: "diamond" },
         trafo:       { label: "Transf.",       kind: "point",   shape: "diamond" },
         antenna:     { label: "Antena",        kind: "point",   shape: "star" },
@@ -324,6 +324,13 @@
             ctx.lineTo(cx, cy + r * 1.15);
             ctx.lineTo(cx - r * 1.15, cy);
             ctx.closePath();
+        } else if (shape === "hexagon") {
+            for (let i = 0; i < 6; i++) {
+                const ang = (Math.PI / 3) * i - Math.PI / 6;
+                const x = cx + Math.cos(ang) * r * 1.12, y = cy + Math.sin(ang) * r * 1.12;
+                if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+            }
+            ctx.closePath();
         } else if (shape === "star") {
             for (let i = 0; i < 10; i++) {
                 const rad = i % 2 === 0 ? r * 1.18 : r * 0.52;
@@ -390,6 +397,7 @@
         if (meta.shape === "circle") geom = `<circle cx="10" cy="10" r="6" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`;
         else if (meta.shape === "triangle") geom = `<polygon points="10,3 17,16 3,16" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/>`;
         else if (meta.shape === "diamond") geom = `<polygon points="10,2.5 17.5,10 10,17.5 2.5,10" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/>`;
+        else if (meta.shape === "hexagon") geom = `<polygon points="10,2.5 16.5,6.2 16.5,13.8 10,17.5 3.5,13.8 3.5,6.2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/>`;
         else if (meta.shape === "star") geom = `<polygon points="10,2 12.4,7.2 18,7.8 13.8,11.6 15,17.2 10,14.3 5,17.2 6.2,11.6 2,7.8 7.6,7.2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/>`;
         return `<svg class="saha-glyph-svg" style="${outer}" viewBox="0 0 20 20">${geom}</svg>`;
     }
@@ -463,7 +471,7 @@
         const m = window.map;
         if (!m || !m.isStyleLoaded?.()) return false;
         const addSrc = id => { if (!m.getSource(id)) m.addSource(id, { type: "geojson", data: { type: "FeatureCollection", features: [] } }); };
-        ["saha-polys-src", "saha-lines-src", "saha-pts-src", "saha-lbls-src", "saha-mufta-pts-src", "saha-mufta-lbls-src", "saha-cluster-src", "saha-faults-src", "saha-draft-src", "saha-verts-src", "saha-target-src", "saha-myloc-src"].forEach(addSrc);
+        ["saha-polys-src", "saha-lines-src", "saha-pts-src", "saha-lbls-src", "saha-mufta-pts-src", "saha-mufta-lbls-src", "saha-cluster-src", "saha-faults-src", "saha-faults-line-src", "saha-draft-src", "saha-verts-src", "saha-target-src", "saha-myloc-src"].forEach(addSrc);
 
         const addLyr = def => { if (!m.getLayer(def.id)) m.addLayer(def); };
         const DETAIL_MIN_ZOOM = 14.2;
@@ -493,9 +501,9 @@
         addLyr({ id: "saha-points", type: "symbol", source: "saha-pts-src", minzoom: 8, layout: { "icon-image": ["get", "icon"], "icon-size": ["case", ["==", ["get", "selected"], true], 1.25, 0.95], "icon-allow-overlap": true } });
         addLyr({ id: "saha-labels", type: "symbol", source: "saha-lbls-src", minzoom: 12, layout: { "icon-image": ["get", "lblImg"], "icon-offset": [0, -22], "icon-allow-overlap": true } });
 
-        // Optik Muftalar: BÜTÜN zoom səviyyələrində öz dəqiq koordinatında adı ilə birlikdə qalır (heç vaxt bir yerə yığılmır!)
-        addLyr({ id: "saha-mufta-points", type: "symbol", source: "saha-mufta-pts-src", layout: { "icon-image": ["get", "icon"], "icon-size": ["case", ["==", ["get", "selected"], true], 1.25, 1.0], "icon-allow-overlap": true } });
-        addLyr({ id: "saha-mufta-labels", type: "symbol", source: "saha-mufta-lbls-src", layout: { "icon-image": ["get", "lblImg"], "icon-offset": [0, -22], "icon-allow-overlap": true } });
+        // Optik Muftalar: kiçik və səliqəli ölçülü, zoom 15-dən sonra böyümə dayanır, heç vaxt klasterə yığılmır!
+        addLyr({ id: "saha-mufta-points", type: "symbol", source: "saha-mufta-pts-src", layout: { "icon-image": ["get", "icon"], "icon-size": ["interpolate", ["linear"], ["zoom"], 8, 0.36, 12, 0.50, 15, 0.62], "icon-allow-overlap": true } });
+        addLyr({ id: "saha-mufta-labels", type: "symbol", source: "saha-mufta-lbls-src", minzoom: 10, layout: { "icon-image": ["get", "lblImg"], "icon-size": ["interpolate", ["linear"], ["zoom"], 10, 0.55, 13, 0.68, 15, 0.76], "icon-offset": [0, -15], "icon-allow-overlap": true } });
 
         // Ümumi zoom (zoom < 14.2): Yalnız nöqtə adı çıxır
         addLyr({ id: "saha-cluster-ring", type: "circle", source: "saha-cluster-src", maxzoom: DETAIL_MIN_ZOOM, paint: { "circle-radius": 14, "circle-color": "rgba(245,158,11,0.24)", "circle-stroke-width": 2.5, "circle-stroke-color": "#fbbf24" } });
@@ -509,7 +517,9 @@
         addLyr({ id: "saha-target-ring", type: "circle", source: "saha-target-src", minzoom: DETAIL_MIN_ZOOM, paint: { "circle-radius": 15, "circle-color": "rgba(34,197,94,0.2)", "circle-stroke-width": 2.5, "circle-stroke-color": "#4ade80" } });
         addLyr({ id: "saha-target-dot", type: "circle", source: "saha-target-src", minzoom: DETAIL_MIN_ZOOM, paint: { "circle-radius": 5.5, "circle-color": "#22c55e", "circle-stroke-width": 2, "circle-stroke-color": "#ffffff" } });
         addLyr({ id: "saha-target-lbl", type: "symbol", source: "saha-target-src", minzoom: DETAIL_MIN_ZOOM, layout: { "icon-image": ["get", "lblImg"], "icon-offset": [0, -24], "icon-allow-overlap": true } });
-        // Aktiv optik qəzalar (qırmızı yanıb-sönən işarə)
+        // Aktiv optik qəzalar (nöqtə + çəkiləcək xəttin qırmızı qırıq-qırıq marşrutu)
+        addLyr({ id: "saha-faults-line", type: "line", source: "saha-faults-line-src", paint: { "line-color": "#ef4444", "line-width": 4, "line-dasharray": [2.2, 1.4] }, layout: { "line-cap": "round", "line-join": "round" } });
+        addLyr({ id: "saha-faults-line-lbl", type: "symbol", source: "saha-faults-line-src", layout: { "symbol-placement": "line-center", "icon-image": ["get", "lblImg"], "icon-size": 0.78, "icon-allow-overlap": true, "icon-offset": [0, -10] } });
         addLyr({ id: "saha-faults-ring", type: "circle", source: "saha-faults-src", paint: { "circle-radius": 16, "circle-color": "rgba(239, 68, 68, 0.28)", "circle-stroke-width": 2.8, "circle-stroke-color": "#ef4444" } });
         addLyr({ id: "saha-faults-dot", type: "circle", source: "saha-faults-src", paint: { "circle-radius": 7, "circle-color": "#ef4444", "circle-stroke-width": 2.2, "circle-stroke-color": "#ffffff" } });
         addLyr({ id: "saha-faults-lbl", type: "symbol", source: "saha-faults-src", layout: { "icon-image": ["get", "lblImg"], "icon-offset": [0, -26], "icon-allow-overlap": true } });
@@ -693,12 +703,26 @@
 
         // Aktiv optik qəzalar — YALNIZ HOME → Qəza / Gündəlik tabında görünür (İnventar-da QƏZA OLMUR!)
         const showFaults = isHome && activeAdminHomeTab === "daily";
-        const faultFeats = showFaults ? (store.faults || []).filter(f => f && f.status === "active" && Number.isFinite(Number(f.lat)) && Number.isFinite(Number(f.lng))).map(f => ({
+        const activeFltList = showFaults ? (store.faults || []).filter(f => f && f.status === "active" && Number.isFinite(Number(f.lat)) && Number.isFinite(Number(f.lng))) : [];
+        const faultFeats = activeFltList.map(f => ({
             type: "Feature",
             geometry: { type: "Point", coordinates: [Number(f.lng), Number(f.lat)] },
             properties: { id: f.id, lblImg: ensureLabelImg(`flt_${f.id}`, `🚨 Qəza${f.tsh_no ? " · " + f.tsh_no : ""}`) }
-        })) : [];
+        }));
+        const faultLineFeats = [];
+        activeFltList.forEach(f => {
+            const { route } = unpackFaultNote(f.note);
+            if (Array.isArray(route) && route.length >= 2) {
+                const mLen = Math.round(lineMeters(route));
+                faultLineFeats.push({
+                    type: "Feature",
+                    geometry: { type: "LineString", coordinates: route },
+                    properties: { id: f.id, lblImg: ensureLabelImg(`fltl_${f.id}`, `🚨 Qəza xətti (${mLen} m)`) }
+                });
+            }
+        });
         m.getSource("saha-faults-src")?.setData({ type: "FeatureCollection", features: faultFeats });
+        m.getSource("saha-faults-line-src")?.setData({ type: "FeatureCollection", features: faultLineFeats });
 
         // My GPS
         m.getSource("saha-myloc-src").setData({ type: "FeatureCollection", features: rt.myLoc ? [{ type: "Feature", geometry: { type: "Point", coordinates: [rt.myLoc.lng, rt.myLoc.lat] }, properties: {} }] : [] });
@@ -798,7 +822,6 @@
                 <div class="saha-picker-box">
                     <div class="saha-sel-row">
                         <select class="saha-sel" id="sahaSelProj"></select>
-                        <button class="saha-gps-mini" id="sahaNewProjBtn" title="Yeni layihə / cari tapşırıq yarat" style="border-color:rgba(251,191,36,0.5);background:rgba(245,158,11,0.16);color:#fbbf24"><i class="fa-solid fa-plus"></i></button>
                     </div>
                     <div class="saha-sel-row">
                         <select class="saha-sel" id="sahaSelRayon"></select>
@@ -875,6 +898,27 @@
             + subs.map(s => `<option value="${esc(s.id)}" ${String(s.id) === String(store.config.activeSubId) ? "selected" : ""}>${esc(s.label)}</option>`).join("");
     }
 
+    const FAULT_ROUTE_SEP = " ||ROUTE|| ";
+    function packFaultNote(noteText, routeCoords) {
+        const clean = String(noteText || "").split(FAULT_ROUTE_SEP)[0].trim();
+        if (Array.isArray(routeCoords) && routeCoords.length >= 2) {
+            return `${clean}${FAULT_ROUTE_SEP}${JSON.stringify(routeCoords)}`;
+        }
+        return clean;
+    }
+    function unpackFaultNote(raw) {
+        const s = String(raw || "");
+        const idx = s.indexOf(FAULT_ROUTE_SEP);
+        if (idx === -1) return { text: s, route: null };
+        const text = s.slice(0, idx).trim();
+        try {
+            const route = JSON.parse(s.slice(idx + FAULT_ROUTE_SEP.length));
+            return { text, route: Array.isArray(route) && route.length >= 2 ? route : null };
+        } catch (_) {
+            return { text, route: null };
+        }
+    }
+
     function getOpticArchivedFaults() {
         const byId = new Map();
         (store.opticFaultArchive || []).forEach(f => { if (f && f.id) byId.set(f.id, f); });
@@ -888,13 +932,15 @@
         const isResolved = flt.status === "resolved";
         const beforeStrip = renderPhotoStrip(flt.before_photos);
         const afterStrip = renderPhotoStrip(flt.after_photos);
+        const { text: cleanNote, route: fRoute } = unpackFaultNote(flt.note);
         openModal(`📦 Qəza Arxivi · ${flt.tsh_no || "Ünvan"}`, `
             <div style="font-size:12px;color:#e2e8f0;line-height:1.55">
                 <b>Status:</b> <span style="color:${isResolved ? "#4ade80" : "#fbbf24"};font-weight:700">${isResolved ? "Bərpa olundu ✓" : "HOME-a göndərildi (Baxılır)"}</span><br>
                 <b>Tarix:</b> ${fmtTs(flt.reported_at)}<br>
                 <b>Bildirən:</b> ${esc(flt.reported_by_name || flt.reported_by || "—")}<br>
                 <b>Lazım olan material:</b> ${esc(flt.needed_material || "—")}<br>
-                <b>Qeyd:</b> ${esc(flt.note || "—")}<br>
+                <b>Qeyd:</b> ${esc(cleanNote || "—")}<br>
+                ${fRoute ? `<b style="color:#fbbf24">📏 Çəkiləcək xətt: ${Math.round(lineMeters(fRoute))} m</b><br>` : ""}
                 ${beforeStrip ? `<b>Qəza fotoları:</b>${beforeStrip}` : ""}
                 ${isResolved ? `<hr style="border-color:rgba(255,255,255,0.12);margin:6px 0"><b>Bərpa edən:</b> ${esc(flt.resolved_by_name || flt.resolved_by || "—")}<br><b>İstifadə olunan:</b> ${esc(flt.used_material || "—")}<br><b>Bərpa qeydi:</b> ${esc(flt.resolve_note || "—")}${afterStrip ? `<br><b>Bərpa fotoları:</b>${afterStrip}` : ""}` : ""}
             </div>
@@ -1369,7 +1415,7 @@
 
     function updatePlacementUI() {
         document.querySelectorAll("#mmArcTools .mm-arc-btn").forEach(b => b.classList.toggle("active", b.dataset.tool === rt.placeTool));
-        const isMulti = rt.placeTool === "line" || rt.placeTool === "polygon";
+        const isMulti = rt.placeTool === "line" || rt.placeTool === "polygon" || rt.placeTool === "optic_fault";
         document.getElementById("mmPlaceAddPt").hidden = !isMulti;
         document.getElementById("mmPlaceUndoPt").hidden = !isMulti;
         const sub = document.getElementById("mmPlaceSubbar");
@@ -1381,7 +1427,8 @@
             sub.innerHTML = mfts.map(([k, l]) => `<button class="mm-place-chip ${rt.placeObjType === k ? "active" : ""}" data-ot="${k}">${l}</button>`).join("")
                 + `<button class="mm-place-chip ${rt.placeOwner === "bcg" ? "active" : ""}" data-own="1">${rt.placeOwner === "bcg" ? "□ BCG" : "■ AZRC"}</button>`;
         } else if (rt.placeTool === "optic_fault") {
-            sub.innerHTML = `<span class="mm-place-chip active" style="background:#dc2626;color:#fff;border-color:#fca5a5">🚨 Qəza yeri — qırmızı pin-i dəqiq nöqtəyə gətirib OK basın</span>`;
+            const segInfo = rt.draftPts.length >= 2 ? ` · Xətt: ${Math.round(lineMeters(rt.draftPts))} m (${rt.draftPts.length} nöqtə)` : (rt.draftPts.length === 1 ? " · 1-ci nöqtə qoyuldu (+ ilə davam edin)" : "");
+            sub.innerHTML = `<span class="mm-place-chip active" style="background:#dc2626;color:#fff;border-color:#fca5a5">🚨 Qəza: Nöqtə üçün OK · Xətt çəkmək üçün + basın${segInfo}</span>`;
         } else if (rt.placeTool === "marker") {
             const pts = [
                 ["pole6", "6m"], ["pole8", "8m"], ["well", "Quyu"],
@@ -1419,7 +1466,7 @@
         if (!box || !window.map) return;
         const c = window.map.getCenter();
         let extra = "";
-        if (rt.placeTool === "line" && rt.draftPts.length >= 1) {
+        if ((rt.placeTool === "line" || rt.placeTool === "optic_fault") && rt.draftPts.length >= 1) {
             const m = Math.round(lineMeters([...rt.draftPts, [c.lng, c.lat]]));
             extra = ` · <b style="color:#fbbf24">${m}m (${rt.draftPts.length})</b>`;
         } else if (rt.placeTool === "polygon" && rt.draftPts.length >= 2) {
@@ -1445,8 +1492,10 @@
             return;
         }
         if (rt.placeTool === "optic_fault") {
+            const routeCoords = rt.draftPts.length >= 2 ? rt.draftPts.slice() : (rt.draftPts.length === 1 ? [...rt.draftPts, rawPt] : null);
+            const anchorPt = routeCoords ? routeCoords[0] : rawPt;
             exitPlacement();
-            openOpticFaultModal(rawPt);
+            openOpticFaultModal(anchorPt, routeCoords);
             return;
         }
 
@@ -1784,7 +1833,35 @@
             <div class="saha-field"><span>Qeyd</span><input class="saha-sel" id="fsNote" placeholder="Qısa sahə qeydi"></div>
             <button class="saha-foot-btn primary" id="fsSendNow" style="width:100%"><i class="fa-solid fa-cloud-arrow-up"></i> Bazaya göndər</button>`, body => {
             body.querySelector("#fsSendNow").onclick = async () => {
-                if (!unsynced.length) return notify("Göndərmək üçün yeni çəkilmiş nöqtə və ya xətt yoxdur", "warning");
+                // Aktiv seçilmiş PMO nöqtəsi (sub) varsa və hələ layihə obyektlərində yoxdursa, onu da avtomatik əlavə et ki, HOME-a düşsün!
+                const targetPrj = prjObj || ensureFieldProject(pmoProj?.id || "", projTitle);
+                const sendList = unsynced.slice();
+                if (sub && Array.isArray(sub.coords) && sub.coords.length === 2) {
+                    const alreadyHasSub = store.items.some(it =>
+                        it.projectId === targetPrj.id && it.type === "point" &&
+                        (it.name === sub.label || (Array.isArray(it.coords) && haversineM(it.coords, sub.coords) < 3))
+                    );
+                    if (!alreadyHasSub) {
+                        const subItem = {
+                            id: uid("actpt"),
+                            projectId: targetPrj.id,
+                            type: "point",
+                            objType: "sp",
+                            owner: "bcg",
+                            name: sub.label || "Aktiv Nöqtə",
+                            pointLabel: sub.label || "",
+                            coords: sub.coords.slice(),
+                            visible: true,
+                            verified: false,
+                            createdBy: rbac().getUserEmail(),
+                            createdByName: rbac().getUserName(),
+                            createdAt: new Date().toISOString()
+                        };
+                        store.items.push(subItem);
+                        sendList.unshift(subItem);
+                    }
+                }
+                if (!sendList.length) return notify("Göndərmək üçün yeni çəkilmiş nöqtə və ya xətt yoxdur", "warning");
                 const btn = body.querySelector("#fsSendNow");
                 btn.disabled = true; btn.textContent = "Göndərilir...";
                 const workState = body.querySelector("#fsWorkState").value;
@@ -1792,7 +1869,7 @@
                 const files = body.querySelector("#fsPhoto").files;
                 const photoUrls = await uploadPhotosList(files, "field");
                 const today = new Date().toISOString().slice(0, 10);
-                const rows = unsynced.map(it => ({
+                const rows = sendList.map(it => ({
                     id: it.id,
                     project_id: projIdStr,
                     project_title: projTitle,
@@ -1821,7 +1898,7 @@
                 if (db && navigator.onLine) {
                     try {
                         await db.upsertFieldInventory(rows);
-                        unsynced.forEach(it => { it.fromDb = true; it.approvalStatus = "pending"; it.workState = workState; it.photoUrls = photoUrls; });
+                        sendList.forEach(it => { it.fromDb = true; it.approvalStatus = "pending"; it.workState = workState; it.photoUrls = photoUrls; });
                         sentOk = true;
                     } catch (_) {}
                 }
@@ -1912,18 +1989,23 @@
         });
     }
 
-    function openOpticFaultModal(pinnedCoords = null) {
+    function openOpticFaultModal(pinnedCoords = null, routeCoords = null) {
         if (!rbac().can("opticActions")) return notify("Yalnız Optikçi / Admin qəza bildirə bilər", "warning");
         if (!window.map && !pinnedCoords) return;
         const coords = Array.isArray(pinnedCoords) ? pinnedCoords : [Number(window.map.getCenter().lng.toFixed(6)), Number(window.map.getCenter().lat.toFixed(6))];
+        const hasLine = Array.isArray(routeCoords) && routeCoords.length >= 2;
+        const lineLenM = hasLine ? Math.round(lineMeters(routeCoords)) : 0;
         const curVal = String(store.config.activePmoProjId || "");
         const sub = getSubPoints(store.config.activePmoProjId, store.config.activeRayonId).find(s => String(s.id) === String(store.config.activeSubId));
 
-        openModal("🚨 Qəza Bildir (Dəqiq Pin Konumu)", `
-            <div style="font-size:12px;color:#fca5a5"><b>Konum:</b> ${coords[1].toFixed(6)}, ${coords[0].toFixed(6)}</div>
+        openModal(hasLine ? `🚨 Qəza + Xətt Bildir (${lineLenM} m)` : "🚨 Qəza Bildir (Dəqiq Pin Konumu)", `
+            <div style="font-size:12px;color:#fca5a5">
+                <b>Konum:</b> ${coords[1].toFixed(6)}, ${coords[0].toFixed(6)}
+                ${hasLine ? `<br><b style="color:#fbbf24">📏 Çəkiləcək xətt: ${lineLenM} m (${routeCoords.length} nöqtə)</b>` : ""}
+            </div>
             <div class="saha-field"><span>TŞ nömrəsi / Ünvan</span><input class="saha-sel" id="ofTsh" value="${esc(sub?.label || "")}" placeholder="TŞ və ya küçə adı"></div>
             <div class="saha-field"><span>Lazım olan material</span><input class="saha-sel" id="ofMat" placeholder="Məs. Mufta 24, 50m FO24"></div>
-            <div class="saha-field"><span>Qəza fotosu (before_photos)</span><input type="file" id="ofPhoto" accept="image/*" multiple style="font-size:11.5px;color:#cbd5e1"></div>
+            <div class="saha-field"><span>Qəza fotosu</span><input type="file" id="ofPhoto" accept="image/*" multiple style="font-size:11.5px;color:#cbd5e1"></div>
             <div class="saha-field"><span>Qeyd</span><input class="saha-sel" id="ofNote" placeholder="Qırılma səbəbi / qısa izah"></div>
             <button class="saha-foot-btn danger-btn" id="ofSubmitBtn" style="width:100%"><i class="fa-solid fa-triangle-exclamation"></i> Qəzanı Bildir</button>`, body => {
             body.querySelector("#ofSubmitBtn").onclick = async () => {
@@ -1937,7 +2019,7 @@
                     lat: coords[1],
                     lng: coords[0],
                     needed_material: body.querySelector("#ofMat").value.trim(),
-                    note: body.querySelector("#ofNote").value.trim(),
+                    note: packFaultNote(body.querySelector("#ofNote").value.trim(), routeCoords),
                     before_photos: photos,
                     status: "active",
                     reported_by: rbac().getUserEmail(),
@@ -1967,11 +2049,13 @@
         if (!flt) return;
         const canResolve = rbac().can("opticActions");
         const beforeStrip = renderPhotoStrip(flt.before_photos);
+        const { text: cleanNote, route: fRoute } = unpackFaultNote(flt.note);
         openModal(`🚨 Aktiv Qəza${flt.tsh_no ? " · " + flt.tsh_no : ""}`, `
             <div style="font-size:12px;color:#e2e8f0;line-height:1.5">
                 <b>Bildirən:</b> ${esc(flt.reported_by_name || flt.reported_by || "—")}<br>
                 <b>Lazım olan material:</b> ${esc(flt.needed_material || "—")}<br>
-                <b>Qeyd:</b> ${esc(flt.note || "—")}<br>
+                <b>Qeyd:</b> ${esc(cleanNote || "—")}<br>
+                ${fRoute ? `<b style="color:#fbbf24">📏 Çəkiləcək xətt: ${Math.round(lineMeters(fRoute))} m</b><br>` : ""}
                 ${beforeStrip ? `<b>Fotolar:</b>${beforeStrip}` : ""}
             </div>
             ${canResolve ? `
@@ -2408,6 +2492,8 @@
             const todayLogs = (store.journal || []).filter(j => j.date === today);
             const faultCards = activeFaults.map(f => {
                 const photoStrip = renderPhotoStrip(f.before_photos);
+                const { text: cleanNote, route: fRoute } = unpackFaultNote(f.note);
+                const routeBadge = fRoute ? `<div style="color:#fbbf24;font-weight:700;font-size:11px;margin-top:2px">📏 Çəkiləcək xətt: ${Math.round(lineMeters(fRoute))} m</div>` : "";
                 return `<div class="ah-card fault">
                     <div class="ah-card-top">
                         <strong>🚨 Qəza · ${esc(f.tsh_no || "Ünvan")}</strong>
@@ -2416,7 +2502,8 @@
                     <small style="color:#fca5a5">👤 ${esc(f.reported_by_name || f.reported_by || "Optikçi")} · 🕒 ${fmtTs(f.reported_at)}</small>
                     <div style="font-size:11.5px;color:#f1f5f9">
                         <b>Material:</b> ${esc(f.needed_material || "—")}<br>
-                        <b>Qeyd:</b> ${esc(f.note || "—")}
+                        <b>Qeyd:</b> ${esc(cleanNote || "—")}
+                        ${routeBadge}
                     </div>
                     ${photoStrip}
                     <div class="ah-actions">
@@ -2630,8 +2717,8 @@
         }
         const pt = [Number(e.lngLat.lng.toFixed(6)), Number(e.lngLat.lat.toFixed(6))];
 
-        if (rt.placing && (rt.placeTool === "line" || rt.placeTool === "polygon")) {
-            rt.draftPts.push(snapPoint(pt));
+        if (rt.placing && (rt.placeTool === "line" || rt.placeTool === "polygon" || rt.placeTool === "optic_fault")) {
+            rt.draftPts.push(rt.placeTool === "optic_fault" ? pt : snapPoint(pt));
             updatePlacementUI(); updateReticleCoords(); refreshMap();
             return true;
         }
@@ -2696,16 +2783,6 @@
                 if (p) ensureFieldProject(p.id, p.name);
             }
             saveStore(); renderPickerDropdowns(); renderLeftTree(); refreshMap();
-        };
-        document.getElementById("sahaNewProjBtn").onclick = () => {
-            const name = prompt("Yeni layihə və ya cari tapşırığın adı:", "Cari tapşırıq");
-            if (!name || !name.trim()) return;
-            const prj = ensureFieldProject("", name.trim());
-            store.config.activePmoProjId = `custom:${prj.id}`;
-            store.config.activeRayonId = "";
-            store.config.activeSubId = "";
-            saveStore(); renderPickerDropdowns(); renderLeftTree(); refreshMap();
-            notify(`Yeni layihə yaradıldı: ${prj.name}`, "success");
         };
         selR.onchange = () => {
             store.config.activeRayonId = selR.value;

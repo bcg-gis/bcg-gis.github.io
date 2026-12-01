@@ -117,11 +117,11 @@ body[data-workspace-mode="admin_home"] #legend {
     display: none;
     position: fixed;
     top: 56px;
-    left: 68px;
-    right: 64px;
+    left: 64px;
+    right: auto;
     z-index: 690;
     align-items: center;
-    justify-content: center;
+    justify-content: flex-start;
     pointer-events: none;
 }
 body[data-workspace-mode="admin_home"] .admin-home-top {
@@ -132,14 +132,15 @@ body[data-workspace-mode="admin_home"] .admin-home-top {
     display: flex;
     gap: 5px;
     padding: 5px 7px;
-    border-radius: 12px;
-    background: rgba(15, 23, 42, 0.78);
+    border-radius: 12px 12px 0 0;
+    background: rgba(15, 23, 42, 0.84);
     backdrop-filter: blur(10px);
     -webkit-backdrop-filter: blur(10px);
     border: 1px solid rgba(255, 255, 255, 0.14);
+    border-bottom: none;
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
     flex-wrap: wrap;
-    justify-content: center;
+    justify-content: flex-start;
 }
 .ah-tab {
     height: 32px;
@@ -162,13 +163,13 @@ body[data-workspace-mode="admin_home"] .admin-home-top {
 .admin-home-drawer {
     display: none;
     position: fixed;
-    top: 104px;
-    left: 68px;
+    top: 99px;
+    left: 64px;
     bottom: 14px;
-    width: 310px;
-    max-width: 82vw;
+    width: 340px;
+    max-width: 84vw;
     z-index: 685;
-    border-radius: 12px;
+    border-radius: 0 12px 12px 12px;
     background: rgba(15, 23, 42, 0.56);
     backdrop-filter: blur(10px);
     -webkit-backdrop-filter: blur(10px);
@@ -211,7 +212,7 @@ body[data-workspace-mode="admin_home"] .admin-home-drawer.collapsed { display: n
 
 @media (max-width: 860px) {
     .admin-home-top { left: 8px; right: 8px; top: calc(var(--appbar-h, 48px) + env(safe-area-inset-top, 0px) + 46px); }
-    .admin-home-drawer { left: 8px; top: calc(var(--appbar-h, 48px) + env(safe-area-inset-top, 0px) + 96px); bottom: 10px; width: min(300px, 84vw); }
+    .admin-home-drawer { left: 8px; top: calc(var(--appbar-h, 48px) + env(safe-area-inset-top, 0px) + 89px); bottom: 10px; width: min(320px, 88vw); }
 }
 .appbar { z-index: 2100 !important; }
 #menuBtn, .top-actions.open { z-index: 2200 !important; pointer-events: auto !important; }
