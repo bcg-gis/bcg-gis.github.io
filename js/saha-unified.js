@@ -533,7 +533,8 @@
 
         const isHome = rt.mode === "admin_home";
         const isOptic = rbac().getRole() === "optic";
-        const visProjIds = new Set(store.projects.filter(p => p.visible !== false).map(p => p.id));
+        const isFieldRole = rbac().getRole() === "field";
+        const visProjIds = new Set(store.projects.filter(p => p.visible !== false && p.pmoId !== "optic_mufta" && p.name !== "Optik Muftalar").map(p => p.id));
         const pts = [], lbls = [], lines = [], polys = [];
         const projCoordsMap = new Map();
 
@@ -545,6 +546,9 @@
                 if (isOptic) {
                     // Optikçi yalnız ümumi muftaları görür — sahə mühəndislərinin layihə obyektlərini yox
                     if (!isMuftaItem) return;
+                } else if (isFieldRole) {
+                    // Sahə mühəndisi yalnız öz layihə işlərini görür — optikçinin muftalarını yox
+                    if (it.sourceRole === "optic" || !visProjIds.has(it.projectId)) return;
                 } else {
                     if (!isHome && !visProjIds.has(it.projectId)) return;
                     if (isHome && activeAdminHomeTab === "mufta" && !isMuftaItem) return;
@@ -663,8 +667,8 @@
             features: sub?.coords ? [{ type: "Feature", geometry: { type: "Point", coordinates: sub.coords }, properties: { lblImg: ensureLabelImg(`tgt_${sub.id}`, sub.label) } }] : []
         });
 
-        // Aktiv optik qəzalar — Optikçi göndərdikdən sonra optikçinin aktiv xəritəsindən çıxır (Arxivə düşür), HOME-da aktiv görünür!
-        const showFaults = !isOptic && (!isHome || activeAdminHomeTab === "daily" || activeAdminHomeTab === "projects");
+        // Aktiv optik qəzalar — YALNIZ HOME-da aktiv görünür (Sahə və Optikçi xəritəsinə qarışmır!)
+        const showFaults = isHome && (activeAdminHomeTab === "daily" || activeAdminHomeTab === "projects");
         const faultFeats = showFaults ? (store.faults || []).filter(f => f && f.status === "active" && Number.isFinite(Number(f.lat)) && Number.isFinite(Number(f.lng))).map(f => ({
             type: "Feature",
             geometry: { type: "Point", coordinates: [Number(f.lng), Number(f.lat)] },
@@ -831,7 +835,7 @@
         if (!selP || !selR || !selS) return;
 
         const excelProjs = getLiveExcelProjects();
-        const customProjs = store.projects.filter(p => !p.pmoId);
+        const customProjs = store.projects.filter(p => !p.pmoId && p.name !== "Optik Muftalar");
         const curVal = String(store.config.activePmoProjId || "");
         selP.innerHTML = `<option value="">— Layihə seç (${excelProjs.length + customProjs.length}) —</option>`
             + customProjs.map(p => `<option value="custom:${esc(p.id)}" ${curVal === `custom:${p.id}` ? "selected" : ""}>★ ${esc(p.name)}</option>`).join("")
@@ -990,13 +994,14 @@
             return;
         }
 
-        if (!store.projects.length) {
+        const fieldProjects = store.projects.filter(p => p.pmoId !== "optic_mufta" && p.name !== "Optik Muftalar");
+        if (!fieldProjects.length) {
             wrap.innerHTML = `<div class="saha-tree-empty">Yuxarıdan <b>Layihə → Rayon → Nöqtə</b> seçin və sağ-aşağıdakı <b>+📍</b> düyməsi ilə işə başlayın.</div>`;
             return;
         }
 
         const activeVal = String(store.config.activePmoProjId || "");
-        wrap.innerHTML = store.projects.map(prj => {
+        wrap.innerHTML = fieldProjects.map(prj => {
             const pItems = store.items.filter(it => it.projectId === prj.id);
             const isAct = activeVal && (activeVal === String(prj.pmoId) || activeVal === `custom:${prj.id}`);
 

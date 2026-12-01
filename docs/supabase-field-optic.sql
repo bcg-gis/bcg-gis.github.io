@@ -70,6 +70,10 @@ drop policy if exists "optic_faults_all" on public.optic_faults;
 create policy "optic_faults_all" on public.optic_faults
     for all using (true) with check (true);
 
+grant usage on schema public to anon, authenticated;
+grant all on public.field_inventory to anon, authenticated;
+grant all on public.optic_faults to anon, authenticated;
+
 -- 4) STORAGE BUCKET: field-photos
 insert into storage.buckets (id, name, public)
 values ('field-photos', 'field-photos', true)
