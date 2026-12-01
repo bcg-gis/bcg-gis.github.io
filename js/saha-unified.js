@@ -123,6 +123,46 @@
     }
 
     let store = defaultStore();
+    const undoStack = [];
+
+    function pushUndo() {
+        undoStack.push(JSON.stringify({ projects: store.projects, items: store.items }));
+        if (undoStack.length > 30) undoStack.shift();
+        updateUndoUI();
+    }
+
+    function performUndo() {
+        if (!rbac().can("editMap")) return notify("Bu rolda geri alma icazəsi yoxdur", "warning");
+        if (!undoStack.length) return notify("Geri alınacaq əməliyyat yoxdur", "info");
+        const snap = JSON.parse(undoStack.pop());
+        store.projects = snap.projects || [];
+        store.items = snap.items || [];
+        closeEditWin();
+        saveStore();
+        selectItem(null);
+        renderPickerDropdowns();
+        renderLeftTree();
+        refreshMap();
+        updateUndoUI();
+        notify("Son əməliyyat geri qaytarıldı ↩", "success");
+    }
+
+    function updateUndoUI() {
+        const has = undoStack.length > 0 && rbac().can("editMap");
+        const b1 = document.getElementById("sahaSideUndoBtn");
+        const b2 = document.getElementById("sahaFloatUndoBtn");
+        if (b1) {
+            b1.disabled = !has;
+            b1.classList.toggle("undo-ready", has);
+        }
+        if (b2) b2.hidden = !has;
+    }
+
+    function setSahaSideClosed(closed) {
+        const side = document.getElementById("sahaSide");
+        if (side) side.classList.toggle("collapsed", Boolean(closed));
+        document.body.classList.toggle("saha-side-closed", Boolean(closed));
+    }
     try {
         const raw = localStorage.getItem(STORE_KEY);
         if (raw) {
@@ -542,7 +582,10 @@
         const stage = document.getElementById("mapStage") || document.querySelector(".map-stage") || document.body;
 
         stage.insertAdjacentHTML("beforeend", `
-            <button class="saha-side-toggle" id="sahaSideToggle" title="Sol paneli aç/bağla"><i class="fa-solid fa-bars"></i></button>
+            <div class="saha-map-float-left">
+                <button class="saha-side-toggle" id="sahaSideToggle" title="Sol paneli aç"><i class="fa-solid fa-bars"></i></button>
+                <button class="saha-side-toggle undo-fab" id="sahaFloatUndoBtn" hidden title="Son əməliyyatı geri qaytar (Undo)"><i class="fa-solid fa-rotate-left"></i></button>
+            </div>
 
             <button class="mm-add-fab" id="mmAddFab" title="Nöqtə / Xətt əlavə et">+<i class="fa-solid fa-location-dot" style="font-size:16px"></i></button>
 
@@ -562,29 +605,32 @@
             <div class="mm-arc-tools" id="mmArcTools">
                 <button class="mm-arc-btn active" data-tool="marker" title="Nöqtə"><i class="fa-solid fa-location-dot"></i></button>
                 <button class="mm-arc-btn" data-tool="line" title="Xətt / Kabel"><i class="fa-solid fa-bezier-curve"></i></button>
-                <button class="mm-arc-btn" data-tool="track" title="GPS İzləmə"><i class="fa-solid fa-shoe-prints"></i></button>
             </div>
 
             <div class="mm-reticle">
-                <div class="mm-ret-circle"></div>
-                <div class="mm-ret-h"></div>
-                <div class="mm-ret-v"></div>
                 <i class="fa-solid fa-location-dot mm-ret-pin"></i>
             </div>
 
             <div class="mm-place-confirm">
                 <div class="mm-place-subbar" id="mmPlaceSubbar"></div>
-                <div class="mm-place-btns">
-                    <button class="mm-confirm-btn" id="mmPlaceCancel">Cancel</button>
-                    <button class="mm-confirm-btn addpt" id="mmPlaceAddPt" hidden title="Nöqtə əlavə et">+</button>
-                    <button class="mm-confirm-btn ok" id="mmPlaceOk">OK</button>
+                <div class="mm-place-bottom-row">
+                    <div class="mm-place-btns">
+                        <button class="mm-confirm-btn" id="mmPlaceCancel">Cancel</button>
+                        <button class="mm-confirm-btn undopt" id="mmPlaceUndoPt" hidden title="Son nöqtəni geri çək">−</button>
+                        <button class="mm-confirm-btn addpt" id="mmPlaceAddPt" hidden title="Nöqtə əlavə et">+</button>
+                        <button class="mm-confirm-btn ok" id="mmPlaceOk">OK</button>
+                    </div>
+                    <div class="mm-coord-box" id="mmCoordBox">—</div>
                 </div>
-                <div class="mm-coord-box" id="mmCoordBox">Lat: —<br>Lng: —</div>
             </div>
         `);
 
         document.body.insertAdjacentHTML("beforeend", `
             <aside class="saha-side" id="sahaSide">
+                <div class="saha-side-top">
+                    <button class="saha-top-btn" id="sahaSideHideBtn" title="Sol paneli gizlət"><i class="fa-solid fa-angles-left"></i> Panel</button>
+                    <button class="saha-top-btn" id="sahaSideUndoBtn" disabled title="Silinən və ya dəyişdirilən son əməliyyatı geri qaytar"><i class="fa-solid fa-rotate-left"></i> Geri al</button>
+                </div>
                 <div class="saha-picker-box">
                     <div class="saha-sel-row">
                         <select class="saha-sel" id="sahaSelProj"></select>
@@ -768,6 +814,7 @@
             if (!p) return;
             if (!rbac().can("editMap") || (rbac().getRole() === "field" && p.verified)) return notify("Təsdiqlənmiş layihəni silmək olmaz", "warning");
             if (!confirm(`"${p.name}" qovluğu və içindəki bütün obyektlər silinsin?`)) return;
+            pushUndo();
             store.projects = store.projects.filter(x => x.id !== pid);
             store.items = store.items.filter(it => it.projectId !== pid);
             if (store.config.activePmoProjId === `custom:${pid}` || store.config.activePmoProjId === String(p.pmoId)) {
@@ -791,6 +838,7 @@
             const subItems = store.items.filter(it => it.projectId === pid && resolveSubGroup(it.objType, it.owner) === sub);
             if (!rbac().can("editMap") || subItems.some(it => !canModifyItem(it))) return notify("Təsdiqlənmiş və ya başqasının işini silmək olmaz", "warning");
             if (!confirm(`"${sub}" alt-qovluğundakı bütün obyektlər silinsin?`)) return;
+            pushUndo();
             store.items = store.items.filter(it => !(it.projectId === pid && resolveSubGroup(it.objType, it.owner) === sub));
             closeEditWin(); saveStore(); selectItem(null); renderLeftTree(); refreshMap();
         });
@@ -812,6 +860,7 @@
             if (!it) return;
             if (!canModifyItem(it)) return notify("Təsdiqlənmiş və ya başqasının obyektini silmək olmaz", "warning");
             if (!confirm(`"${it.name}" silinsin?`)) return;
+            pushUndo();
             store.items = store.items.filter(x => x.id !== id);
             closeEditWin(); saveStore(); selectItem(null); renderLeftTree(); refreshMap();
         });
@@ -887,10 +936,11 @@
             </div>`;
 
         body.querySelector("#edPopVert")?.addEventListener("click", () => {
-            if (it.coords.length > 2) { it.coords.pop(); saveStore(); refreshMap(); openEditWin(id); }
+            if (it.coords.length > 2) { pushUndo(); it.coords.pop(); saveStore(); refreshMap(); openEditWin(id); }
         });
         body.querySelector("#edCancel").onclick = closeEditWin;
         body.querySelector("#edSave").onclick = () => {
+            pushUndo();
             it.name = body.querySelector("#edName").value.trim() || it.name;
             it.objType = body.querySelector("#edType").value;
             if (isPt) it.owner = body.querySelector("#edOwner").value;
@@ -930,13 +980,15 @@
 
     function updatePlacementUI() {
         document.querySelectorAll("#mmArcTools .mm-arc-btn").forEach(b => b.classList.toggle("active", b.dataset.tool === rt.placeTool));
-        document.getElementById("mmPlaceAddPt").hidden = (rt.placeTool !== "line");
+        const isLine = rt.placeTool === "line";
+        document.getElementById("mmPlaceAddPt").hidden = !isLine;
+        document.getElementById("mmPlaceUndoPt").hidden = !isLine;
         const sub = document.getElementById("mmPlaceSubbar");
         if (rt.placeTool === "marker") {
             const pts = [["pole6", "6m"], ["pole8", "8m"], ["well", "Quyu"], ["mufta12", "M12"], ["mufta24", "M24"], ["mufta48", "M48"], ["trafo", "TR"], ["antenna", "Ant"]];
             if (OBJ_META[rt.placeObjType]?.kind !== "point") rt.placeObjType = "pole6";
             sub.innerHTML = pts.map(([k, l]) => `<button class="mm-place-chip ${rt.placeObjType === k ? "active" : ""}" data-ot="${k}">${l}</button>`).join("")
-                + `<button class="mm-place-chip ${rt.placeOwner === "bcg" ? "active" : ""}" data-own="1">${rt.placeOwner === "bcg" ? "□ BCG (Ağ)" : "■ Başqa (Qara)"}</button>`;
+                + `<button class="mm-place-chip ${rt.placeOwner === "bcg" ? "active" : ""}" data-own="1">${rt.placeOwner === "bcg" ? "□ BCG" : "■ Başqa"}</button>`;
         } else {
             const lns = [["cable12", "FO 12"], ["cable24", "FO 24"], ["cable48", "FO 48"], ["trench", "Qazıntı"], ["electric", "Elektrik"]];
             if (OBJ_META[rt.placeObjType]?.kind !== "line") rt.placeObjType = "cable24";
@@ -953,11 +1005,11 @@
         if (!box || !window.map) return;
         const c = window.map.getCenter();
         let extra = "";
-        if (rt.placeTool !== "marker" && rt.draftPts.length >= 1) {
+        if (rt.placeTool === "line" && rt.draftPts.length >= 1) {
             const m = Math.round(lineMeters([...rt.draftPts, [c.lng, c.lat]]));
-            extra = `<br><span style="color:#fbbf24">Məsafə: ${m} m (${rt.draftPts.length} nöqtə)</span>`;
+            extra = ` · <b style="color:#fbbf24">${m}m (${rt.draftPts.length})</b>`;
         }
-        box.innerHTML = `Lat: ${c.lat.toFixed(6)}<br>Lng: ${c.lng.toFixed(6)}${extra}`;
+        box.innerHTML = `${c.lat.toFixed(5)}, ${c.lng.toFixed(5)}${extra}`;
     }
 
     function commitPlacement() {
@@ -994,6 +1046,7 @@
             item = { id: uid("ln"), projectId: prj.id, type: "line", objType: ot, owner: "bcg", name: nextItemName(prj.id, ot, "bcg"), pointLabel: ptLbl, coords: pts, visible: true, verified: false, createdBy: author, createdAt: new Date().toISOString() };
         }
 
+        pushUndo();
         store.items.push(item);
         saveStore();
         exitPlacement();
@@ -1321,8 +1374,8 @@
             try { window.switchBaseLayer(store.config.baseMap || "esri"); } catch (_) {}
         }
         // Telefonda Sahə açılarkən sol panel xəritəni örtməsin (istəyəndə ☰ ilə açılır)
-        if (mode === "field" && window.innerWidth <= 860) {
-            document.getElementById("sahaSide")?.classList.add("collapsed");
+        if (mode === "field") {
+            setSahaSideClosed(window.innerWidth <= 860);
         }
         setTimeout(() => {
             window.map?.resize?.();
@@ -1376,7 +1429,16 @@
     function bindEvents() {
         document.querySelectorAll(".mode-rail-btn[data-workspace-mode]").forEach(b => b.onclick = () => setWorkspaceMode(b.dataset.workspaceMode));
 
-        document.getElementById("sahaSideToggle").onclick = () => document.getElementById("sahaSide").classList.toggle("collapsed");
+        document.getElementById("sahaSideToggle").onclick = () => setSahaSideClosed(false);
+        document.getElementById("sahaSideHideBtn").onclick = () => setSahaSideClosed(true);
+        document.getElementById("sahaSideUndoBtn").onclick = performUndo;
+        document.getElementById("sahaFloatUndoBtn").onclick = performUndo;
+
+        document.addEventListener("keydown", e => {
+            if (rt.mode !== "field") return;
+            if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) return;
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); performUndo(); }
+        });
 
         // 3 Sadə Seçim: Layihə → Rayon → Nöqtə + GPS
         const selP = document.getElementById("sahaSelProj");
@@ -1450,18 +1512,14 @@
             rt.draftPts.push(snapPoint([Number(c.lng.toFixed(6)), Number(c.lat.toFixed(6))]));
             updateReticleCoords(); refreshMap();
         };
+        document.getElementById("mmPlaceUndoPt").onclick = () => {
+            if (!rt.draftPts.length) return notify("Geri alınacaq nöqtə yoxdur", "info");
+            rt.draftPts.pop();
+            updateReticleCoords(); refreshMap();
+        };
         document.querySelectorAll("#mmArcTools .mm-arc-btn").forEach(b => b.onclick = () => {
             rt.placeTool = b.dataset.tool;
             rt.draftPts = [];
-            if (rt.trackWatchId !== null) { navigator.geolocation?.clearWatch(rt.trackWatchId); rt.trackWatchId = null; }
-            if (rt.placeTool === "track" && navigator.geolocation) {
-                rt.trackWatchId = navigator.geolocation.watchPosition(pos => {
-                    const p = [Number(pos.coords.longitude.toFixed(6)), Number(pos.coords.latitude.toFixed(6))];
-                    const last = rt.draftPts[rt.draftPts.length - 1];
-                    if (!last || haversineM(last, p) >= 4) { rt.draftPts.push(p); updateReticleCoords(); refreshMap(); }
-                }, null, { enableHighAccuracy: true });
-                notify("GPS İzləmə başladı");
-            }
             updatePlacementUI(); updateReticleCoords(); refreshMap();
         });
 
@@ -1471,6 +1529,7 @@
             if (!rbac().can("editMap")) return notify("Bu rolda dublikat icazəsi yoxdur", "warning");
             const it = store.items.find(x => x.id === rt.selectedId);
             if (!it) return;
+            pushUndo();
             const cp = JSON.parse(JSON.stringify(it));
             cp.id = uid("cp"); cp.name = nextItemName(it.projectId, it.objType, it.owner); cp.verified = false; cp.createdBy = rbac().getUserEmail(); cp.createdAt = new Date().toISOString();
             if (cp.type === "point") cp.coords = [cp.coords[0] + 0.00007, cp.coords[1] + 0.00007];
@@ -1481,6 +1540,7 @@
             if (!it) return;
             if (!canModifyItem(it)) return notify("Təsdiqlənmiş və ya başqasının obyektini silmək olmaz", "warning");
             if (!confirm(`"${it.name}" silinsin?`)) return;
+            pushUndo();
             store.items = store.items.filter(x => x.id !== it.id);
             closeEditWin(); saveStore(); selectItem(null);
         };
@@ -1515,6 +1575,7 @@
             if (!hit.length) return;
             e.preventDefault();
             const idx = Number(hit[0].properties?.idx ?? 0);
+            pushUndo();
             rt.editVertIdx = idx;
             rt.draggingVert = { id: rt.editingId, idx };
             m.dragPan.disable();
