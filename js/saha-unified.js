@@ -1931,6 +1931,68 @@
     const knownFaultIds = new Set();
     const knownPendingIds = new Set();
 
+    function urlBase64ToUint8Array(base64String) {
+        const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+        const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+        const rawData = atob(base64);
+        const out = new Uint8Array(rawData.length);
+        for (let i = 0; i < rawData.length; i++) out[i] = rawData.charCodeAt(i);
+        return out;
+    }
+
+    async function subscribeOfficePush(silent = false) {
+        if (!rbac().can("viewHome")) return false;
+        if (!("serviceWorker" in navigator) || !("PushManager" in window) || typeof Notification === "undefined") {
+            if (!silent) notify("Bu brauzer arxa plan Push bildirişini dəstəkləmir (iPhone-da saytı Ana ekrana əlavə edin)", "warning");
+            return false;
+        }
+        const vapidKey = typeof VAPID_PUBLIC_KEY !== "undefined" ? VAPID_PUBLIC_KEY : "";
+        if (!vapidKey) return false;
+        let perm = Notification.permission;
+        if (perm !== "granted") {
+            if (silent) return false;
+            perm = await Notification.requestPermission().catch(() => "denied");
+        }
+        if (perm !== "granted") {
+            if (!silent) notify("Bildiriş icazəsi verilmədi — brauzer ayarlarından icazə verin", "warning");
+            return false;
+        }
+        try {
+            const reg = await navigator.serviceWorker.ready;
+            let sub = await reg.pushManager.getSubscription();
+            if (!sub) {
+                sub = await reg.pushManager.subscribe({
+                    userVisibleOnly: true,
+                    applicationServerKey: urlBase64ToUint8Array(vapidKey)
+                });
+            }
+            const json = sub.toJSON();
+            const db = getDbApi();
+            if (db && db.savePushSubscription && json?.endpoint && json?.keys?.p256dh && json?.keys?.auth) {
+                await db.savePushSubscription({
+                    endpoint: json.endpoint,
+                    p256dh: json.keys.p256dh,
+                    auth: json.keys.auth,
+                    user_email: rbac().getUserEmail(),
+                    user_name: rbac().getUserName(),
+                    user_role: rbac().getRole(),
+                    user_agent: (navigator.userAgent || "").slice(0, 180)
+                });
+            }
+            const btn = document.getElementById("ahNotifPermBtn");
+            if (btn) btn.hidden = true;
+            if (!silent) {
+                playAlertSound("pending");
+                notify("🔔 Arxa plan Push bildirişləri aktiv edildi! Sayt bağlı olanda belə Qəza/Təsdiq gələcək.", "success");
+            }
+            return true;
+        } catch (err) {
+            console.warn("Push abunə xətası:", err);
+            if (!silent) notify(`Push aktivləşdirmə xətası: ${err.message || err}`, "warning");
+            return false;
+        }
+    }
+
     function playAlertSound(kind = "fault") {
         try {
             const Ctx = window.AudioContext || window.webkitAudioContext;
@@ -2180,6 +2242,13 @@
                         await db.upsertFieldInventory(rows);
                         sendList.forEach(it => { it.fromDb = true; it.approvalStatus = "pending"; it.workState = workState; it.photoUrls = photoUrls; });
                         sentOk = true;
+                        db.triggerWebPush?.({
+                            kind: "pending",
+                            title: `✅ YENİ TƏSDİQ · ${projTitle}`,
+                            body: `${rbac().getUserName()}: ${sub?.label || "Sahə işi"} (${rows.length} obyekt)`,
+                            url: "./?homeTab=pending",
+                            roles: ["admin"]
+                        });
                     } catch (_) {}
                 }
                 if (!sentOk) queueOfflineOp({ kind: "inventory", rows });
@@ -2614,7 +2683,17 @@
                 const db = getDbApi();
                 let ok = false, errMsg = "";
                 if (db && navigator.onLine) {
-                    try { await db.insertOpticFault(payload); ok = true; }
+                    try {
+                        await db.insertOpticFault(payload);
+                        ok = true;
+                        db.triggerWebPush?.({
+                            kind: "fault",
+                            title: `🚨 YENİ QƏZA · ${payload.tsh_no || "Ünvan"}`,
+                            body: `${payload.reported_by_name || "Optikçi"}: ${payload.needed_material || "Material qeyd olunmayıb"}`,
+                            url: "./?homeTab=daily",
+                            roles: ["admin", "pmo", "view"]
+                        });
+                    }
                     catch (e) { errMsg = e?.message || ""; console.error("Optic fault DB xətası:", e); }
                 }
                 if (!ok) queueOfflineOp({ kind: "fault_new", payload });
@@ -3906,8 +3985,33 @@
             }
         };
 
-        // Xəritə düyməsi: +📍 (Optikçi üçün Mufta/Qəza, digərləri üçün Nöqtə/Xətt/Poliqon)
-        document.getElementById("mmAddFab").onclick = () => enterPlacement(null);
+        // Xəritə düyməsi: +📍 (Optikçi üçün əvvəlcə aydın Mufta / Qəza seçimi çıxır, digərləri üçün Nöqtə/Xətt/Poliqon)
+        document.getElementById("mmAddFab").onclick = () => {
+            if (rbac().getRole() === "optic") {
+                openModal("Nə əlavə etmək istəyirsiniz?", `
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:4px 0">
+                        <button class="saha-foot-btn primary" id="optPickMuftaBtn" style="height:56px;flex-direction:column;gap:5px;background:linear-gradient(135deg,#0284c7,#0369a1);border-color:rgba(56,189,248,0.65)">
+                            <i class="fa-solid fa-plug" style="font-size:18px"></i>
+                            <span>Mufta əlavə et</span>
+                        </button>
+                        <button class="saha-foot-btn danger-btn" id="optPickFaultBtn" style="height:56px;flex-direction:column;gap:5px">
+                            <i class="fa-solid fa-triangle-exclamation" style="font-size:18px"></i>
+                            <span>Qəza bildir</span>
+                        </button>
+                    </div>`, body => {
+                    body.querySelector("#optPickMuftaBtn").onclick = () => {
+                        document.getElementById("sahaKmzModal").hidden = true;
+                        enterPlacement("optic_mufta");
+                    };
+                    body.querySelector("#optPickFaultBtn").onclick = () => {
+                        document.getElementById("sahaKmzModal").hidden = true;
+                        enterPlacement("optic_fault");
+                    };
+                });
+                return;
+            }
+            enterPlacement(null);
+        };
 
         // Admin HOME tabları və siyahı aç/bağla
         document.getElementById("ahDrawerToggle").onclick = () => document.getElementById("adminHomeDrawer")?.classList.toggle("collapsed");
@@ -3924,16 +4028,22 @@
             pullSupabaseFieldData().then(renderAdminHome);
         };
         const notifPermBtn = document.getElementById("ahNotifPermBtn");
-        if (notifPermBtn && typeof Notification !== "undefined" && Notification.permission === "default") {
-            notifPermBtn.hidden = false;
-            notifPermBtn.onclick = async () => {
-                const res = await Notification.requestPermission().catch(() => "denied");
-                if (res === "granted") {
-                    notifPermBtn.hidden = true;
-                    playAlertSound("pending");
-                    notify("🔔 Səsli və ekran bildirişləri aktiv edildi!", "success");
+        if (notifPermBtn && typeof Notification !== "undefined") {
+            notifPermBtn.hidden = Notification.permission === "granted";
+            notifPermBtn.onclick = () => subscribeOfficePush(false);
+        }
+        // Push bildirişinə kliklənəndə birbaşa HOME Qəza/Təsdiq tabını aç
+        if ("serviceWorker" in navigator) {
+            navigator.serviceWorker.addEventListener("message", ev => {
+                if (ev.data?.type === "BCG_OPEN_HOME_TAB" && rbac().can("viewHome")) {
+                    const u = new URL(ev.data.url || location.href, location.origin);
+                    const tab = u.searchParams.get("homeTab");
+                    if (tab) activeAdminHomeTab = tab;
+                    setWorkspaceMode("admin_home");
+                    document.getElementById("adminHomeDrawer")?.classList.remove("collapsed");
+                    pullSupabaseFieldData().then(renderAdminHome);
                 }
-            };
+            });
         }
 
         // Yerləşdirmə
@@ -4111,6 +4221,18 @@
         applySahaRoleUI();
         flushOfflineQueue();
         pullSupabaseFieldData();
+        setTimeout(() => {
+            if (rbac().can("viewHome") && typeof Notification !== "undefined" && Notification.permission === "granted") {
+                subscribeOfficePush(true);
+            }
+            const urlTab = new URLSearchParams(location.search).get("homeTab");
+            if (urlTab && rbac().can("viewHome")) {
+                activeAdminHomeTab = urlTab;
+                setWorkspaceMode("admin_home");
+                document.getElementById("adminHomeDrawer")?.classList.remove("collapsed");
+                renderAdminHome();
+            }
+        }, 1200);
         // Aktiv qəza işarəsinin yüngül yanıb-sönən animasiyası (Sahə və HOME-da)
         let pulseOn = false;
         setInterval(() => {

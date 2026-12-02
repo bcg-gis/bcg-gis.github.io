@@ -1,5 +1,5 @@
-﻿/* BCG GIS — PWA Service Worker (v78) */
-const CACHE_NAME = "bcg-gis-pwa-v78";
+﻿/* BCG GIS — PWA Service Worker (v80) + Background Web Push */
+const CACHE_NAME = "bcg-gis-pwa-v80";
 
 self.addEventListener("install", event => {
     self.skipWaiting();
@@ -14,11 +14,57 @@ self.addEventListener("activate", event => {
 });
 
 self.addEventListener("fetch", event => {
-    // Yalnız eyni mənşəli (local) statik fayllar üçün: xəritə kafelləri, peyk şəkilləri və Supabase API sorğularına mane olma
     const url = new URL(event.request.url);
     if (url.origin !== self.location.origin) return;
     if (event.request.method !== "GET") return;
     event.respondWith(
         fetch(event.request, { cache: "no-cache" }).catch(() => caches.match(event.request))
+    );
+});
+
+/* ARXA PLAN WEB PUSH BİLDİRİŞİ (Sayt bağlı və telefon kilidli olanda belə ekrana düşür!) */
+self.addEventListener("push", event => {
+    let data = {
+        title: "🚨 BCG GIS Bildirişi",
+        body: "Yeni əməliyyat daxil oldu.",
+        kind: "fault",
+        url: "./?homeTab=daily"
+    };
+    if (event.data) {
+        try {
+            const parsed = event.data.json();
+            if (parsed && typeof parsed === "object") data = { ...data, ...parsed };
+        } catch (_) {
+            const txt = event.data.text?.();
+            if (txt) data.body = txt;
+        }
+    }
+    const isFault = data.kind === "fault";
+    const options = {
+        body: data.body || "",
+        icon: "./favicon.svg",
+        badge: "./favicon.svg",
+        tag: data.tag || `bcg_${data.kind || "alert"}_${Date.now()}`,
+        renotify: true,
+        requireInteraction: isFault,
+        vibrate: isFault ? [300, 120, 300, 120, 450] : [180, 100, 180],
+        data: { url: data.url || "./", kind: data.kind || "fault" }
+    };
+    event.waitUntil(self.registration.showNotification(data.title || "BCG GIS", options));
+});
+
+self.addEventListener("notificationclick", event => {
+    event.notification.close();
+    const targetUrl = new URL(event.notification.data?.url || "./", self.location.origin).href;
+    event.waitUntil(
+        clients.matchAll({ type: "window", includeUncontrolled: true }).then(list => {
+            for (const client of list) {
+                if (client.url.startsWith(self.location.origin) && "focus" in client) {
+                    client.postMessage({ type: "BCG_OPEN_HOME_TAB", url: targetUrl });
+                    return client.focus();
+                }
+            }
+            if (clients.openWindow) return clients.openWindow(targetUrl);
+        })
     );
 });

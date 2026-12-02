@@ -1206,6 +1206,31 @@ const api = (() => {
         async deleteSiteSurvey(id) {
             if (!client || !id) return;
             unwrap(await client.from("site_surveys").delete().eq("id", id));
+        },
+
+        async savePushSubscription(subPayload) {
+            if (!client || !subPayload?.endpoint) return null;
+            return unwrap(await client.from("push_subscriptions").upsert({
+                ...subPayload,
+                updated_at: new Date().toISOString()
+            }, { onConflict: "endpoint" }).select().single());
+        },
+
+        async deletePushSubscription(endpoint) {
+            if (!client || !endpoint) return;
+            unwrap(await client.from("push_subscriptions").delete().eq("endpoint", endpoint));
+        },
+
+        async triggerWebPush(payload) {
+            if (!client || !payload) return null;
+            try {
+                const { data, error } = await client.functions.invoke("send-push", { body: payload });
+                if (error) console.warn("send-push invoke xətası:", error.message || error);
+                return data || null;
+            } catch (err) {
+                console.warn("send-push çağırış xətası:", err);
+                return null;
+            }
         }
     };
 })();

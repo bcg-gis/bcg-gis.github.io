@@ -122,3 +122,25 @@ create policy "site_surveys_all" on public.site_surveys
     for all using (true) with check (true);
 
 grant all on public.site_surveys to anon, authenticated;
+
+-- 6) PWA WEB PUSH ABUNƏLƏRİ (push_subscriptions — Sayt bağlı olanda belə səsli ekran bildirişi üçün)
+create table if not exists public.push_subscriptions (
+    endpoint text primary key,
+    p256dh text not null,
+    auth text not null,
+    user_email text,
+    user_name text,
+    user_role text not null default 'admin',
+    user_agent text,
+    updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_push_subs_role on public.push_subscriptions (user_role);
+
+alter table public.push_subscriptions enable row level security;
+
+drop policy if exists "push_subscriptions_all" on public.push_subscriptions;
+create policy "push_subscriptions_all" on public.push_subscriptions
+    for all using (true) with check (true);
+
+grant all on public.push_subscriptions to anon, authenticated;
