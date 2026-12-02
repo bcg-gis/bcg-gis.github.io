@@ -1996,10 +1996,12 @@
                     url: "./?homeTab=daily",
                     roles: [rbac().getRole()]
                 });
-                if (res && res.ok) {
-                    notify(`🔔 Push aktivdir! (${res.sent || 1} cihaza test göndərildi)`, "success");
+                if (res && res.ok && Number(res.sent) > 0) {
+                    notify(`🔔 Push GÖNDƏRİLDİ! (${res.sent}/${res.total || res.sent} cihaz)`, "success");
+                } else if (res && res.ok) {
+                    notify(`⚠️ Push getmədi (sent=${res.sent ?? 0}, failed=${res.failed ?? 0}): ${res.lastErr || "abunə tapılmadı"}`, "warning");
                 } else {
-                    notify(`⚠️ Cihaz qeydə alındı, amma send-push cavab vermədi${res?.error ? ": " + res.error : " (Verify JWT-ni söndürün)"}`, "warning");
+                    notify(`⚠️ send-push xətası: ${res?.error || "cavab yoxdur"}`, "warning");
                 }
             }
             return true;
