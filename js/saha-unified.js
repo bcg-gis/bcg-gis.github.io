@@ -1980,10 +1980,27 @@
                 });
             }
             const btn = document.getElementById("ahNotifPermBtn");
-            if (btn) btn.hidden = true;
+            if (btn) {
+                btn.hidden = false;
+                btn.style.borderColor = "rgba(74,222,128,0.55)";
+                btn.style.color = "#4ade80";
+                btn.title = "Push aktivdir ✓ — Test bildirişi göndərmək üçün klikləyin";
+            }
             if (!silent) {
                 playAlertSound("pending");
-                notify("🔔 Arxa plan Push bildirişləri aktiv edildi! Sayt bağlı olanda belə Qəza/Təsdiq gələcək.", "success");
+                // Dərhal real test push göndər ki, istifadəçi 100% işlədiyini görsün!
+                const res = await db?.triggerWebPush?.({
+                    kind: "fault",
+                    title: "🔔 BCG GIS — Push Bildirişi Aktivdir!",
+                    body: `Bu cihaz (${rbac().getUserName()}) artıq arxa plan Qəza/Təsdiq bildirişlərini alacaq.`,
+                    url: "./?homeTab=daily",
+                    roles: [rbac().getRole()]
+                });
+                if (res && res.ok) {
+                    notify(`🔔 Push aktivdir! (${res.sent || 1} cihaza test göndərildi)`, "success");
+                } else {
+                    notify(`⚠️ Cihaz qeydə alındı, amma send-push cavab vermədi${res?.error ? ": " + res.error : " (Verify JWT-ni söndürün)"}`, "warning");
+                }
             }
             return true;
         } catch (err) {
@@ -2018,19 +2035,21 @@
     function showLiveOfficeAlert(kind, title, subtitle, targetTab) {
         if (!rbac().can("viewHome")) return;
         playAlertSound(kind);
-        // OS / Brauzer ekran bildirişi (sayt arxa planda olanda belə ekrana düşür!)
+        // OS / Brauzer ekran bildirişi (Service Worker üzərindən daha etibarlıdır!)
         if (typeof Notification !== "undefined" && Notification.permission === "granted") {
-            try {
-                const n = new Notification(title, { body: subtitle, icon: "favicon.svg", tag: `bcg_${kind}` });
-                n.onclick = () => {
-                    window.focus();
-                    activeAdminHomeTab = targetTab;
-                    setWorkspaceMode("admin_home");
-                    document.getElementById("adminHomeDrawer")?.classList.remove("collapsed");
-                    renderAdminHome();
-                    n.close();
-                };
-            } catch (_) {}
+            if ("serviceWorker" in navigator) {
+                navigator.serviceWorker.ready.then(reg => {
+                    reg.showNotification(title, {
+                        body: subtitle,
+                        icon: "./favicon.svg",
+                        tag: `bcg_${kind}_${Date.now()}`,
+                        requireInteraction: kind === "fault",
+                        data: { url: `./?homeTab=${targetTab}`, kind }
+                    }).catch(() => {});
+                }).catch(() => {});
+            } else {
+                try { new Notification(title, { body: subtitle, icon: "favicon.svg", tag: `bcg_${kind}` }); } catch (_) {}
+            }
         }
         // Sayt daxilində kliklənən canlı banner
         document.querySelectorAll(".bcg-live-alert").forEach(el => el.remove());
@@ -3705,6 +3724,12 @@
         renderRefSurveyCard();
         renderLeftTree();
         if (rt.mode === "admin_home") renderAdminHome();
+        // Rol təyin olunan kimi (admin / pmo / view) push abunəsini yenilə və 🔔 düyməsini göstər
+        const npBtn = document.getElementById("ahNotifPermBtn");
+        if (npBtn) npBtn.hidden = !rbac().can("viewHome");
+        if (rbac().can("viewHome") && typeof Notification !== "undefined" && Notification.permission === "granted") {
+            subscribeOfficePush(true);
+        }
     }
 
     /* ========================================================================
@@ -4029,7 +4054,7 @@
         };
         const notifPermBtn = document.getElementById("ahNotifPermBtn");
         if (notifPermBtn && typeof Notification !== "undefined") {
-            notifPermBtn.hidden = Notification.permission === "granted";
+            notifPermBtn.hidden = !rbac().can("viewHome");
             notifPermBtn.onclick = () => subscribeOfficePush(false);
         }
         // Push bildirişinə kliklənəndə birbaşa HOME Qəza/Təsdiq tabını aç
