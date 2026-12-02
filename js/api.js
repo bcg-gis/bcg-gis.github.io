@@ -1222,14 +1222,28 @@ const api = (() => {
         },
 
         async triggerWebPush(payload) {
-            if (!client || !payload) return null;
+            if (!configured || !payload) return { ok: false, error: "Supabase konfiqurasiya olunmayıb" };
             try {
-                const { data, error } = await client.functions.invoke("send-push", { body: payload });
-                if (error) console.warn("send-push invoke xətası:", error.message || error);
-                return data || null;
+                const res = await fetch(`${SUPABASE_URL}/functions/v1/send-push`, {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "apikey": SUPABASE_ANON_KEY
+                    },
+                    body: JSON.stringify(payload)
+                });
+                const txt = await res.text();
+                let json = null;
+                try { json = JSON.parse(txt); } catch (_) {}
+                if (!res.ok) {
+                    const msg = json?.error || json?.message || `HTTP ${res.status}: ${txt.slice(0, 120)}`;
+                    console.warn("send-push xətası:", msg);
+                    return { ok: false, error: msg };
+                }
+                return json || { ok: true };
             } catch (err) {
                 console.warn("send-push çağırış xətası:", err);
-                return null;
+                return { ok: false, error: err?.message || String(err) };
             }
         }
     };

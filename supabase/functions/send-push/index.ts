@@ -1,18 +1,120 @@
-// BCG GIS — Supabase Edge Function: send-push
-// Sayt bağlı və telefon kilidli olanda belə PWA Web Push bildirişi göndərir.
-// Tələb olunan Secrets (Supabase → Edge Functions → Secrets):
-//   VAPID_PUBLIC_KEY  = BMsXG_8Yn7JhnJ2CaxrbKWkK1yiPlWKibq4KmiWqb2LJ6SpeJy5X0RKaiIc7pDKw_s40OKz4zQnRB7zhK3AZzyE
-//   VAPID_PRIVATE_KEY = (sizin gizli açarınız)
-//   VAPID_SUBJECT     = mailto:admin@bcg.az
+// BCG GIS — Supabase Edge Function: send-push (100% Native Web Crypto RFC 8291 + RFC 8292)
+// Heç bir xarici npm:web-push paketi tələb etmir — Deno / Supabase Edge-də 100% stabil işləyir!
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
-import webpush from "npm:web-push@3.6.7";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
     "Access-Control-Allow-Methods": "POST, OPTIONS"
 };
+
+const te = new TextEncoder();
+
+function b64uToBytes(s: string): Uint8Array {
+    const pad = "=".repeat((4 - (s.length % 4)) % 4);
+    const bin = atob((s + pad).replace(/-/g, "+").replace(/_/g, "/"));
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+}
+
+function bytesToB64u(bytes: Uint8Array): string {
+    let bin = "";
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function concatBytes(...arrays: Uint8Array[]): Uint8Array {
+    const total = arrays.reduce((s, a) => s + a.length, 0);
+    const out = new Uint8Array(total);
+    let off = 0;
+    for (const a of arrays) { out.set(a, off); off += a.length; }
+    return out;
+}
+
+async function hmacSha256(keyBytes: Uint8Array, data: Uint8Array): Promise<Uint8Array> {
+    const k = await crypto.subtle.importKey("raw", keyBytes, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    return new Uint8Array(await crypto.subtle.sign("HMAC", k, data));
+}
+
+async function createVapidJwt(aud: string, sub: string, pubB64u: string, privB64u: string): Promise<string> {
+    const pubRaw = b64uToBytes(pubB64u);
+    const x = bytesToB64u(pubRaw.slice(1, 33));
+    const y = bytesToB64u(pubRaw.slice(33, 65));
+    const jwk = { kty: "EC", crv: "P-256", x, y, d: privB64u };
+    const key = await crypto.subtle.importKey("jwk", jwk, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+
+    const header = bytesToB64u(te.encode(JSON.stringify({ typ: "JWT", alg: "ES256" })));
+    const payload = bytesToB64u(te.encode(JSON.stringify({
+        aud,
+        exp: Math.floor(Date.now() / 1000) + 43200,
+        sub
+    })));
+    const unsigned = `${header}.${payload}`;
+    const sig = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, te.encode(unsigned)));
+    return `${unsigned}.${bytesToB64u(sig)}`;
+}
+
+async function encryptWebPushPayload(plaintext: string, p256dhB64u: string, authB64u: string): Promise<Uint8Array> {
+    const uaPubBytes = b64uToBytes(p256dhB64u);
+    const authSecret = b64uToBytes(authB64u);
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+
+    const localKp = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
+    const asPubBytes = new Uint8Array(await crypto.subtle.exportKey("raw", localKp.publicKey));
+    const uaPubKey = await crypto.subtle.importKey("raw", uaPubBytes, { name: "ECDH", namedCurve: "P-256" }, false, []);
+    const sharedSecret = new Uint8Array(await crypto.subtle.deriveBits({ name: "ECDH", public: uaPubKey }, localKp.privateKey, 256));
+
+    // RFC 8291 Section 3.3
+    const prkKey = await hmacSha256(authSecret, sharedSecret);
+    const keyInfo = concatBytes(te.encode("WebPush: info\0"), uaPubBytes, asPubBytes, new Uint8Array([1]));
+    const ikm = await hmacSha256(prkKey, keyInfo);
+
+    const prk = await hmacSha256(salt, ikm);
+    const cek = (await hmacSha256(prk, concatBytes(te.encode("Content-Encoding: aes128gcm\0"), new Uint8Array([1])))).slice(0, 16);
+    const nonce = (await hmacSha256(prk, concatBytes(te.encode("Content-Encoding: nonce\0"), new Uint8Array([1])))).slice(0, 12);
+
+    const aesKey = await crypto.subtle.importKey("raw", cek, { name: "AES-GCM" }, false, ["encrypt"]);
+    const padded = concatBytes(te.encode(plaintext), new Uint8Array([2])); // final record delimiter 0x02
+    const ciphertext = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv: nonce }, aesKey, padded));
+
+    const header = new Uint8Array(21 + asPubBytes.length);
+    header.set(salt, 0);
+    new DataView(header.buffer).setUint32(16, 4096, false);
+    header[20] = asPubBytes.length;
+    header.set(asPubBytes, 21);
+
+    return concatBytes(header, ciphertext);
+}
+
+async function sendOnePush(
+    sub: { endpoint: string; p256dh: string; auth: string },
+    payloadStr: string,
+    vapidPub: string,
+    vapidPriv: string,
+    vapidSub: string
+): Promise<{ status: number; err?: string }> {
+    const origin = new URL(sub.endpoint).origin;
+    const jwt = await createVapidJwt(origin, vapidSub, vapidPub, vapidPriv);
+    const body = await encryptWebPushPayload(payloadStr, sub.p256dh, sub.auth);
+
+    const res = await fetch(sub.endpoint, {
+        method: "POST",
+        headers: {
+            "Authorization": `vapid t=${jwt}, k=${vapidPub}`,
+            "Content-Encoding": "aes128gcm",
+            "Content-Type": "application/octet-stream",
+            "TTL": "86400",
+            "Urgency": "high"
+        },
+        body
+    });
+    if (!res.ok) {
+        return { status: res.status, err: await res.text().catch(() => "") };
+    }
+    return { status: res.status };
+}
 
 Deno.serve(async (req: Request) => {
     if (req.method === "OPTIONS") {
@@ -26,19 +128,17 @@ Deno.serve(async (req: Request) => {
         const vapidSub = Deno.env.get("VAPID_SUBJECT") || "mailto:admin@bcg.az";
 
         if (!vapidPub || !vapidPriv) {
-            return new Response(JSON.stringify({ error: "VAPID keys not configured" }), {
+            return new Response(JSON.stringify({ ok: false, error: "VAPID_PUBLIC_KEY və ya VAPID_PRIVATE_KEY Secrets-də yoxdur" }), {
                 status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" }
             });
         }
-
-        webpush.setVapidDetails(vapidSub, vapidPub, vapidPriv);
 
         const body = await req.json();
         const roles: string[] = Array.isArray(body?.roles) && body.roles.length
             ? body.roles
             : ["admin", "pmo", "view"];
 
-        const payload = JSON.stringify({
+        const payloadStr = JSON.stringify({
             kind: body?.kind || "fault",
             title: body?.title || "🚨 BCG GIS Bildirişi",
             body: body?.body || "Yeni məlumat daxil oldu.",
@@ -55,19 +155,22 @@ Deno.serve(async (req: Request) => {
         if (error) throw error;
 
         let sent = 0, failed = 0;
+        let lastErr = "";
         const expired: string[] = [];
 
         await Promise.all((subs || []).map(async (s: { endpoint: string; p256dh: string; auth: string }) => {
             try {
-                await webpush.sendNotification(
-                    { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
-                    payload
-                );
-                sent++;
+                const r = await sendOnePush(s, payloadStr, vapidPub, vapidPriv, vapidSub);
+                if (r.status >= 200 && r.status < 300) {
+                    sent++;
+                } else {
+                    failed++;
+                    lastErr = `HTTP ${r.status}: ${r.err || ""}`.slice(0, 120);
+                    if (r.status === 404 || r.status === 410) expired.push(s.endpoint);
+                }
             } catch (err: unknown) {
                 failed++;
-                const code = (err as { statusCode?: number })?.statusCode;
-                if (code === 404 || code === 410) expired.push(s.endpoint);
+                lastErr = err instanceof Error ? err.message : String(err);
             }
         }));
 
@@ -75,7 +178,7 @@ Deno.serve(async (req: Request) => {
             await sb.from("push_subscriptions").delete().in("endpoint", expired);
         }
 
-        return new Response(JSON.stringify({ ok: true, sent, failed, cleaned: expired.length }), {
+        return new Response(JSON.stringify({ ok: true, sent, failed, total: (subs || []).length, lastErr }), {
             status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" }
         });
     } catch (err: unknown) {
