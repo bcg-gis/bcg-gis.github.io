@@ -1034,10 +1034,8 @@
 
             <aside class="admin-home-drawer" id="adminHomeDrawer">
                 <div class="ah-tools-bar" id="ahToolsBar">
-                    <button class="ah-tool-pill" id="ahOpenKpiBtn" title="Gündəlik/Aylıq KPI & Qəza SLA hesabatı"><i class="fa-solid fa-chart-column" style="color:#38bdf8"></i> Hesabat</button>
                     <button class="ah-tool-pill" id="ahOpenTasksBtn" title="Sahə və Optikçi iş tapşırıqları"><i class="fa-solid fa-list-check" style="color:#a855f7"></i> Tapşırıq <span class="ah-pill-dot info" id="ahTasksDot" hidden>0</span></button>
-                    <button class="ah-tool-pill" id="ahOpenPermitsBtn" title="Qazıntı / Bələdiyyə / Azərişıq icazələri"><i class="fa-solid fa-road-barrier" style="color:#fbbf24"></i> İcazə <span class="ah-pill-dot warn" id="ahPermitsDot" hidden>0</span></button>
-                    <button class="ah-tool-pill" id="ahOpenAuditBtn" title="Audit jurnalı & tam ehtiyat nüsxə"><i class="fa-solid fa-shield-halved" style="color:#4ade80"></i> Audit</button>
+                    <button class="ah-tool-pill" id="ahOpenPermitsBtn" title="Qazıntı / Bələdiyyə / Azərişıq icazələri"><i class="fa-solid fa-road-barrier" style="color:#fbbf24"></i> İcazə <span class="ah-pill-dot info" id="ahPermitsDot" hidden>0</span></button>
                 </div>
                 <div class="ah-body" id="ahBody"></div>
             </aside>
@@ -1264,6 +1262,18 @@
                 ${brandsHtml}
             </div>`;
         }).join("")}</div>`;
+    }
+
+    function parseQuickSplices(raw) {
+        const txt = String(raw || "").trim();
+        if (!txt) return [];
+        return txt.split(/[;\n]+/).map(s => {
+            const parts = s.split(/[:→=]/);
+            const range = (parts[0] || "").replace(/lif/i, "").trim();
+            const target = (parts.slice(1).join(":") || "").trim();
+            const state = /ehtiyat|boş|free/i.test(target) ? "free" : "used";
+            return { range, target, state };
+        }).filter(x => x.range || x.target);
     }
 
     function getMuftaCapacity(objType) {
@@ -3221,6 +3231,7 @@
             </div>
             ${subChipsHtml ? `<div class="saha-field"><span>Hansı nöqtələr qidalanır (seçin)</span><div style="display:flex;flex-wrap:wrap;gap:4px;max-height:84px;overflow-y:auto">${subChipsHtml}</div></div>` : ""}
             <div class="saha-field"><span>Qidalanan nöqtələr (əllə əlavə)</span><input class="saha-sel" id="fmFedManual" placeholder="Məs. 34TŞ-002, 34TŞ-005"></div>
+            <div class="saha-field"><span>🧵 Lif / Svarka sxemi (istəyə bağlı)</span><input class="saha-sel" id="fmSpliceQuick" placeholder="Məs. 1-4: 34TŞ-002; 5-8: 34TŞ-005; 9-12: Ehtiyat"></div>
             <div class="saha-field"><span>Əlavə qeyd</span><input class="saha-sel" id="fmNote" placeholder="Məs. 8m dirəkdə 20m ehtiyat kabel saxlanılıb"></div>
             <button class="saha-foot-btn warn-btn" id="fmSendBtn" style="width:100%"><i class="fa-solid fa-paper-plane"></i> Göndər (Optikçi üçün — Gözləyir)</button>`, body => {
             body.querySelector("#fmSendBtn").onclick = async () => {
@@ -3231,12 +3242,14 @@
                 const picked = Array.from(body.querySelectorAll(".fm-sub-cb:checked")).map(c => c.value);
                 const manual = body.querySelector("#fmFedManual").value.trim();
                 const fedPoints = [...picked, ...(manual ? [manual] : [])].join(", ");
+                const splices = parseQuickSplices(body.querySelector("#fmSpliceQuick").value);
                 const rawNote = body.querySelector("#fmNote").value.trim();
                 const nowIso = new Date().toISOString();
                 const packedNote = packMuftaMeta(rawNote, {
                     mftStatus: "waiting",
                     mftType,
                     fedPoints,
+                    splices,
                     placedBy: rbac().getUserName(),
                     placedByEmail: rbac().getUserEmail(),
                     placedAt: nowIso
@@ -3311,8 +3324,9 @@
                 </select>
             </div>
             <div class="saha-field"><span>Kimə təhvil verildi</span><input class="saha-sel" id="omHanded" placeholder="Məs. Əli / Briqada 2"></div>
+            <div class="saha-field"><span>🧵 Lif / Svarka sxemi (istəyə bağlı)</span><input class="saha-sel" id="omSpliceQuick" placeholder="Məs. 1-4: 34TŞ-002; 5-8: 34TŞ-005; 9-12: Ehtiyat"></div>
             <div class="saha-field"><span>Foto əlavə et</span><input type="file" id="omPhoto" accept="image/*" multiple style="font-size:11.5px;color:#cbd5e1"></div>
-            <div class="saha-field"><span>Qeyd</span><input class="saha-sel" id="omNote" placeholder="Lif sayı / qaynaq qeydi"></div>
+            <div class="saha-field"><span>Qeyd</span><input class="saha-sel" id="omNote" placeholder="Əlavə qaynaq qeydi"></div>
             <button class="saha-foot-btn primary" id="omSendBtn" style="width:100%"><i class="fa-solid fa-check"></i> HOME-a Göndər (Təsdiqsiz)</button>`, body => {
             body.querySelector("#omSendBtn").onclick = async () => {
                 const btn = body.querySelector("#omSendBtn");
@@ -3320,7 +3334,16 @@
                 const kind = body.querySelector("#omKind").value;
                 const owner = body.querySelector("#omOwner").value;
                 const handedTo = body.querySelector("#omHanded").value.trim();
-                const note = body.querySelector("#omNote").value.trim();
+                const splices = parseQuickSplices(body.querySelector("#omSpliceQuick").value);
+                const rawNote = body.querySelector("#omNote").value.trim();
+                const nowIso = new Date().toISOString();
+                const note = packMuftaMeta(rawNote, {
+                    mftStatus: "done",
+                    completedBy: rbac().getUserName(),
+                    completedByEmail: rbac().getUserEmail(),
+                    completedAt: nowIso,
+                    splices
+                });
                 const photoUrls = await uploadPhotosList(body.querySelector("#omPhoto").files, "optic-mufta");
                 const prj = ensureFieldProject(pmoProj?.id || "", projTitle);
                 const id = uid("opt");
@@ -5296,15 +5319,18 @@
             tDot.textContent = String(openTasks);
         }
         const nowMs = Date.now();
-        const alertPermits = (store.permits || []).filter(p => {
-            if (!p || !p.expiry_date || p.status === "closed") return false;
-            const diffDays = Math.ceil((new Date(p.expiry_date).getTime() - nowMs) / 86400000);
-            return diffDays <= 3;
-        }).length;
+        const activePermits = (store.permits || []).filter(p => p && p.status !== "closed");
+        const hasExpired = activePermits.some(p => p.expiry_date && Math.ceil((new Date(p.expiry_date).getTime() - nowMs) / 86400000) < 0);
+        const hasSoon = activePermits.some(p => {
+            if (!p.expiry_date) return false;
+            const d = Math.ceil((new Date(p.expiry_date).getTime() - nowMs) / 86400000);
+            return d >= 0 && d <= 3;
+        });
         const pDot = document.getElementById("ahPermitsDot");
         if (pDot) {
-            pDot.hidden = alertPermits === 0;
-            pDot.textContent = String(alertPermits);
+            pDot.hidden = activePermits.length === 0;
+            pDot.textContent = String(activePermits.length);
+            pDot.className = `ah-pill-dot ${hasExpired ? "" : (hasSoon ? "warn" : "info")}`.trim();
         }
         const toolsBar = document.getElementById("ahToolsBar");
         if (toolsBar) toolsBar.hidden = !rbac().can("viewHome");
