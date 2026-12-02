@@ -1990,8 +1990,8 @@
         let item = null;
         if (rt.placeTool === "marker") {
             const ot = getObjMeta(rt.placeObjType)?.kind === "point" ? rt.placeObjType : "pole6";
-            // İş icraçısı (field) İcra rejimində Mufta (△) qoyanda qısa Təhvil-Təslim pəncərəsi açılsın!
-            if (rbac().getRole() === "field" && !isSurveyTarget && /^mufta(12|24|48)$/i.test(ot)) {
+            // Sahə İcra rejimində (iş icraçısı və ya admin) Mufta (△) qoyanda qısa Təhvil-Təslim pəncərəsi açılsın!
+            if (rbac().getRole() !== "optic" && !isSurveyTarget && /^mufta(12|24|48)$/i.test(ot)) {
                 const chosenOwn = rt.placeOwner || "bcg";
                 exitPlacement();
                 openFieldMuftaHandoverModal(rawPt, prj, ot, chosenOwn);
@@ -2550,36 +2550,57 @@
                 const files = body.querySelector("#fsPhoto").files;
                 const photoUrls = await uploadPhotosList(files, "field");
                 const today = new Date().toISOString().slice(0, 10);
-                const rows = sendList.map(it => ({
-                    id: it.id,
-                    project_id: projIdStr,
-                    project_title: projTitle,
-                    region: rayonObj?.name || "",
-                    tsh_no: sub?.label || it.pointLabel || "",
-                    geom_type: it.type,
-                    kind: it.objType,
-                    owner: it.owner || "bcg",
-                    subfolder: resolveSubGroup(it.objType, it.owner),
-                    label: it.name,
-                    coords: it.coords,
-                    length_m: it.type === "line" ? Math.round(lineMeters(it.coords)) : 0,
-                    handed_to: "",
-                    note,
-                    photo_urls: photoUrls,
-                    source_role: "field",
-                    work_date: today,
-                    work_state: workState,
-                    approval_status: "pending",
-                    created_by: rbac().getUserEmail(),
-                    created_by_name: rbac().getUserName()
-                }));
+                const nowIso = new Date().toISOString();
+                const rows = sendList.map(it => {
+                    const isMft = /^mufta/i.test(it.objType || "");
+                    let rowNote = it.note || note;
+                    if (isMft && !unpackMuftaMeta(rowNote).meta.mftStatus) {
+                        rowNote = packMuftaMeta(note || unpackMuftaMeta(rowNote).clean, {
+                            mftStatus: "waiting",
+                            mftType: "Birləşdirici",
+                            fedPoints: sub?.label || it.pointLabel || "",
+                            placedBy: rbac().getUserName(),
+                            placedByEmail: rbac().getUserEmail(),
+                            placedAt: nowIso
+                        });
+                        it.note = rowNote;
+                    }
+                    return {
+                        id: it.id,
+                        project_id: projIdStr,
+                        project_title: projTitle,
+                        region: rayonObj?.name || "",
+                        tsh_no: sub?.label || it.pointLabel || "",
+                        geom_type: it.type,
+                        kind: it.objType,
+                        owner: it.owner || "bcg",
+                        subfolder: isMft ? "mufta" : resolveSubGroup(it.objType, it.owner),
+                        label: it.name,
+                        coords: it.coords,
+                        length_m: it.type === "line" ? Math.round(lineMeters(it.coords)) : 0,
+                        handed_to: "",
+                        note: rowNote,
+                        photo_urls: photoUrls,
+                        source_role: "field",
+                        work_date: today,
+                        work_state: workState,
+                        approval_status: isMft ? "map_ok" : "pending",
+                        created_by: rbac().getUserEmail(),
+                        created_by_name: rbac().getUserName()
+                    };
+                });
 
                 const db = getDbApi();
                 let sentOk = false;
                 if (db && navigator.onLine) {
                     try {
                         await db.upsertFieldInventory(rows);
-                        sendList.forEach(it => { it.fromDb = true; it.approvalStatus = "pending"; it.workState = workState; it.photoUrls = photoUrls; });
+                        sendList.forEach(it => {
+                            it.fromDb = true;
+                            it.approvalStatus = /^mufta/i.test(it.objType || "") ? "map_ok" : "pending";
+                            it.workState = workState;
+                            it.photoUrls = photoUrls;
+                        });
                         sentOk = true;
                         db.triggerWebPush?.({
                             kind: "pending",
@@ -2588,6 +2609,16 @@
                             url: "./?homeTab=pending",
                             roles: ["admin"]
                         });
+                        const mftRows = rows.filter(r => /^mufta/i.test(r.kind || ""));
+                        if (mftRows.length) {
+                            db.triggerWebPush?.({
+                                kind: "pending",
+                                title: `⏳ Yeni Mufta Yeri · ${projTitle}`,
+                                body: `${rbac().getUserName()}: ${mftRows.length} mufta (İcrada olanlar bölməsinə düşdü)`,
+                                url: "./",
+                                roles: ["optic"]
+                            });
+                        }
                     } catch (_) {}
                 }
                 if (!sentOk) queueOfflineOp({ kind: "inventory", rows });
@@ -2979,7 +3010,17 @@
                 const db = getDbApi();
                 let ok = false;
                 if (db && navigator.onLine) {
-                    try { await db.upsertFieldInventory([row]); ok = true; } catch (e) { console.error("Waiting mufta DB err:", e); }
+                    try {
+                        await db.upsertFieldInventory([row]);
+                        ok = true;
+                        db.triggerWebPush?.({
+                            kind: "pending",
+                            title: `⏳ Yeni Mufta Yeri · ${projTitle}`,
+                            body: `${rbac().getUserName()}: ${label} (${mftType})${fedPoints ? " · " + fedPoints : ""}`,
+                            url: "./?homeTab=projects",
+                            roles: ["admin", "optic"]
+                        });
+                    } catch (e) { console.error("Waiting mufta DB err:", e); }
                 }
                 if (!ok) queueOfflineOp({ kind: "inventory", rows: [row] });
                 store.items.push({
