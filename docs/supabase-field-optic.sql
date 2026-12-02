@@ -90,3 +90,35 @@ create policy "field_photos_insert" on storage.objects
 drop policy if exists "field_photos_update" on storage.objects;
 create policy "field_photos_update" on storage.objects
     for update using (bucket_id = 'field-photos');
+
+-- 5) NÖQTƏ TƏYİNİ / İLKİN BAXIŞ SXEMLƏRİ (site_surveys — İcra bazasından TAM AYRI!)
+create table if not exists public.site_surveys (
+    id text primary key,
+    project_id text,
+    project_title text not null,
+    region text,
+    point_name text not null,
+    lat double precision,
+    lng double precision,
+    optic_source text,
+    electric_source text,
+    note text,
+    photo_urls jsonb default '[]'::jsonb,
+    items jsonb not null default '[]'::jsonb,
+    created_by text,
+    created_by_name text,
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_site_surveys_project on public.site_surveys (project_title);
+create index if not exists idx_site_surveys_point on public.site_surveys (point_name);
+create index if not exists idx_site_surveys_created on public.site_surveys (created_at desc);
+
+alter table public.site_surveys enable row level security;
+
+drop policy if exists "site_surveys_all" on public.site_surveys;
+create policy "site_surveys_all" on public.site_surveys
+    for all using (true) with check (true);
+
+grant all on public.site_surveys to anon, authenticated;

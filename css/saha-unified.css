@@ -105,6 +105,9 @@ body[data-workspace-mode="admin_home"] .mm-sel-bar,
 body[data-workspace-mode="admin_home"] .mm-arc-tools,
 body[data-workspace-mode="admin_home"] .mm-reticle,
 body[data-workspace-mode="admin_home"] .mm-place-confirm,
+body[data-workspace-mode="admin_home"] #pmoNotifBtn,
+body[data-workspace-mode="admin_home"] #mapMarkerDock,
+body[data-workspace-mode="admin_home"] .map-marker-dock,
 body[data-workspace-mode="admin_home"] #focusToggleBtn,
 body[data-workspace-mode="admin_home"] #toolDock,
 body[data-workspace-mode="admin_home"] .tool-area,
@@ -215,6 +218,135 @@ body[data-workspace-mode="admin_home"] .admin-home-drawer.collapsed { display: n
 }
 .appbar { z-index: 2100 !important; }
 #menuBtn, .top-actions.open { z-index: 2200 !important; pointer-events: auto !important; }
+
+/* NÖQTƏ TƏYİNİ RBAC: YALNIZ admin və field görür — optic, pmo, view üçün 100% GİZLİDİR */
+body[data-user-role="optic"] #sahaSubmodeBar,
+body[data-user-role="pmo"] #sahaSubmodeBar,
+body[data-user-role="view"] #sahaSubmodeBar,
+body[data-user-role="optic"] #ahTabSurveys,
+body[data-user-role="pmo"] #ahTabSurveys,
+body[data-user-role="view"] #ahTabSurveys,
+body[data-user-role="optic"] #sahaRefSurveyCard,
+body[data-user-role="pmo"] #sahaRefSurveyCard,
+body[data-user-role="view"] #sahaRefSurveyCard,
+body[data-user-role="field"] .ah-tab[data-ahtab="projects"],
+body[data-user-role="field"] .ah-tab[data-ahtab="pending"],
+body[data-user-role="field"] .ah-tab[data-ahtab="daily"] {
+    display: none !important;
+}
+
+/* Sahə 2-rejimli açar: [ 1) İcra ] | [ 2) Nöqtə Təyini ] */
+.saha-submode-bar {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 5px;
+    padding: 6px 8px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(15, 23, 42, 0.45);
+}
+.saha-submode-btn {
+    height: 30px;
+    border-radius: 7px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(30, 41, 59, 0.72);
+    color: #cbd5e1;
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    transition: all 0.15s ease;
+}
+.saha-submode-btn.active[data-saha-sub="exec"] {
+    background: #2563eb;
+    border-color: #3b82f6;
+    color: #fff;
+}
+.saha-submode-btn.active[data-saha-sub="survey"] {
+    background: #0891b2;
+    border-color: #22d3ee;
+    color: #fff;
+    box-shadow: 0 0 12px rgba(34, 211, 238, 0.35);
+}
+.saha-survey-manual {
+    display: none;
+    flex-direction: column;
+    gap: 5px;
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1px dashed rgba(34, 211, 238, 0.35);
+}
+body[data-saha-submode="survey"] .saha-survey-manual {
+    display: flex;
+}
+
+/* İcra zamanı oxunan (Read-Only) İlkin Sxem Məlumat Kartı */
+.saha-ref-card {
+    position: fixed;
+    right: 14px;
+    bottom: 84px;
+    width: min(330px, 88vw);
+    max-height: 52vh;
+    overflow-y: auto;
+    z-index: 695;
+    border-radius: 12px;
+    background: rgba(8, 25, 42, 0.88);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1px solid rgba(34, 211, 238, 0.55);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+    color: #e2e8f0;
+    padding: 10px 12px;
+    font-size: 12px;
+    line-height: 1.45;
+}
+.saha-ref-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding-bottom: 6px;
+    margin-bottom: 6px;
+    border-bottom: 1px solid rgba(34, 211, 238, 0.25);
+}
+.saha-ref-card-head strong {
+    color: #67e8f9;
+    font-size: 12.5px;
+}
+
+/* Admin HOME-da Nöqtə Təyini xəritə redaktə paneli */
+.ah-survey-edit-bar {
+    position: fixed;
+    bottom: 18px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 710;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 12px;
+    border-radius: 12px;
+    background: rgba(8, 25, 42, 0.92);
+    border: 1px solid rgba(34, 211, 238, 0.65);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+    color: #f8fafc;
+    font-size: 12px;
+    flex-wrap: wrap;
+    justify-content: center;
+}
+body[data-workspace-mode="admin_home"].ah-survey-editing .mm-add-fab,
+body[data-workspace-mode="admin_home"].ah-survey-editing .mm-arc-tools,
+body[data-workspace-mode="admin_home"].ah-survey-editing .mm-reticle,
+body[data-workspace-mode="admin_home"].ah-survey-editing .mm-place-confirm {
+    display: flex !important;
+}
+body[data-workspace-mode="admin_home"].ah-survey-editing:not(.mm-placing) .mm-arc-tools,
+body[data-workspace-mode="admin_home"].ah-survey-editing:not(.mm-placing) .mm-reticle,
+body[data-workspace-mode="admin_home"].ah-survey-editing:not(.mm-placing) .mm-place-confirm {
+    display: none !important;
+}
 
 /* Qısa istifadə bələdçisi rejimə görə dəyişir */
 body[data-workspace-mode="field"] .guide-status-list { display: none !important; }

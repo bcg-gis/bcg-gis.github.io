@@ -467,7 +467,10 @@ window.BCG_RBAC = {
             kmzManage:      r === "admin" || r === "field",
             kmzExport:      r === "admin" || r === "field" || r === "optic",
             fieldSubmit:    r === "field",
-            opticActions:   r === "optic" || r === "admin"
+            opticActions:   r === "optic" || r === "admin",
+            viewSurvey:     r === "admin" || r === "field",
+            submitSurvey:   r === "admin" || r === "field",
+            editSurvey:     r === "admin"
         };
         return Boolean(matrix[perm]);
     }

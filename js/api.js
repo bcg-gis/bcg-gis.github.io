@@ -1191,6 +1191,21 @@ const api = (() => {
         async resolveOpticFault(id, patch) {
             if (!client || !id) return null;
             return unwrap(await client.from("optic_faults").update({ ...patch, status: "resolved", resolved_at: new Date().toISOString() }).eq("id", id).select().single());
+        },
+
+        async fetchSiteSurveys() {
+            if (!client) return [];
+            return unwrap(await client.from("site_surveys").select("*").order("created_at", { ascending: false })) || [];
+        },
+
+        async upsertSiteSurvey(payload) {
+            if (!client || !payload) return null;
+            return unwrap(await client.from("site_surveys").upsert({ ...payload, updated_at: new Date().toISOString() }, { onConflict: "id" }).select().single());
+        },
+
+        async deleteSiteSurvey(id) {
+            if (!client || !id) return;
+            unwrap(await client.from("site_surveys").delete().eq("id", id));
         }
     };
 })();
