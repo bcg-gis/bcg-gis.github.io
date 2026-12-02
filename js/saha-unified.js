@@ -13,7 +13,7 @@
 
     const OBJ_META = {
         pole6:       { label: "Dirək 6 m",     kind: "point",   shape: "square" },
-        pole8:       { label: "Dirək 8 m",     kind: "point",   shape: "square" },
+        pole8:       { label: "Dirək 8 m",     kind: "point",   shape: "square", bcgColor: "#facc15" },
         well:        { label: "Quyu",          kind: "point",   shape: "circle" },
         mufta12:     { label: "Mufta 12",      kind: "point",   shape: "triangle" },
         mufta24:     { label: "Mufta 24",      kind: "point",   shape: "triangle" },
@@ -24,7 +24,7 @@
         antenna:     { label: "Antena",        kind: "point",   shape: "star" },
         cable12:     { label: "FO 12",         kind: "line",    color: "#22c55e", width: 3.5, dash: false },
         cable24:     { label: "FO 24",         kind: "line",    color: "#3b82f6", width: 4,   dash: false },
-        cable48:     { label: "FO 48",         kind: "line",    color: "#dc2626", width: 4.5, dash: false },
+        cable48:     { label: "FO 48",         kind: "line",    color: "#f97316", width: 4.5, dash: false },
         trench:      { label: "Qazıntı",       kind: "line",    color: "#92400e", width: 4,   dash: true  },
         hidden_pass: { label: "Gizli keçid",   kind: "line",    color: "#a855f7", width: 4,   dash: true  },
         electric:    { label: "Elektrik",      kind: "line",    color: "#ef4444", width: 3.8, dash: false },
@@ -351,7 +351,7 @@
         }
     }
 
-    function renderPointIconCanvas(shape, owner, size = 64) {
+    function renderPointIconCanvas(shape, owner, size = 64, bcgStroke = "#FFFFFF") {
         const c = document.createElement("canvas");
         c.width = size; c.height = size;
         const ctx = c.getContext("2d");
@@ -363,14 +363,14 @@
         ctx.lineCap = "round";
 
         if (isBcg) {
-            // BCG: İçi BOŞ, AĞ (#FFFFFF) + peykdə seçilməsi üçün incə qara kontur/kölgə
+            // BCG: İçi BOŞ (6 m = AĞ #FFFFFF, 8 m = SARI #facc15) + peykdə seçilməsi üçün qara kontur
             drawShapePath(ctx, shape, cx, cy, r);
             ctx.strokeStyle = "#000000";
             ctx.lineWidth = size * 0.16;
             ctx.stroke();
 
             drawShapePath(ctx, shape, cx, cy, r);
-            ctx.strokeStyle = "#FFFFFF";
+            ctx.strokeStyle = bcgStroke || "#FFFFFF";
             ctx.lineWidth = size * 0.095;
             ctx.stroke();
         } else {
@@ -397,7 +397,7 @@
         }
         const isBcg = owner !== "other";
         const fill = isBcg ? "none" : "#000000";
-        const stroke = isBcg ? "#FFFFFF" : "#FFFFFF";
+        const stroke = isBcg ? (meta.bcgColor || "#FFFFFF") : "#FFFFFF";
         const sw = isBcg ? 2.2 : 1.5;
         const outer = isBcg ? `filter:drop-shadow(0 0 1.4px #000)` : "";
         let geom = `<rect x="4" y="4" width="12" height="12" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`;
@@ -456,13 +456,14 @@
     const regIcons = new Set();
     const regLabels = new Set();
 
-    function ensureMapIcon(shape, owner) {
-        const key = `saha2-ic-${shape}-${owner === "other" ? "other" : "bcg"}`;
+    function ensureMapIcon(shape, owner, bcgStroke = "#FFFFFF") {
+        const colTag = owner === "other" ? "other" : `bcg_${String(bcgStroke || "#FFFFFF").replace("#", "")}`;
+        const key = `saha2-ic-${shape}-${colTag}`;
         if (!window.map || regIcons.has(key) || window.map.hasImage?.(key)) {
             regIcons.add(key);
             return key;
         }
-        const c = renderPointIconCanvas(shape, owner, 64);
+        const c = renderPointIconCanvas(shape, owner, 64, bcgStroke);
         const img = c.getContext("2d").getImageData(0, 0, 64, 64);
         window.map.addImage(key, { width: 64, height: 64, data: img.data }, { pixelRatio: 2 });
         regIcons.add(key);
@@ -599,7 +600,7 @@
             const subName = resolveSubGroup(it.objType, it.owner);
             const sel = it.id === rt.selectedId;
             if (it.type === "point" && Array.isArray(it.coords)) {
-                targetPts.push({ type: "Feature", geometry: { type: "Point", coordinates: it.coords }, properties: { id: it.id, icon: ensureMapIcon(meta.shape || "square", it.owner || "bcg"), selected: sel } });
+                targetPts.push({ type: "Feature", geometry: { type: "Point", coordinates: it.coords }, properties: { id: it.id, icon: ensureMapIcon(meta.shape || "square", it.owner || "bcg", meta.bcgColor || "#FFFFFF"), selected: sel } });
                 targetLbls.push({ type: "Feature", geometry: { type: "Point", coordinates: it.coords }, properties: { id: it.id, lblImg: ensureLabelImg(`pt_${labelPrefix}${subName}`, `${labelPrefix}${subName}`) } });
             } else if (it.type === "line" && Array.isArray(it.coords) && it.coords.length >= 2) {
                 targetLines.push({
@@ -2115,6 +2116,9 @@
         if (rt.sahaSubmode === "survey") {
             rt.activeRefSurveyId = null;
             renderRefSurveyCard();
+        } else {
+            const actSub = getSubPoints(store.config.activePmoProjId, store.config.activeRayonId).find(s => String(s.id) === String(store.config.activeSubId));
+            if (actSub) checkSurveyPromptForPoint(actSub);
         }
         closeEditWin();
         selectItem(null);
@@ -2261,18 +2265,84 @@
         };
     }
 
-    function checkSurveyPromptForPoint(sub) {
+    function openFieldSurveyPickerModal() {
+        if (!rbac().can("viewSurvey")) return;
+        const surveys = store.surveys || [];
+        const byProj = new Map();
+        surveys.forEach(sv => {
+            const pName = sv.project_title || "Ümumi";
+            if (!byProj.has(pName)) byProj.set(pName, []);
+            byProj.get(pName).push(sv);
+        });
+        openModal(`📁 Nöqtə Təyini — İcra Xəritəsində Bax (${surveys.length})`, `
+            <div style="font-size:11.5px;color:#94a3b8;margin-bottom:4px">
+                Seçdiyiniz ilkin sxem birbaşa <b>İcra</b> xəritəsində yarı-şəffaf <b>Yalnız Baxış</b> qatı kimi açılacaq — üzərində rahatlıqla İcra işinizi çəkə bilərsiniz.
+            </div>
+            ${rt.activeRefSurveyId ? `<button class="saha-foot-btn warn-btn" id="fpHideRefNow" style="width:100%;margin-bottom:4px"><i class="fa-solid fa-eye-slash"></i> Hazırkı ilkin sxemi gizlət</button>` : ""}
+            <div style="display:flex;flex-direction:column;gap:8px;max-height:54vh;overflow-y:auto">
+                ${surveys.length ? Array.from(byProj.entries()).map(([pName, list]) => `
+                    <div style="border:1px solid rgba(34,211,238,0.28);border-radius:8px;padding:7px 9px;background:rgba(8,25,42,0.55)">
+                        <div style="font-weight:700;color:#67e8f9;font-size:12px;margin-bottom:5px">📁 ${esc(pName)} (${list.length})</div>
+                        ${list.map(sv => {
+                            const mats = summarizeSurveyItems(sv.items).map(([k, v]) => `${k}: ${v.val} ${v.unit}`).join(" · ") || "—";
+                            const isAct = rt.activeRefSurveyId === sv.id;
+                            return `<div style="padding:6px 7px;margin-top:4px;border-radius:7px;background:rgba(15,23,42,0.75);border:1px solid ${isAct ? "#22d3ee" : "rgba(255,255,255,0.1)"}">
+                                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+                                    <b style="font-size:12px;color:#fff">📍 ${esc(sv.point_name)}</b>
+                                    <button class="saha-node-kmz" data-fp-show="${sv.id}" style="color:#22d3ee;border-color:#22d3ee">${isAct ? "Aktiv ✓" : "👁️ İcrada göstər"}</button>
+                                </div>
+                                <div style="font-size:11px;color:#cbd5e1;margin-top:2px">Optik: ${esc(sv.optic_source || "—")} · Elektrik: ${esc(sv.electric_source || "—")}</div>
+                                <div style="font-size:10.5px;color:#94a3b8">${esc(mats)}</div>
+                            </div>`;
+                        }).join("")}
+                    </div>`).join("") : `<div style="color:#94a3b8;text-align:center;padding:16px">Bazadan hələ Nöqtə Təyini tapılmadı.</div>`}
+            </div>`, body => {
+            body.querySelector("#fpHideRefNow")?.addEventListener("click", () => {
+                rt.activeRefSurveyId = null;
+                document.getElementById("sahaKmzModal").hidden = true;
+                renderRefSurveyCard(); refreshMap();
+            });
+            body.querySelectorAll("[data-fp-show]").forEach(b => b.onclick = () => {
+                const sv = surveys.find(s => s.id === b.dataset.fpShow);
+                if (!sv) return;
+                // İcra rejimində QALARAQ yalnız baxış qatı kimi aç!
+                if (rt.sahaSubmode !== "exec") setSahaSubmode("exec");
+                rt.activeRefSurveyId = sv.id;
+                document.getElementById("sahaKmzModal").hidden = true;
+                renderRefSurveyCard();
+                refreshMap();
+                if (sv.items?.length) flyHomeToItem(sv.items[0]);
+                else if (Number.isFinite(Number(sv.lat)) && Number.isFinite(Number(sv.lng))) window.map?.flyTo({ center: [Number(sv.lng), Number(sv.lat)], zoom: 17, duration: 650 });
+                notify(`İlkin sxem İcra xəritəsində açıldı (Yalnız Baxış): ${sv.point_name}`, "info");
+            });
+        });
+    }
+
+    async function checkSurveyPromptForPoint(sub) {
         if (!sub || rt.mode !== "field" || rt.sahaSubmode !== "exec" || !rbac().can("viewSurvey")) return;
+        if (!(store.surveys || []).length && navigator.onLine) {
+            await pullSupabaseFieldData();
+        }
         const surveys = store.surveys || [];
         if (!surveys.length) return;
         const norm = s => String(s || "").toLowerCase().replace(/[^a-z0-9əöüğçşı]/gi, "");
         const subKey = norm(sub.label);
+        const subTsTokens = String(sub.label || "").toLowerCase().match(/\d+\s*t[sş][\-\s]*\d+|t[sş][\-\s]*\d+/gi) || [];
+
         const match = surveys.find(sv => {
             if (!sv) return false;
             const ptKey = norm(sv.point_name);
             if (subKey && ptKey && (ptKey === subKey || ptKey.includes(subKey) || subKey.includes(ptKey))) return true;
-            if (Array.isArray(sub.coords) && Number.isFinite(Number(sv.lat)) && Number.isFinite(Number(sv.lng))) {
-                return haversineM(sub.coords, [Number(sv.lng), Number(sv.lat)]) <= 100;
+            if (subTsTokens.length) {
+                const ptNormTs = String(sv.point_name || "").toLowerCase().replace(/\s+/g, "");
+                if (subTsTokens.some(tk => ptNormTs.includes(tk.replace(/\s+/g, "")))) return true;
+            }
+            if (Array.isArray(sub.coords) && sub.coords.length === 2) {
+                if (Number.isFinite(Number(sv.lat)) && Number.isFinite(Number(sv.lng)) && haversineM(sub.coords, [Number(sv.lng), Number(sv.lat)]) <= 250) return true;
+                if (Array.isArray(sv.items) && sv.items.some(it => {
+                    const c = it?.type === "point" ? it.coords : (Array.isArray(it?.coords) ? it.coords[0] : null);
+                    return Array.isArray(c) && c.length === 2 && haversineM(sub.coords, c) <= 250;
+                })) return true;
             }
             return false;
         });
@@ -2671,10 +2741,11 @@
                 const meta = getObjMeta(it.objType);
                 if (it.type === "point") {
                     const own = it.owner === "other" ? "other" : "bcg";
-                    const sid = `st_sv_pt_${meta.shape || "square"}_${own}`;
+                    const bCol = own === "other" ? "other" : String(meta.bcgColor || "#FFFFFF").replace("#", "");
+                    const sid = `st_sv_pt_${meta.shape || "square"}_${bCol}`;
                     if (!styles.has(sid)) {
                         const fn = `files/${sid}.png`;
-                        const b64 = renderPointIconCanvas(meta.shape || "square", own, 48).toDataURL("image/png").split(",")[1];
+                        const b64 = renderPointIconCanvas(meta.shape || "square", own, 48, meta.bcgColor || "#FFFFFF").toDataURL("image/png").split(",")[1];
                         zip.file(fn, b64, { base64: true });
                         styles.set(sid, `<Style id="${sid}"><IconStyle><scale>0.85</scale><Icon><href>${fn}</href></Icon></IconStyle></Style>`);
                     }
@@ -3329,10 +3400,11 @@
                 const meta = getObjMeta(it.objType);
                 if (it.type === "point") {
                     const own = it.owner === "other" ? "other" : "bcg";
-                    const sid = `st_pt_${meta.shape || "square"}_${own}`;
+                    const bCol = own === "other" ? "other" : String(meta.bcgColor || "#FFFFFF").replace("#", "");
+                    const sid = `st_pt_${meta.shape || "square"}_${bCol}`;
                     if (!styles.has(sid)) {
                         const fn = `files/${sid}.png`;
-                        const b64 = renderPointIconCanvas(meta.shape || "square", own, 48).toDataURL("image/png").split(",")[1];
+                        const b64 = renderPointIconCanvas(meta.shape || "square", own, 48, meta.bcgColor || "#FFFFFF").toDataURL("image/png").split(",")[1];
                         zip.file(fn, b64, { base64: true });
                         styles.set(sid, `<Style id="${sid}"><IconStyle><scale>0.85</scale><Icon><href>${fn}</href></Icon></IconStyle></Style>`);
                     }
@@ -3680,8 +3752,7 @@
         document.querySelectorAll("#sahaSubmodeBar .saha-submode-btn").forEach(b => b.onclick = () => setSahaSubmode(b.dataset.sahaSub));
         document.getElementById("sahaSendSurveyBtn").onclick = openSurveySubmitModal;
         document.getElementById("sahaOpenHomeSurveysBtn").onclick = () => {
-            activeAdminHomeTab = "surveys";
-            setWorkspaceMode("admin_home");
+            openFieldSurveyPickerModal();
         };
         document.getElementById("ahBackFieldBtn").onclick = () => setWorkspaceMode("field");
         document.getElementById("ahSurveyEditSaveBtn").onclick = () => finishAdminSurveyMapEdit(true);
