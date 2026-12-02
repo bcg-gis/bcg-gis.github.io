@@ -802,15 +802,10 @@
             features: sub?.coords ? [{ type: "Feature", geometry: { type: "Point", coordinates: sub.coords }, properties: { lblImg: ensureLabelImg(`tgt_${sub.id}`, sub.label) } }] : []
         });
 
-        // Aktiv optik qəzalar: HOME Qəza tabında HAMISI (🔴 + 🟠), Optikçidə YALNIZ "🟠 FO çəkildi" olanlar görünür!
-        const showAllActiveFaults = isHome && activeAdminHomeTab === "daily";
-        const showOpticFoReady = isOptic && rt.mode === "field";
-        const activeFltList = (showAllActiveFaults || showOpticFoReady)
-            ? (store.faults || []).filter(f => {
-                if (!f || f.status !== "active" || !Number.isFinite(Number(f.lat)) || !Number.isFinite(Number(f.lng))) return false;
-                if (showOpticFoReady) return getFaultStage(f) === "fo_pulled";
-                return true;
-            })
+        // Aktiv optik qəzalar: HOME Qəza tabında və Optikçidə HAMISI (🔴 Qəza + 🟠 FO çəkildi) görünür!
+        const showActiveFaults = (isHome && activeAdminHomeTab === "daily") || (isOptic && rt.mode === "field");
+        const activeFltList = showActiveFaults
+            ? (store.faults || []).filter(f => f && f.status === "active" && Number.isFinite(Number(f.lat)) && Number.isFinite(Number(f.lng)))
             : [];
         const faultFeats = activeFltList.map(f => {
             const stg = getFaultStage(f);
@@ -1344,9 +1339,10 @@
             const waitingMuftas = allMuftas.filter(isWaitingMufta);
             const doneMuftas = allMuftas.filter(it => !isWaitingMufta(it));
             const foReadyFaults = (store.faults || []).filter(f => f && f.status === "active" && getFaultStage(f) === "fo_pulled");
+            const redActiveFaults = (store.faults || []).filter(f => f && f.status === "active" && getFaultStage(f) !== "fo_pulled");
             const faults = getOpticArchivedFaults();
 
-            const foReadyHtml = foReadyFaults.length ? `
+            const foReadyHtml = (foReadyFaults.length ? `
                 <div style="margin-bottom:6px">
                     <div class="saha-node saha-node-proj active-proj" style="border-left-color:#f59e0b;background:rgba(245,158,11,0.22)">
                         <i class="fa-solid fa-bolt" style="color:#fbbf24"></i>
@@ -1359,7 +1355,20 @@
                             <span class="saha-node-lbl">${esc(f.tsh_no || "Qəza")} · FO hazırdır</span>
                             <span class="saha-sub-metric" style="color:#4ade80">Vur</span>
                         </div>`).join("")}</div>
-                </div>` : "";
+                </div>` : "") + (redActiveFaults.length ? `
+                <div style="margin-bottom:6px">
+                    <div class="saha-node saha-node-proj active-proj" style="border-left-color:#ef4444;background:rgba(239,68,68,0.18)">
+                        <i class="fa-solid fa-triangle-exclamation" style="color:#f87171"></i>
+                        <span class="saha-node-lbl">🔴 Aktiv Qəzalar (FO gözləyir)</span>
+                        <span class="saha-sub-metric">${redActiveFaults.length}</span>
+                    </div>
+                    <div class="saha-node-items">${redActiveFaults.map(f => `
+                        <div class="saha-node saha-node-itemrow" data-opt-fo-flt="${esc(f.id)}" style="border-left:2px solid #ef4444">
+                            <span style="color:#f87171">🔴</span>
+                            <span class="saha-node-lbl">${esc(f.tsh_no || "Qəza")} · FO gözləyir</span>
+                            <span class="saha-sub-metric" style="color:#f87171">Bax</span>
+                        </div>`).join("")}</div>
+                </div>` : "");
 
             const waitTree = store.opticOpen.waiting !== false ? buildMuftaTreeHtml(waitingMuftas, "waiting", store.opticOpen.nodes) : "";
             const doneTree = store.opticOpen.done !== false ? buildMuftaTreeHtml(doneMuftas, "done", store.opticOpen.nodes) : "";
