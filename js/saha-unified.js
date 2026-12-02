@@ -91,8 +91,16 @@
         if (!rbac().can("editMap")) return false;
         const r = rbac().getRole();
         if (r === "admin") return true;
-        if (r === "field" || r === "optic") {
+        if (r === "optic") {
             if (!it) return true;
+            const me = rbac().getUserEmail();
+            if (it.createdBy && me && it.createdBy !== me) return false;
+            // Optikçi öz qoyduğu muftanı səhv yerə atarsa ən azı 2 dəfə redaktə / sürüşdürmə edə bilsin!
+            return (Number(it.editCount) || 0) < 2;
+        }
+        if (r === "field") {
+            if (!it) return true;
+            // Mühəndis təsdiqlənənə (map_ok) qədər öz obyektlərini sərbəst redaktə edib səliqəyə sala bilsin!
             if (it.verified || it.approvalStatus === "map_ok") return false;
             const me = rbac().getUserEmail();
             if (it.createdBy && me && it.createdBy !== me) return false;
@@ -668,10 +676,13 @@
                     const sel = it.id === rt.selectedId;
 
                     if (isMuftaItem && it.type === "point" && Array.isArray(it.coords)) {
+                        const waiting = isWaitingMufta(it);
                         const ownTag = it.owner === "other" ? "AZRC" : "BCG";
-                        const mLabel = `${it.name} (${ownTag})`;
-                        muftaPts.push({ type: "Feature", geometry: { type: "Point", coordinates: it.coords }, properties: { id: it.id, icon: ensureMapIcon(meta.shape || "circle", it.owner || "bcg"), selected: sel } });
-                        muftaLbls.push({ type: "Feature", geometry: { type: "Point", coordinates: it.coords }, properties: { id: it.id, lblImg: ensureLabelImg(`mft_${it.id}`, mLabel) } });
+                        const mLabel = waiting ? `⏳ ${it.name} (Gözləyir)` : `${it.name} (${ownTag})`;
+                        const iconCol = waiting ? "#f59e0b" : (meta.bcgColor || "#FFFFFF");
+                        const iconOwn = waiting ? "bcg" : (it.owner || "bcg");
+                        muftaPts.push({ type: "Feature", geometry: { type: "Point", coordinates: it.coords }, properties: { id: it.id, icon: ensureMapIcon(meta.shape || "triangle", iconOwn, iconCol), selected: sel } });
+                        muftaLbls.push({ type: "Feature", geometry: { type: "Point", coordinates: it.coords }, properties: { id: it.id, lblImg: ensureLabelImg(`mft_${waiting ? "w_" : ""}${it.id}`, mLabel) } });
                         return;
                     }
 
@@ -995,6 +1006,42 @@
             + subs.map(s => `<option value="${esc(s.id)}" ${String(s.id) === String(store.config.activeSubId) ? "selected" : ""}>${esc(s.label)}</option>`).join("");
     }
 
+    const MFT_META_SEP = " ||MFT|| ";
+    function packMuftaMeta(noteText, metaObj) {
+        const clean = String(noteText || "").split(MFT_META_SEP)[0].trim();
+        if (metaObj && typeof metaObj === "object" && Object.keys(metaObj).length) {
+            return `${clean}${MFT_META_SEP}${JSON.stringify(metaObj)}`;
+        }
+        return clean;
+    }
+    function unpackMuftaMeta(raw) {
+        const s = String(raw || "");
+        const idx = s.indexOf(MFT_META_SEP);
+        if (idx === -1) return { text: s, meta: {} };
+        const text = s.slice(0, idx).trim();
+        try {
+            const meta = JSON.parse(s.slice(idx + MFT_META_SEP.length));
+            return { text, meta: meta && typeof meta === "object" ? meta : {} };
+        } catch (_) {
+            return { text, meta: {} };
+        }
+    }
+    function isMuftaItemObj(it) {
+        return Boolean(it && (/^mufta/i.test(it.objType || "") || it.sourceRole === "optic"));
+    }
+    function isWaitingMufta(it) {
+        if (!isMuftaItemObj(it)) return false;
+        const { meta } = unpackMuftaMeta(it.note);
+        if (meta.mftStatus === "waiting") return true;
+        if (meta.mftStatus === "done") return false;
+        return it.workState === "partial" && it.sourceRole === "field";
+    }
+    function muftaBrandLabel(objType) {
+        if (objType === "mufta12") return "FO-12";
+        if (objType === "mufta48") return "FO-48";
+        return "FO-24";
+    }
+
     const FAULT_ROUTE_SEP = " ||ROUTE|| ";
     function packFaultNote(noteText, routeCoords) {
         const clean = String(noteText || "").split(FAULT_ROUTE_SEP)[0].trim();
@@ -1068,34 +1115,185 @@
         });
     }
 
+    function buildMuftaTreeHtml(list, secKey, openMap) {
+        if (!list.length) {
+            return `<div class="saha-tree-empty" style="padding:7px 10px;font-size:11.5px">${secKey === "waiting" ? "Gözləyən mufta yoxdur." : "Tamamlanmış mufta yoxdur."}</div>`;
+        }
+        const byProj = new Map();
+        list.forEach(it => {
+            const prj = store.projects.find(p => p.id === it.projectId);
+            const pName = prj?.name || "Optik Muftalar";
+            if (!byProj.has(pName)) byProj.set(pName, []);
+            byProj.get(pName).push(it);
+        });
+        return `<div class="saha-node-sub">${Array.from(byProj.entries()).map(([pName, pItems]) => {
+            const pk = `${secKey}||p||${pName}`;
+            const pOpen = openMap[pk] !== false;
+            const byBrand = new Map();
+            pItems.forEach(it => {
+                const br = muftaBrandLabel(it.objType);
+                if (!byBrand.has(br)) byBrand.set(br, []);
+                byBrand.get(br).push(it);
+            });
+            const brandOrder = ["FO-12", "FO-24", "FO-48"];
+            const brands = Array.from(byBrand.keys()).sort((a, b) => brandOrder.indexOf(a) - brandOrder.indexOf(b));
+            const brandsHtml = pOpen ? `<div class="saha-node-items" style="margin-left:10px">${brands.map(br => {
+                const bList = byBrand.get(br);
+                const bk = `${secKey}||b||${pName}||${br}`;
+                const bOpen = Boolean(openMap[bk]);
+                const rowsHtml = bOpen ? `<div class="saha-node-items">${bList.map(it => {
+                    const { meta } = unpackMuftaMeta(it.note);
+                    const waiting = isWaitingMufta(it);
+                    const tag = waiting ? (meta.mftType || "Gözləyir") : (it.owner === "other" ? "AZRC" : "BCG");
+                    return `<div class="saha-node saha-node-itemrow ${rt.selectedId === it.id ? "selected" : ""}" data-mft-card="${it.id}">
+                        <input type="checkbox" data-item-cb="${it.id}" ${it.visible !== false ? "checked" : ""}>
+                        <span style="color:${waiting ? "#f59e0b" : "#4ade80"};font-size:11px">${waiting ? "⏳" : "✅"}</span>
+                        <span class="saha-node-lbl">${esc(it.name)} · ${esc(tag)}</span>
+                        ${canModifyItem(it) ? `<button class="saha-node-del" data-item-del="${it.id}" title="Sil"><i class="fa-solid fa-trash"></i></button>` : ""}
+                    </div>`;
+                }).join("")}</div>` : "";
+                return `<div>
+                    <div class="saha-node saha-node-subrow" data-mft-tree-toggle="${esc(bk)}">
+                        <span class="saha-caret">${bOpen ? "▾" : "▸"}</span>
+                        <i class="fa-solid fa-plug" style="color:${secKey === "waiting" ? "#f59e0b" : "#38bdf8"};font-size:11px"></i>
+                        <span class="saha-node-lbl">${esc(br)}</span>
+                        <span class="saha-sub-metric">${bList.length}</span>
+                    </div>
+                    ${rowsHtml}
+                </div>`;
+            }).join("")}</div>` : "";
+            return `<div>
+                <div class="saha-node saha-node-subrow" data-mft-tree-toggle="${esc(pk)}" style="background:rgba(15,23,42,0.58)">
+                    <span class="saha-caret">${pOpen ? "▾" : "▸"}</span>
+                    <i class="fa-solid fa-folder" style="color:${secKey === "waiting" ? "#fbbf24" : "#4ade80"};font-size:12px"></i>
+                    <span class="saha-node-lbl">${esc(pName)}</span>
+                    <span class="saha-sub-metric">${pItems.length}</span>
+                </div>
+                ${brandsHtml}
+            </div>`;
+        }).join("")}</div>`;
+    }
+
+    function openMuftaCompleteConfirmModal(muftaId) {
+        const it = store.items.find(x => x.id === muftaId);
+        if (!it || !rbac().can("opticActions")) return;
+        const { text: origNote, meta } = unpackMuftaMeta(it.note);
+        openModal(`✅ Mufta Hazırdır (Vuruldu) — ${it.name}`, `
+            <div style="font-size:12px;color:#86efac;background:rgba(16,185,129,0.14);border:1px solid rgba(74,222,128,0.4);padding:7px 9px;border-radius:8px">
+                Yenidən konum atmağa ehtiyac yoxdur — mövcud GPS nöqtəsində tamamlanmış (BCG △) kimi qeyd olunacaq.
+            </div>
+            <div class="saha-field"><span>Kimə təhvil verildi (istəyə bağlı)</span><input class="saha-sel" id="mcHanded" value="${esc(it.handedTo || "")}" placeholder="Məs. Əli / Briqada 2"></div>
+            <div class="saha-field"><span>Foto — svarka / qapalı foto (istəyə bağlı)</span><input type="file" id="mcPhotos" accept="image/*" multiple style="font-size:11.5px;color:#cbd5e1"></div>
+            <div class="saha-field"><span>Qeyd (istəyə bağlı)</span><input class="saha-sel" id="mcNote" placeholder="Lif sayı / qaynaq qeydi"></div>
+            <button class="saha-foot-btn primary" id="mcConfirmBtn" style="width:100%"><i class="fa-solid fa-check-double"></i> ✓ Təsdiqlə — Hazırdır</button>`, body => {
+            body.querySelector("#mcConfirmBtn").onclick = async () => {
+                const btn = body.querySelector("#mcConfirmBtn");
+                btn.disabled = true; btn.textContent = "Yenilənir...";
+                const handedTo = body.querySelector("#mcHanded").value.trim();
+                const doneNote = body.querySelector("#mcNote").value.trim();
+                const newPhotos = await uploadPhotosList(body.querySelector("#mcPhotos").files, "optic-mufta");
+                const mergedPhotos = [...normalizePhotoUrls(it.photoUrls), ...newPhotos];
+                const nowIso = new Date().toISOString();
+                const updatedNote = packMuftaMeta(origNote, {
+                    ...meta,
+                    mftStatus: "done",
+                    completedBy: rbac().getUserName(),
+                    completedByEmail: rbac().getUserEmail(),
+                    completedAt: nowIso,
+                    doneNote
+                });
+                it.workState = "done";
+                it.approvalStatus = "map_ok";
+                it.verified = true;
+                it.handedTo = handedTo;
+                it.photoUrls = mergedPhotos;
+                it.note = updatedNote;
+                const patch = {
+                    work_state: "done",
+                    approval_status: "map_ok",
+                    subfolder: it.owner === "other" ? "Mövcud mufta" : "mufta",
+                    handed_to: handedTo,
+                    photo_urls: mergedPhotos,
+                    note: updatedNote
+                };
+                if (it.fromDb) syncDbUpdate(it.id, patch);
+                saveStore();
+                document.getElementById("sahaKmzModal").hidden = true;
+                renderLeftTree();
+                if (rt.mode === "admin_home") renderAdminHome();
+                refreshMap();
+                notify(`✅ ${it.name} tamamlandı və "İcra olunan muftalar" bölməsinə keçdi!`, "success");
+            };
+        });
+    }
+
+    function openMuftaDetailCard(muftaId) {
+        const it = store.items.find(x => x.id === muftaId);
+        if (!it) return;
+        const prj = store.projects.find(p => p.id === it.projectId);
+        const { text: cleanNote, meta } = unpackMuftaMeta(it.note);
+        const waiting = isWaitingMufta(it);
+        const brand = muftaBrandLabel(it.objType);
+        const pt = Array.isArray(it.coords) ? it.coords : null;
+        if (pt && window.map) {
+            document.getElementById("adminHomeDrawer")?.classList.add("collapsed");
+            if (rt.mode === "field") setSahaSideClosed(true);
+            window.map.flyTo({ center: pt, zoom: 18, duration: 650 });
+        }
+        const gmapsUrl = pt ? `https://www.google.com/maps?q=${pt[1].toFixed(6)},${pt[0].toFixed(6)}` : "#";
+        const canComplete = waiting && rbac().can("opticActions");
+        const pStrip = renderPhotoStrip(it.photoUrls);
+
+        openModal(`${waiting ? "⏳ İcrada olan Mufta" : "✅ İcra olunan Mufta"} · ${it.name}`, `
+            <div style="font-size:12px;color:#e2e8f0;line-height:1.55">
+                <div><b>Layihə:</b> ${esc(prj?.name || "Optik Muftalar")}</div>
+                <div><b>Marka / Tip:</b> <span style="color:#67e8f9;font-weight:700">${esc(brand)}</span> · ${esc(meta.mftType || (it.owner === "other" ? "AZRC" : "BCG"))}</div>
+                <div><b>Qidalanan nöqtələr:</b> ${esc(meta.fedPoints || it.pointLabel || "—")}</div>
+                <hr style="border-color:rgba(148,163,184,0.18);margin:6px 0">
+                <div><b>Yeri təyin edən:</b> ${esc(meta.placedBy || it.createdByName || it.createdBy || "—")} · <small style="color:#94a3b8">${fmtTs(meta.placedAt || it.createdAt)}</small></div>
+                ${cleanNote ? `<div><b>İcraçı qeydi:</b> ${esc(cleanNote)}</div>` : ""}
+                ${!waiting ? `
+                    <hr style="border-color:rgba(148,163,184,0.18);margin:6px 0">
+                    <div><b>Vuran optikçi:</b> <span style="color:#4ade80">${esc(meta.completedBy || it.createdByName || "Optikçi")}</span>${meta.completedAt ? ` · <small style="color:#94a3b8">${fmtTs(meta.completedAt)}</small>` : ""}</div>
+                    ${it.handedTo ? `<div><b>Təhvil verildi:</b> ${esc(it.handedTo)}</div>` : ""}
+                    ${meta.doneNote ? `<div><b>Optikçi qeydi:</b> ${esc(meta.doneNote)}</div>` : ""}
+                ` : ""}
+                ${pStrip}
+            </div>
+            <div style="display:flex;flex-direction:column;gap:7px;margin-top:6px">
+                ${pt ? `<a class="saha-foot-btn" href="${gmapsUrl}" target="_blank" rel="noopener" style="width:100%;text-decoration:none"><i class="fa-solid fa-diamond-turn-right" style="color:#38bdf8"></i> Google Maps-də yol göstər</a>` : ""}
+                ${canComplete ? `<button class="saha-foot-btn primary" id="mdCompleteBtn" style="width:100%;height:42px;font-size:13.5px"><i class="fa-solid fa-check-double"></i> ✓ Hazırdır (Vuruldu)</button>` : ""}
+                ${canModifyItem(it) ? `<button class="saha-foot-btn" id="mdEditPosBtn" style="width:100%"><i class="fa-solid fa-pen"></i> Yerini / Adını düzəlt</button>` : ""}
+            </div>`, body => {
+            bindPhotoClicks(body);
+            body.querySelector("#mdCompleteBtn")?.addEventListener("click", () => openMuftaCompleteConfirmModal(it.id));
+            body.querySelector("#mdEditPosBtn")?.addEventListener("click", () => {
+                document.getElementById("sahaKmzModal").hidden = true;
+                selectItem(it.id, false, 0, true);
+                openEditWin(it.id);
+            });
+        });
+    }
+
     function renderLeftTree() {
         const wrap = document.getElementById("sahaTreeWrap");
         if (!wrap) return;
 
-        // OPTİKÇİ PANELİ: Layihələr GÖRÜNMÜR — yalnız 2 ardıcıl qovluq: 1) Mufta (ekranda qalır + HOME), 2) Qəza (HOME-a gedib Arxivə düşür)
+        // OPTİKÇİ PANELİ: 2 bölməli Mufta (⏳ İcrada olan | ✅ İcra olunan) + 🚨 Qəza (Arxiv)
         if (rbac().getRole() === "optic") {
-            store.opticOpen = store.opticOpen || { mufta: true, fault: true };
-            const muftas = store.items
-                .filter(it => /^mufta/i.test(it.objType || "") || it.sourceRole === "optic")
+            store.opticOpen = store.opticOpen || { waiting: true, done: true, fault: false, nodes: {} };
+            store.opticOpen.nodes = store.opticOpen.nodes || {};
+            const allMuftas = store.items
+                .filter(isMuftaItemObj)
                 .slice()
                 .sort((a, b) => String(a.createdAt || "").localeCompare(String(b.createdAt || "")));
+            const waitingMuftas = allMuftas.filter(isWaitingMufta);
+            const doneMuftas = allMuftas.filter(it => !isWaitingMufta(it));
             const faults = getOpticArchivedFaults();
-            const visMuftaCnt = muftas.filter(it => it.visible !== false).length;
-            const allMuftaVis = muftas.length > 0 && visMuftaCnt === muftas.length;
-            const someMuftaVis = visMuftaCnt > 0 && visMuftaCnt < muftas.length;
 
-            const muftaRows = store.opticOpen.mufta !== false ? `<div class="saha-node-items">${
-                muftas.length ? muftas.map((it, idx) => `
-                    <div class="saha-node saha-node-itemrow ${rt.selectedId === it.id ? "selected" : ""}" data-item="${it.id}">
-                        <input type="checkbox" data-item-cb="${it.id}" ${it.visible !== false ? "checked" : ""}>
-                        ${inlineIconSvg(it.objType, it.owner)}
-                        <span class="saha-node-lbl">${idx + 1}. ${esc(it.name)} (${it.owner === "other" ? "AZRC" : "BCG"})${it.handedTo ? ` · ${esc(it.handedTo)}` : ""}</span>
-                        ${canModifyItem(it) ? `<button class="saha-node-del" data-item-del="${it.id}" title="Sil"><i class="fa-solid fa-trash"></i></button>` : ""}
-                    </div>`).join("")
-                    : `<div class="saha-tree-empty" style="padding:8px 10px">Hələ mufta əlavə edilməyib. <b>+📍</b> ilə əlavə edin.</div>`
-            }</div>` : "";
-
-            const faultRows = store.opticOpen.fault !== false ? `<div class="saha-node-items">${
+            const waitTree = store.opticOpen.waiting !== false ? buildMuftaTreeHtml(waitingMuftas, "waiting", store.opticOpen.nodes) : "";
+            const doneTree = store.opticOpen.done !== false ? buildMuftaTreeHtml(doneMuftas, "done", store.opticOpen.nodes) : "";
+            const faultRows = store.opticOpen.fault === true ? `<div class="saha-node-items">${
                 faults.length ? faults.map((f, idx) => `
                     <div class="saha-node saha-node-itemrow" data-opt-flt="${esc(f.id)}">
                         <i class="fa-solid fa-triangle-exclamation" style="color:${f.status === "resolved" ? "#4ade80" : "#f87171"};font-size:12px"></i>
@@ -1107,18 +1305,26 @@
 
             wrap.innerHTML = `
                 <div>
-                    <div class="saha-node saha-node-proj active-proj" data-opt-toggle="mufta">
-                        <span class="saha-caret">${store.opticOpen.mufta !== false ? "▾" : "▸"}</span>
-                        <input type="checkbox" id="optAllMuftaCb" ${allMuftaVis || !muftas.length ? "checked" : ""} data-indet="${someMuftaVis ? "1" : "0"}">
-                        <i class="fa-solid fa-plug" style="color:#38bdf8"></i>
-                        <span class="saha-node-lbl">Mufta</span>
-                        <span class="saha-sub-metric">${muftas.length}</span>
+                    <div class="saha-node saha-node-proj active-proj" data-opt-toggle="waiting" style="border-left-color:#f59e0b">
+                        <span class="saha-caret">${store.opticOpen.waiting !== false ? "▾" : "▸"}</span>
+                        <i class="fa-solid fa-hourglass-half" style="color:#fbbf24"></i>
+                        <span class="saha-node-lbl">İcrada olan muftalar</span>
+                        <span class="saha-sub-metric">${waitingMuftas.length}</span>
                     </div>
-                    ${muftaRows}
+                    ${waitTree}
                 </div>
                 <div style="margin-top:6px">
-                    <div class="saha-node saha-node-proj" data-opt-toggle="fault">
-                        <span class="saha-caret">${store.opticOpen.fault !== false ? "▾" : "▸"}</span>
+                    <div class="saha-node saha-node-proj" data-opt-toggle="done" style="border-left-color:#22c55e">
+                        <span class="saha-caret">${store.opticOpen.done !== false ? "▾" : "▸"}</span>
+                        <i class="fa-solid fa-circle-check" style="color:#4ade80"></i>
+                        <span class="saha-node-lbl">İcra olunan muftalar</span>
+                        <span class="saha-sub-metric">${doneMuftas.length}</span>
+                    </div>
+                    ${doneTree}
+                </div>
+                <div style="margin-top:6px">
+                    <div class="saha-node saha-node-proj" data-opt-toggle="fault" style="border-left-color:#ef4444">
+                        <span class="saha-caret">${store.opticOpen.fault === true ? "▾" : "▸"}</span>
                         <i class="fa-solid fa-triangle-exclamation" style="color:#f87171"></i>
                         <span class="saha-node-lbl">Qəza (Arxiv)</span>
                         <span class="saha-sub-metric">${faults.length}</span>
@@ -1126,17 +1332,17 @@
                     ${faultRows}
                 </div>`;
 
-            wrap.querySelectorAll("[data-indet='1']").forEach(cb => { cb.indeterminate = true; });
             wrap.querySelectorAll("[data-opt-toggle]").forEach(row => row.onclick = e => {
                 if (e.target.closest("input,button")) return;
                 const k = row.dataset.optToggle;
-                store.opticOpen[k] = store.opticOpen[k] === false;
+                store.opticOpen[k] = k === "fault" ? !store.opticOpen[k] : (store.opticOpen[k] === false);
                 saveStore(); renderLeftTree();
             });
-            wrap.querySelector("#optAllMuftaCb")?.addEventListener("change", e => {
-                e.stopPropagation();
-                muftas.forEach(it => { it.visible = e.target.checked; });
-                saveStore(); refreshMap(); renderLeftTree();
+            wrap.querySelectorAll("[data-mft-tree-toggle]").forEach(row => row.onclick = e => {
+                if (e.target.closest("input,button")) return;
+                const k = row.dataset.mftTreeToggle;
+                store.opticOpen.nodes[k] = k.includes("||p||") ? (store.opticOpen.nodes[k] === false) : !store.opticOpen.nodes[k];
+                saveStore(); renderLeftTree();
             });
             wrap.querySelectorAll("[data-item-cb]").forEach(cb => cb.onchange = e => {
                 e.stopPropagation();
@@ -1153,9 +1359,9 @@
                 store.items = store.items.filter(x => x.id !== it.id);
                 closeEditWin(); saveStore(); selectItem(null); renderLeftTree(); refreshMap();
             });
-            wrap.querySelectorAll("[data-item]").forEach(row => row.onclick = e => {
+            wrap.querySelectorAll("[data-mft-card]").forEach(row => row.onclick = e => {
                 if (e.target.closest("input,button")) return;
-                selectItem(row.dataset.item, true);
+                openMuftaDetailCard(row.dataset.mftCard);
             });
             wrap.querySelectorAll("[data-opt-flt]").forEach(row => row.onclick = () => openOpticFaultArchiveDetail(row.dataset.optFlt));
             return;
@@ -1493,6 +1699,12 @@
             it.name = body.querySelector("#edName").value.trim() || it.name;
             it.objType = body.querySelector("#edType").value;
             if (isPt) it.owner = body.querySelector("#edOwner").value;
+            let extraMsg = "";
+            if (rbac().getRole() === "optic") {
+                it.editCount = (Number(it.editCount) || 0) + 1;
+                const left = Math.max(0, 2 - it.editCount);
+                extraMsg = left > 0 ? ` (qalan redaktə haqqı: ${left})` : " (son redaktə haqqı istifadə olundu)";
+            }
             if (it.fromDb) {
                 syncDbUpdate(it.id, {
                     label: it.name,
@@ -1504,7 +1716,7 @@
                 });
             }
             saveStore(); closeEditWin(); selectItem(it.id, false);
-            notify("Yadda saxlanıldı", "success");
+            notify(`Yadda saxlanıldı${extraMsg}`, "success");
         };
         document.getElementById("sahaEditWin").hidden = false;
     }
@@ -1649,7 +1861,8 @@
         }
         if (rt.placeTool === "optic_fault") {
             const routeCoords = rt.draftPts.length >= 2 ? rt.draftPts.slice() : (rt.draftPts.length === 1 ? [...rt.draftPts, rawPt] : null);
-            const anchorPt = routeCoords ? routeCoords[0] : rawPt;
+            const anchorPt = rt.pendingFaultBreakPt || (routeCoords ? routeCoords[0] : rawPt);
+            rt.pendingFaultBreakPt = null;
             exitPlacement();
             openOpticFaultModal(anchorPt, routeCoords);
             return;
@@ -1685,6 +1898,13 @@
         let item = null;
         if (rt.placeTool === "marker") {
             const ot = getObjMeta(rt.placeObjType)?.kind === "point" ? rt.placeObjType : "pole6";
+            // İş icraçısı (field) İcra rejimində Mufta (△) qoyanda qısa Təhvil-Təslim pəncərəsi açılsın!
+            if (rbac().getRole() === "field" && !isSurveyTarget && /^mufta(12|24|48)$/i.test(ot)) {
+                const chosenOwn = rt.placeOwner || "bcg";
+                exitPlacement();
+                openFieldMuftaHandoverModal(rawPt, prj, ot, chosenOwn);
+                return;
+            }
             const nm = isSurveyTarget ? nextDraftName(ot, rt.placeOwner) : nextItemName(prj.id, ot, rt.placeOwner);
             item = { id: uid("pt"), projectId: prj?.id || "survey", type: "point", objType: ot, owner: rt.placeOwner, name: nm, pointLabel: ptLbl, coords: rawPt, visible: true, verified: false, createdBy: author, createdAt: new Date().toISOString() };
         } else if (rt.placeTool === "polygon") {
@@ -2594,6 +2814,91 @@
         });
     }
 
+    function openFieldMuftaHandoverModal(coords, prj, presetKind = "mufta24", presetOwner = "bcg") {
+        const curVal = String(store.config.activePmoProjId || "");
+        const pmoProj = getLiveExcelProjects().find(p => String(p.id) === curVal);
+        const projTitle = prj?.name || pmoProj?.name || "Ümumi Sahə";
+        const projIdStr = pmoProj ? String(pmoProj.id) : (prj ? `custom:${prj.id}` : "general");
+        const rayonObj = getRayons(store.config.activePmoProjId).find(r => String(r.id) === String(store.config.activeRayonId));
+        const allSubs = getSubPoints(store.config.activePmoProjId, store.config.activeRayonId);
+        const activeSub = allSubs.find(s => String(s.id) === String(store.config.activeSubId));
+        const subChipsHtml = allSubs.slice(0, 24).map(s => `
+            <label style="display:inline-flex;align-items:center;gap:4px;padding:3px 7px;border-radius:6px;background:rgba(30,41,59,0.85);border:1px solid rgba(148,163,184,0.22);font-size:11px;cursor:pointer">
+                <input type="checkbox" class="fm-sub-cb" value="${esc(s.label)}" ${activeSub && String(activeSub.id) === String(s.id) ? "checked" : ""}>
+                <span>${esc(s.label)}</span>
+            </label>`).join("");
+
+        openModal("⏳ Ehtiyat Mufta Yeri (Optikçiyə Göndər)", `
+            <div style="font-size:11.5px;color:#fde68a;background:rgba(245,158,11,0.14);border:1px solid rgba(251,191,36,0.4);padding:7px 9px;border-radius:8px">
+                <b>Layihə:</b> ${esc(projTitle)} · <b>GPS:</b> ${coords[1].toFixed(6)}, ${coords[0].toFixed(6)}<br>
+                <b>İcraçı:</b> ${esc(rbac().getUserName())} · <b>Tarix:</b> ${fmtTs()}
+            </div>
+            <div class="saha-field"><span>Mufta markası (neçəlik)</span>
+                <select class="saha-sel" id="fmKind">
+                    <option value="mufta12" ${presetKind === "mufta12" ? "selected" : ""}>FO-12 (12 liflik)</option>
+                    <option value="mufta24" ${presetKind === "mufta24" ? "selected" : ""}>FO-24 (24 liflik)</option>
+                    <option value="mufta48" ${presetKind === "mufta48" ? "selected" : ""}>FO-48 (48 liflik)</option>
+                </select>
+            </div>
+            <div class="saha-field"><span>Mufta tipi</span>
+                <select class="saha-sel" id="fmType">
+                    <option value="Birləşdirici">Birləşdirici</option>
+                    <option value="Magistral">Magistral</option>
+                </select>
+            </div>
+            ${subChipsHtml ? `<div class="saha-field"><span>Hansı nöqtələr qidalanır (seçin)</span><div style="display:flex;flex-wrap:wrap;gap:4px;max-height:84px;overflow-y:auto">${subChipsHtml}</div></div>` : ""}
+            <div class="saha-field"><span>Qidalanan nöqtələr (əllə əlavə)</span><input class="saha-sel" id="fmFedManual" placeholder="Məs. 34TŞ-002, 34TŞ-005"></div>
+            <div class="saha-field"><span>Əlavə qeyd</span><input class="saha-sel" id="fmNote" placeholder="Məs. 8m dirəkdə 20m ehtiyat kabel saxlanılıb"></div>
+            <button class="saha-foot-btn warn-btn" id="fmSendBtn" style="width:100%"><i class="fa-solid fa-paper-plane"></i> Göndər (Optikçi üçün — Gözləyir)</button>`, body => {
+            body.querySelector("#fmSendBtn").onclick = async () => {
+                const btn = body.querySelector("#fmSendBtn");
+                btn.disabled = true; btn.textContent = "Göndərilir...";
+                const kind = body.querySelector("#fmKind").value;
+                const mftType = body.querySelector("#fmType").value;
+                const picked = Array.from(body.querySelectorAll(".fm-sub-cb:checked")).map(c => c.value);
+                const manual = body.querySelector("#fmFedManual").value.trim();
+                const fedPoints = [...picked, ...(manual ? [manual] : [])].join(", ");
+                const rawNote = body.querySelector("#fmNote").value.trim();
+                const nowIso = new Date().toISOString();
+                const packedNote = packMuftaMeta(rawNote, {
+                    mftStatus: "waiting",
+                    mftType,
+                    fedPoints,
+                    placedBy: rbac().getUserName(),
+                    placedByEmail: rbac().getUserEmail(),
+                    placedAt: nowIso
+                });
+                const targetPrj = prj || ensureFieldProject(pmoProj?.id || "", projTitle);
+                const id = uid("mft");
+                const label = nextItemName(targetPrj.id, kind, presetOwner);
+                const row = {
+                    id, project_id: projIdStr, project_title: projTitle, region: rayonObj?.name || "",
+                    tsh_no: fedPoints || activeSub?.label || "", geom_type: "point", kind, owner: presetOwner || "bcg",
+                    subfolder: "mufta", label, coords, length_m: 0, handed_to: "", note: packedNote, photo_urls: [],
+                    source_role: "field", work_date: nowIso.slice(0, 10),
+                    work_state: "partial", approval_status: "map_ok",
+                    created_by: rbac().getUserEmail(), created_by_name: rbac().getUserName()
+                };
+                const db = getDbApi();
+                let ok = false;
+                if (db && navigator.onLine) {
+                    try { await db.upsertFieldInventory([row]); ok = true; } catch (e) { console.error("Waiting mufta DB err:", e); }
+                }
+                if (!ok) queueOfflineOp({ kind: "inventory", rows: [row] });
+                store.items.push({
+                    id, projectId: targetPrj.id, type: "point", objType: kind, owner: presetOwner || "bcg",
+                    name: label, pointLabel: fedPoints || activeSub?.label || "",
+                    coords, visible: true, verified: true, approvalStatus: "map_ok", sourceRole: "field",
+                    workState: "partial", handedTo: "", note: packedNote, photoUrls: [],
+                    createdBy: rbac().getUserEmail(), createdByName: rbac().getUserName(), createdAt: nowIso, fromDb: ok
+                });
+                saveStore(); renderLeftTree(); refreshMap();
+                document.getElementById("sahaKmzModal").hidden = true;
+                notify(ok ? `⏳ Mufta yeri optikçilərə göndərildi (${label})` : `⏳ Oflayn növbəyə saxlandı (${label})`, "success");
+            };
+        });
+    }
+
     function openOpticMuftaModal(pinnedCoords = null, presetKind = "mufta24", presetOwner = "bcg") {
         if (!rbac().can("opticActions")) return notify("Yalnız Optikçi / Admin mufta göndərə bilər", "warning");
         if (!window.map && !pinnedCoords) return;
@@ -2674,16 +2979,27 @@
         const curVal = String(store.config.activePmoProjId || "");
         const sub = getSubPoints(store.config.activePmoProjId, store.config.activeRayonId).find(s => String(s.id) === String(store.config.activeSubId));
 
-        openModal(hasLine ? `🚨 Qəza + Xətt Bildir (${lineLenM} m)` : "🚨 Qəza Bildir (Dəqiq Pin Konumu)", `
+        openModal(hasLine ? `🚨 Qəza + Kabel Trayektoriyası (${lineLenM} m)` : "🚨 Qəza Bildir (Qırılma Yeri)", `
             <div style="font-size:12px;color:#fca5a5">
-                <b>Konum:</b> ${coords[1].toFixed(6)}, ${coords[0].toFixed(6)}
-                ${hasLine ? `<br><b style="color:#fbbf24">📏 Çəkiləcək xətt: ${lineLenM} m (${routeCoords.length} nöqtə)</b>` : ""}
+                <b>📍 Qırılma yeri:</b> ${coords[1].toFixed(6)}, ${coords[0].toFixed(6)}
+                ${hasLine ? `<br><b style="color:#fbbf24">📏 Kabel trayektoriyası: ${lineLenM} m (${routeCoords.length} nöqtə)</b>` : ""}
             </div>
+            <button class="saha-foot-btn" id="ofDrawLineBtn" type="button" style="width:100%;border-color:rgba(251,191,36,0.55);color:#fde68a">
+                <i class="fa-solid fa-bezier-curve"></i> ${hasLine ? "Kabel trayektoriyasını yenidən çək" : "+ Kabel trayektoriyası (xətt) də çək (istəyə bağlı)"}
+            </button>
             <div class="saha-field"><span>TŞ nömrəsi / Ünvan</span><input class="saha-sel" id="ofTsh" value="${esc(sub?.label || "")}" placeholder="TŞ və ya küçə adı"></div>
             <div class="saha-field"><span>Lazım olan material</span><input class="saha-sel" id="ofMat" placeholder="Məs. Mufta 24, 50m FO24"></div>
             <div class="saha-field"><span>Qəza fotosu</span><input type="file" id="ofPhoto" accept="image/*" multiple style="font-size:11.5px;color:#cbd5e1"></div>
             <div class="saha-field"><span>Qeyd</span><input class="saha-sel" id="ofNote" placeholder="Qırılma səbəbi / qısa izah"></div>
             <button class="saha-foot-btn danger-btn" id="ofSubmitBtn" style="width:100%"><i class="fa-solid fa-triangle-exclamation"></i> Qəzanı Bildir</button>`, body => {
+            body.querySelector("#ofDrawLineBtn").onclick = () => {
+                rt.pendingFaultBreakPt = coords.slice();
+                document.getElementById("sahaKmzModal").hidden = true;
+                enterPlacement("optic_fault");
+                rt.draftPts = [coords.slice()];
+                updatePlacementUI(); updateReticleCoords(); refreshMap();
+                notify("Kabelin gedəcəyi xətti + ilə (və ya xəritəyə toxunaraq) çəkib OK basın", "info");
+            };
             body.querySelector("#ofSubmitBtn").onclick = async () => {
                 const btn = body.querySelector("#ofSubmitBtn");
                 btn.disabled = true; btn.textContent = "Göndərilir...";
@@ -3302,36 +3618,29 @@
                 </div>`;
             }).join("");
 
-            // 3) Muftalar qovluğu — Optikçinin vurduğu bütün muftalar təsdiqsiz avtomatik bura düşür və xəritədə görünür!
-            const visMuftaCnt = muftas.filter(m => m.visible !== false).length;
-            const allMuftaVis = muftas.length > 0 && visMuftaCnt === muftas.length;
-            const someMuftaVis = visMuftaCnt > 0 && visMuftaCnt < muftas.length;
-            const muftaOpen = store.homeOpen.mufta !== false;
-            const muftaItemsHtml = muftaOpen ? `<div class="saha-node-sub">${
-                muftas.length ? muftas.map((m, idx) => {
-                    const ownTag = m.owner === "other" ? "AZRC" : "BCG";
-                    const pStrip = renderPhotoStrip(m.photoUrls);
-                    return `<div style="margin-bottom:3px">
-                        <div class="saha-node saha-node-itemrow" data-ah-fly-item="${m.id}">
-                            <input type="checkbox" data-ah-item-cb="${m.id}" ${m.visible !== false ? "checked" : ""}>
-                            ${inlineIconSvg(m.objType, m.owner)}
-                            <span class="saha-node-lbl">${idx + 1}. ${esc(m.name)} (${ownTag})${m.handedTo ? ` · ${esc(m.handedTo)}` : ""}</span>
-                        </div>
-                        ${pStrip ? `<div style="padding-left:24px">${pStrip}</div>` : ""}
-                    </div>`;
-                }).join("") : `<div style="color:#94a3b8;font-size:11.5px;padding:6px 10px">Hələ mufta əlavə edilməyib.</div>`
-            }</div>` : "";
-
-            const muftaFolderHtml = `<div style="margin-top:6px">
-                <div class="saha-node saha-node-proj active-proj" data-ah-mufta-toggle="1">
-                    <span class="saha-caret">${muftaOpen ? "▾" : "▸"}</span>
-                    <input type="checkbox" id="ahAllMuftaCb" ${allMuftaVis || !muftas.length ? "checked" : ""} data-indet="${someMuftaVis ? "1" : "0"}">
-                    <i class="fa-solid fa-plug" style="color:#38bdf8"></i>
-                    <span class="saha-node-lbl">Muftalar</span>
-                    <span class="saha-sub-metric">${muftas.length}</span>
+            // 3) Muftalar (2 bölmə: ⏳ İcrada olan | ✅ İcra olunan — Layihə → FO-12/24/48 ağacı!)
+            store.homeOpen.mftNodes = store.homeOpen.mftNodes || {};
+            const waitMuftas = muftas.filter(isWaitingMufta);
+            const doneMuftas = muftas.filter(m => !isWaitingMufta(m));
+            const muftaFolderHtml = `
+                <div style="margin-top:6px">
+                    <div class="saha-node saha-node-proj active-proj" data-ah-mufta-toggle="waiting" style="border-left-color:#f59e0b">
+                        <span class="saha-caret">${store.homeOpen.muftaWaiting !== false ? "▾" : "▸"}</span>
+                        <i class="fa-solid fa-hourglass-half" style="color:#fbbf24"></i>
+                        <span class="saha-node-lbl">İcrada olan muftalar</span>
+                        <span class="saha-sub-metric">${waitMuftas.length}</span>
+                    </div>
+                    ${store.homeOpen.muftaWaiting !== false ? buildMuftaTreeHtml(waitMuftas, "waiting", store.homeOpen.mftNodes) : ""}
                 </div>
-                ${muftaItemsHtml}
-            </div>`;
+                <div style="margin-top:6px">
+                    <div class="saha-node saha-node-proj" data-ah-mufta-toggle="done" style="border-left-color:#22c55e">
+                        <span class="saha-caret">${store.homeOpen.mufta !== false ? "▾" : "▸"}</span>
+                        <i class="fa-solid fa-circle-check" style="color:#4ade80"></i>
+                        <span class="saha-node-lbl">İcra olunan muftalar</span>
+                        <span class="saha-sub-metric">${doneMuftas.length}</span>
+                    </div>
+                    ${store.homeOpen.mufta !== false ? buildMuftaTreeHtml(doneMuftas, "done", store.homeOpen.mftNodes) : ""}
+                </div>`;
 
             body.innerHTML = (approvedTreeHtml + donePmoHtml + muftaFolderHtml) || `<div style="color:#94a3b8;padding:14px">İnventarda hələ bitmiş layihə yoxdur.</div>`;
             body.querySelectorAll("[data-indet='1']").forEach(cb => { cb.indeterminate = true; });
@@ -3386,15 +3695,35 @@
                 store.homeOpen.sub[k] = !store.homeOpen.sub[k];
                 saveStore(); renderAdminHome();
             });
-            body.querySelector("[data-ah-mufta-toggle]")?.addEventListener("click", e => {
+            body.querySelectorAll("[data-ah-mufta-toggle]").forEach(row => row.onclick = e => {
                 if (e.target.closest("input,button")) return;
-                store.homeOpen.mufta = store.homeOpen.mufta === false;
+                if (row.dataset.ahMuftaToggle === "waiting") store.homeOpen.muftaWaiting = store.homeOpen.muftaWaiting === false;
+                else store.homeOpen.mufta = store.homeOpen.mufta === false;
                 saveStore(); renderAdminHome();
             });
-            body.querySelector("#ahAllMuftaCb")?.addEventListener("change", e => {
+            body.querySelectorAll("[data-mft-tree-toggle]").forEach(row => row.onclick = e => {
+                if (e.target.closest("input,button")) return;
+                const k = row.dataset.mftTreeToggle;
+                store.homeOpen.mftNodes[k] = k.includes("||p||") ? (store.homeOpen.mftNodes[k] === false) : !store.homeOpen.mftNodes[k];
+                saveStore(); renderAdminHome();
+            });
+            body.querySelectorAll("[data-mft-card]").forEach(row => row.onclick = e => {
+                if (e.target.closest("input,button")) return;
+                openMuftaDetailCard(row.dataset.mftCard);
+            });
+            body.querySelectorAll("[data-item-cb]").forEach(cb => cb.onchange = e => {
                 e.stopPropagation();
-                muftas.forEach(m => { m.visible = e.target.checked; });
-                saveStore(); refreshMap(); renderAdminHome();
+                const it = store.items.find(x => x.id === cb.dataset.itemCb);
+                if (it) { it.visible = cb.checked; saveStore(); refreshMap(); renderAdminHome(); }
+            });
+            body.querySelectorAll("[data-item-del]").forEach(b => b.onclick = e => {
+                e.stopPropagation();
+                const it = store.items.find(x => x.id === b.dataset.itemDel);
+                if (!it || !canModifyItem(it)) return;
+                if (!confirm(`"${it.name}" silinsin?`)) return;
+                if (it.fromDb) syncDbDelete(it.id);
+                store.items = store.items.filter(x => x.id !== it.id);
+                saveStore(); renderAdminHome(); refreshMap();
             });
             body.querySelectorAll("[data-ah-prj-cb]").forEach(cb => cb.onchange = e => {
                 e.stopPropagation();
@@ -3899,6 +4228,11 @@
                     openFaultDetailModal(fltHits[0].properties.id);
                     return true;
                 }
+                const mftHits = m.queryRenderedFeatures(e.point, { layers: ["saha-mufta-points", "saha-mufta-labels"].filter(l => m.getLayer(l)) });
+                if (mftHits.length && mftHits[0].properties?.id) {
+                    openMuftaDetailCard(mftHits[0].properties.id);
+                    return true;
+                }
             }
             return true;
         }
@@ -3929,8 +4263,14 @@
             }
             const hits = m.queryRenderedFeatures(e.point, { layers: ["saha-mufta-points", "saha-points", "saha-lines-solid", "saha-lines-dash", "saha-polys-fill"].filter(l => m.getLayer(l)) });
             if (hits.length && hits[0].properties?.id) {
+                const hitId = hits[0].properties.id;
+                const hitIt = findEditableItem(hitId);
+                if (rbac().getRole() === "optic" && hitIt && isWaitingMufta(hitIt)) {
+                    openMuftaDetailCard(hitId);
+                    return true;
+                }
                 // Nöqtə/obyekt üzərinə klik edəndə Edit və xəritədə sürüşdürmə dərhal aktiv olsun
-                selectItem(hits[0].properties.id, false, 0, true);
+                selectItem(hitId, false, 0, true);
                 return true;
             }
         }
@@ -4215,6 +4555,12 @@
             m.dragPan.enable();
             m.getCanvas().style.cursor = "";
             if (ed && ed.fromDb && rt.mode === "field" && rt.sahaSubmode === "exec") {
+                if (rbac().getRole() === "optic") {
+                    ed.editCount = (Number(ed.editCount) || 0) + 1;
+                    const left = Math.max(0, 2 - ed.editCount);
+                    notify(left > 0 ? `Mufta yeri yeniləndi (qalan redaktə haqqı: ${left})` : "Mufta yeri yeniləndi (son redaktə haqqı istifadə olundu)", "success");
+                    if (left === 0) { rt.editingId = null; }
+                }
                 syncDbUpdate(ed.id, {
                     coords: ed.coords,
                     length_m: ed.type === "line" ? Math.round(lineMeters(ed.coords)) : 0
