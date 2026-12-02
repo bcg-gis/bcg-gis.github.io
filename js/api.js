@@ -1193,6 +1193,11 @@ const api = (() => {
             return unwrap(await client.from("optic_faults").update({ ...patch, status: "resolved", resolved_at: new Date().toISOString() }).eq("id", id).select().single());
         },
 
+        async updateOpticFault(id, patch) {
+            if (!client || !id) return null;
+            return unwrap(await client.from("optic_faults").update(patch).eq("id", id).select().single());
+        },
+
         async fetchSiteSurveys() {
             if (!client) return [];
             return unwrap(await client.from("site_surveys").select("*").order("created_at", { ascending: false })) || [];

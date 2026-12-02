@@ -87,6 +87,20 @@
         };
     }
 
+    function getItemEditCount(it) {
+        if (!it || !it.id) return 0;
+        const mapCnt = (store.opticEditCounts && Number(store.opticEditCounts[it.id])) || 0;
+        return Math.max(Number(it.editCount) || 0, mapCnt);
+    }
+    function incItemEditCount(it) {
+        if (!it || !it.id) return 0;
+        store.opticEditCounts = store.opticEditCounts || {};
+        const next = getItemEditCount(it) + 1;
+        it.editCount = next;
+        store.opticEditCounts[it.id] = next;
+        return next;
+    }
+
     function canModifyItem(it) {
         if (!rbac().can("editMap")) return false;
         const r = rbac().getRole();
@@ -95,8 +109,8 @@
             if (!it) return true;
             const me = rbac().getUserEmail();
             if (it.createdBy && me && it.createdBy !== me) return false;
-            // Optikçi öz qoyduğu muftanı səhv yerə atarsa ən azı 2 dəfə redaktə / sürüşdürmə edə bilsin!
-            return (Number(it.editCount) || 0) < 2;
+            // HƏR NÖQTƏ/MUFTA üçün ayrıca 2 dəfə redaktə şansı!
+            return getItemEditCount(it) < 2;
         }
         if (r === "field") {
             if (!it) return true;
@@ -542,9 +556,9 @@
         addLyr({ id: "saha-points", type: "symbol", source: "saha-pts-src", minzoom: 8, layout: { "icon-image": ["get", "icon"], "icon-size": ["case", ["==", ["get", "selected"], true], 1.25, 0.95], "icon-allow-overlap": true } });
         addLyr({ id: "saha-labels", type: "symbol", source: "saha-lbls-src", minzoom: 12, layout: { "icon-image": ["get", "lblImg"], "icon-offset": [0, -22], "icon-allow-overlap": true } });
 
-        // Optik Muftalar: kiçik və səliqəli ölçülü, zoom 15-dən sonra böyümə dayanır, heç vaxt klasterə yığılmır!
-        addLyr({ id: "saha-mufta-points", type: "symbol", source: "saha-mufta-pts-src", layout: { "icon-image": ["get", "icon"], "icon-size": ["interpolate", ["linear"], ["zoom"], 8, 0.36, 12, 0.50, 15, 0.62], "icon-allow-overlap": true } });
-        addLyr({ id: "saha-mufta-labels", type: "symbol", source: "saha-mufta-lbls-src", minzoom: 10, layout: { "icon-image": ["get", "lblImg"], "icon-size": ["interpolate", ["linear"], ["zoom"], 10, 0.55, 13, 0.68, 15, 0.76], "icon-offset": [0, -15], "icon-allow-overlap": true } });
+        // Optik Muftalar: gözə çarpan, aydın oxunan ölçü, zoom 15-dən sonra böyümə dayanır, heç vaxt klasterə yığılmır!
+        addLyr({ id: "saha-mufta-points", type: "symbol", source: "saha-mufta-pts-src", layout: { "icon-image": ["get", "icon"], "icon-size": ["interpolate", ["linear"], ["zoom"], 8, 0.42, 12, 0.58, 15, 0.72], "icon-allow-overlap": true } });
+        addLyr({ id: "saha-mufta-labels", type: "symbol", source: "saha-mufta-lbls-src", minzoom: 9.5, layout: { "icon-image": ["get", "lblImg"], "icon-size": ["interpolate", ["linear"], ["zoom"], 10, 0.72, 13, 0.88, 15, 1.02], "icon-offset": [0, -18], "icon-allow-overlap": true } });
 
         // Ümumi zoom (zoom < 14.2): Yalnız nöqtə adı çıxır
         addLyr({ id: "saha-cluster-ring", type: "circle", source: "saha-cluster-src", maxzoom: DETAIL_MIN_ZOOM, paint: { "circle-radius": 14, "circle-color": "rgba(245,158,11,0.24)", "circle-stroke-width": 2.5, "circle-stroke-color": "#fbbf24" } });
@@ -558,11 +572,11 @@
         addLyr({ id: "saha-target-ring", type: "circle", source: "saha-target-src", minzoom: DETAIL_MIN_ZOOM, paint: { "circle-radius": 15, "circle-color": "rgba(34,197,94,0.2)", "circle-stroke-width": 2.5, "circle-stroke-color": "#4ade80" } });
         addLyr({ id: "saha-target-dot", type: "circle", source: "saha-target-src", minzoom: DETAIL_MIN_ZOOM, paint: { "circle-radius": 5.5, "circle-color": "#22c55e", "circle-stroke-width": 2, "circle-stroke-color": "#ffffff" } });
         addLyr({ id: "saha-target-lbl", type: "symbol", source: "saha-target-src", minzoom: DETAIL_MIN_ZOOM, layout: { "icon-image": ["get", "lblImg"], "icon-offset": [0, -24], "icon-allow-overlap": true } });
-        // Aktiv optik qəzalar (nöqtə + çəkiləcək xəttin qırmızı qırıq-qırıq marşrutu)
-        addLyr({ id: "saha-faults-line", type: "line", source: "saha-faults-line-src", paint: { "line-color": "#ef4444", "line-width": 4, "line-dasharray": [2.2, 1.4] }, layout: { "line-cap": "round", "line-join": "round" } });
-        addLyr({ id: "saha-faults-line-lbl", type: "symbol", source: "saha-faults-line-src", layout: { "symbol-placement": "line-center", "icon-image": ["get", "lblImg"], "icon-size": 0.78, "icon-allow-overlap": true, "icon-offset": [0, -10] } });
-        addLyr({ id: "saha-faults-ring", type: "circle", source: "saha-faults-src", paint: { "circle-radius": 16, "circle-color": "rgba(239, 68, 68, 0.28)", "circle-stroke-width": 2.8, "circle-stroke-color": "#ef4444" } });
-        addLyr({ id: "saha-faults-dot", type: "circle", source: "saha-faults-src", paint: { "circle-radius": 7, "circle-color": "#ef4444", "circle-stroke-width": 2.2, "circle-stroke-color": "#ffffff" } });
+        // Aktiv optik qəzalar — 2 mərhələli rəng: 🔴 Qəza (#ef4444) → 🟠 FO çəkildi (#f59e0b)
+        addLyr({ id: "saha-faults-line", type: "line", source: "saha-faults-line-src", paint: { "line-color": ["case", ["==", ["get", "stage"], "fo_pulled"], "#f59e0b", "#ef4444"], "line-width": 4, "line-dasharray": [2.2, 1.4] }, layout: { "line-cap": "round", "line-join": "round" } });
+        addLyr({ id: "saha-faults-line-lbl", type: "symbol", source: "saha-faults-line-src", layout: { "symbol-placement": "line-center", "icon-image": ["get", "lblImg"], "icon-size": 0.82, "icon-allow-overlap": true, "icon-offset": [0, -10] } });
+        addLyr({ id: "saha-faults-ring", type: "circle", source: "saha-faults-src", paint: { "circle-radius": 16, "circle-color": ["case", ["==", ["get", "stage"], "fo_pulled"], "rgba(245, 158, 11, 0.30)", "rgba(239, 68, 68, 0.28)"], "circle-stroke-width": 2.8, "circle-stroke-color": ["case", ["==", ["get", "stage"], "fo_pulled"], "#f59e0b", "#ef4444"] } });
+        addLyr({ id: "saha-faults-dot", type: "circle", source: "saha-faults-src", paint: { "circle-radius": 7.5, "circle-color": ["case", ["==", ["get", "stage"], "fo_pulled"], "#f59e0b", "#ef4444"], "circle-stroke-width": 2.2, "circle-stroke-color": "#ffffff" } });
         addLyr({ id: "saha-faults-lbl", type: "symbol", source: "saha-faults-src", layout: { "icon-image": ["get", "lblImg"], "icon-offset": [0, -26], "icon-allow-overlap": true } });
 
         // İlkin Sxem (Yalnız Baxış / Read-Only) — İcra xətlərindən vizual fərqlənən yarı-şəffaf firuzəyi qırıq-qırıq stil
@@ -788,23 +802,35 @@
             features: sub?.coords ? [{ type: "Feature", geometry: { type: "Point", coordinates: sub.coords }, properties: { lblImg: ensureLabelImg(`tgt_${sub.id}`, sub.label) } }] : []
         });
 
-        // Aktiv optik qəzalar — YALNIZ HOME → Qəza / Gündəlik tabında görünür (İnventar-da QƏZA OLMUR!)
-        const showFaults = isHome && activeAdminHomeTab === "daily";
-        const activeFltList = showFaults ? (store.faults || []).filter(f => f && f.status === "active" && Number.isFinite(Number(f.lat)) && Number.isFinite(Number(f.lng))) : [];
-        const faultFeats = activeFltList.map(f => ({
-            type: "Feature",
-            geometry: { type: "Point", coordinates: [Number(f.lng), Number(f.lat)] },
-            properties: { id: f.id, lblImg: ensureLabelImg(`flt_${f.id}`, `🚨 Qəza${f.tsh_no ? " · " + f.tsh_no : ""}`) }
-        }));
+        // Aktiv optik qəzalar: HOME Qəza tabında HAMISI (🔴 + 🟠), Optikçidə YALNIZ "🟠 FO çəkildi" olanlar görünür!
+        const showAllActiveFaults = isHome && activeAdminHomeTab === "daily";
+        const showOpticFoReady = isOptic && rt.mode === "field";
+        const activeFltList = (showAllActiveFaults || showOpticFoReady)
+            ? (store.faults || []).filter(f => {
+                if (!f || f.status !== "active" || !Number.isFinite(Number(f.lat)) || !Number.isFinite(Number(f.lng))) return false;
+                if (showOpticFoReady) return getFaultStage(f) === "fo_pulled";
+                return true;
+            })
+            : [];
+        const faultFeats = activeFltList.map(f => {
+            const stg = getFaultStage(f);
+            const prefix = stg === "fo_pulled" ? "🟠 FO çəkildi" : "🔴 Qəza";
+            return {
+                type: "Feature",
+                geometry: { type: "Point", coordinates: [Number(f.lng), Number(f.lat)] },
+                properties: { id: f.id, stage: stg, lblImg: ensureLabelImg(`flt_${stg}_${f.id}`, `${prefix}${f.tsh_no ? " · " + f.tsh_no : ""}`) }
+            };
+        });
         const faultLineFeats = [];
         activeFltList.forEach(f => {
             const { route } = unpackFaultNote(f.note);
+            const stg = getFaultStage(f);
             if (Array.isArray(route) && route.length >= 2) {
                 const mLen = Math.round(lineMeters(route));
                 faultLineFeats.push({
                     type: "Feature",
                     geometry: { type: "LineString", coordinates: route },
-                    properties: { id: f.id, lblImg: ensureLabelImg(`fltl_${f.id}`, `🚨 Qəza xətti (${mLen} m)`) }
+                    properties: { id: f.id, stage: stg, lblImg: ensureLabelImg(`fltl_${stg}_${f.id}`, `${stg === "fo_pulled" ? "🟠 FO xətti" : "🔴 Qəza xətti"} (${mLen} m)`) }
                 });
             }
         });
@@ -905,6 +931,7 @@
                 <div class="saha-side-top">
                     <button class="saha-top-btn" id="sahaSideHideBtn" title="Sol paneli gizlət"><i class="fa-solid fa-angles-left"></i> Panel</button>
                     <button class="saha-top-btn" id="sahaSideUndoBtn" disabled title="Silinən və ya dəyişdirilən son əməliyyatı geri qaytar"><i class="fa-solid fa-rotate-left"></i> Geri al</button>
+                    <button class="saha-top-btn" id="sahaOpticPushBtn" hidden style="flex:0 0 auto;padding:6px 9px" title="FO çəkildi bildirişini aktivləşdir"><i class="fa-solid fa-bell"></i></button>
                 </div>
                 <div class="saha-submode-bar" id="sahaSubmodeBar">
                     <button class="saha-submode-btn active" data-saha-sub="exec" title="Gündəlik icra işləri">1) İcra</button>
@@ -1040,6 +1067,33 @@
         if (objType === "mufta12") return "FO-12";
         if (objType === "mufta48") return "FO-48";
         return "FO-24";
+    }
+
+    const FAULT_STAGE_SEP = " ||STAGE|| ";
+    function packFaultStage(text, stageObj) {
+        const clean = String(text || "").split(FAULT_STAGE_SEP)[0].trim();
+        if (stageObj && typeof stageObj === "object" && Object.keys(stageObj).length) {
+            return `${clean}${FAULT_STAGE_SEP}${JSON.stringify(stageObj)}`;
+        }
+        return clean;
+    }
+    function unpackFaultStage(raw) {
+        const s = String(raw || "");
+        const idx = s.indexOf(FAULT_STAGE_SEP);
+        if (idx === -1) return { text: s, stageMeta: {} };
+        const text = s.slice(0, idx).trim();
+        try {
+            const stageMeta = JSON.parse(s.slice(idx + FAULT_STAGE_SEP.length));
+            return { text, stageMeta: stageMeta && typeof stageMeta === "object" ? stageMeta : {} };
+        } catch (_) {
+            return { text, stageMeta: {} };
+        }
+    }
+    function getFaultStage(flt) {
+        if (!flt) return "reported";
+        if (flt.status === "resolved") return "resolved";
+        const { stageMeta } = unpackFaultStage(flt.resolve_note);
+        return stageMeta.stage === "fo_pulled" ? "fo_pulled" : "reported";
     }
 
     const FAULT_ROUTE_SEP = " ||ROUTE|| ";
@@ -1279,7 +1333,7 @@
         const wrap = document.getElementById("sahaTreeWrap");
         if (!wrap) return;
 
-        // OPTİKÇİ PANELİ: 2 bölməli Mufta (⏳ İcrada olan | ✅ İcra olunan) + 🚨 Qəza (Arxiv)
+        // OPTİKÇİ PANELİ: 🟠 FO çəkildi (qəza muftası) + 2 bölməli Mufta (⏳ İcrada olan | ✅ İcra olunan) + 🚨 Qəza (Arxiv)
         if (rbac().getRole() === "optic") {
             store.opticOpen = store.opticOpen || { waiting: true, done: true, fault: false, nodes: {} };
             store.opticOpen.nodes = store.opticOpen.nodes || {};
@@ -1289,21 +1343,42 @@
                 .sort((a, b) => String(a.createdAt || "").localeCompare(String(b.createdAt || "")));
             const waitingMuftas = allMuftas.filter(isWaitingMufta);
             const doneMuftas = allMuftas.filter(it => !isWaitingMufta(it));
+            const foReadyFaults = (store.faults || []).filter(f => f && f.status === "active" && getFaultStage(f) === "fo_pulled");
             const faults = getOpticArchivedFaults();
+
+            const foReadyHtml = foReadyFaults.length ? `
+                <div style="margin-bottom:6px">
+                    <div class="saha-node saha-node-proj active-proj" style="border-left-color:#f59e0b;background:rgba(245,158,11,0.22)">
+                        <i class="fa-solid fa-bolt" style="color:#fbbf24"></i>
+                        <span class="saha-node-lbl">🟠 FO Çəkildi (Mufta vur!)</span>
+                        <span class="saha-sub-metric">${foReadyFaults.length}</span>
+                    </div>
+                    <div class="saha-node-items">${foReadyFaults.map(f => `
+                        <div class="saha-node saha-node-itemrow" data-opt-fo-flt="${esc(f.id)}" style="border-left:2px solid #f59e0b">
+                            <span style="color:#fbbf24">🟠</span>
+                            <span class="saha-node-lbl">${esc(f.tsh_no || "Qəza")} · FO hazırdır</span>
+                            <span class="saha-sub-metric" style="color:#4ade80">Vur</span>
+                        </div>`).join("")}</div>
+                </div>` : "";
 
             const waitTree = store.opticOpen.waiting !== false ? buildMuftaTreeHtml(waitingMuftas, "waiting", store.opticOpen.nodes) : "";
             const doneTree = store.opticOpen.done !== false ? buildMuftaTreeHtml(doneMuftas, "done", store.opticOpen.nodes) : "";
             const faultRows = store.opticOpen.fault === true ? `<div class="saha-node-items">${
-                faults.length ? faults.map((f, idx) => `
-                    <div class="saha-node saha-node-itemrow" data-opt-flt="${esc(f.id)}">
-                        <i class="fa-solid fa-triangle-exclamation" style="color:${f.status === "resolved" ? "#4ade80" : "#f87171"};font-size:12px"></i>
+                faults.length ? faults.map((f, idx) => {
+                    const stg = getFaultStage(f);
+                    const stLbl = stg === "resolved" ? "🟢 Hazır ✓" : (stg === "fo_pulled" ? "🟠 FO çəkildi" : "🔴 Gözləyir");
+                    const stCol = stg === "resolved" ? "#4ade80" : (stg === "fo_pulled" ? "#fbbf24" : "#f87171");
+                    return `<div class="saha-node saha-node-itemrow" data-opt-flt="${esc(f.id)}">
+                        <i class="fa-solid fa-triangle-exclamation" style="color:${stCol};font-size:12px"></i>
                         <span class="saha-node-lbl">${idx + 1}. ${esc(f.tsh_no || "Qəza")}</span>
-                        <span class="saha-sub-metric" style="color:${f.status === "resolved" ? "#4ade80" : "#fbbf24"}">${f.status === "resolved" ? "Bərpa ✓" : "Arxiv"}</span>
-                    </div>`).join("")
+                        <span class="saha-sub-metric" style="color:${stCol}">${stLbl}</span>
+                    </div>`;
+                }).join("")
                     : `<div class="saha-tree-empty" style="padding:8px 10px">Göndərilmiş qəza yoxdur.</div>`
             }</div>` : "";
 
             wrap.innerHTML = `
+                ${foReadyHtml}
                 <div>
                     <div class="saha-node saha-node-proj active-proj" data-opt-toggle="waiting" style="border-left-color:#f59e0b">
                         <span class="saha-caret">${store.opticOpen.waiting !== false ? "▾" : "▸"}</span>
@@ -1364,6 +1439,14 @@
                 openMuftaDetailCard(row.dataset.mftCard);
             });
             wrap.querySelectorAll("[data-opt-flt]").forEach(row => row.onclick = () => openOpticFaultArchiveDetail(row.dataset.optFlt));
+            wrap.querySelectorAll("[data-opt-fo-flt]").forEach(row => row.onclick = () => {
+                const flt = (store.faults || []).find(x => x.id === row.dataset.optFoFlt);
+                if (flt && window.map) {
+                    setSahaSideClosed(true);
+                    window.map.flyTo({ center: [Number(flt.lng), Number(flt.lat)], zoom: 18, duration: 650 });
+                }
+                openFaultDetailModal(row.dataset.optFoFlt);
+            });
             return;
         }
 
@@ -1701,9 +1784,9 @@
             if (isPt) it.owner = body.querySelector("#edOwner").value;
             let extraMsg = "";
             if (rbac().getRole() === "optic") {
-                it.editCount = (Number(it.editCount) || 0) + 1;
-                const left = Math.max(0, 2 - it.editCount);
-                extraMsg = left > 0 ? ` (qalan redaktə haqqı: ${left})` : " (son redaktə haqqı istifadə olundu)";
+                const cnt = incItemEditCount(it);
+                const left = Math.max(0, 2 - cnt);
+                extraMsg = left > 0 ? ` (bu nöqtə üçün qalan redaktə: ${left})` : " (bu nöqtə üçün son redaktə istifadə olundu)";
             }
             if (it.fromDb) {
                 syncDbUpdate(it.id, {
@@ -2126,6 +2209,8 @@
                     await db.insertOpticFault(op.payload);
                 } else if (op.kind === "fault_resolve") {
                     await db.resolveOpticFault(op.id, op.patch);
+                } else if (op.kind === "fault_update") {
+                    await db.updateOpticFault?.(op.id, op.patch);
                 } else if (op.kind === "survey_upsert") {
                     await db.upsertSiteSurvey(op.payload);
                     const sv = (store.surveys || []).find(s => s.id === op.payload?.id);
@@ -2161,7 +2246,8 @@
     }
 
     async function subscribeOfficePush(silent = false) {
-        if (!rbac().can("viewHome")) return false;
+        const myRole = rbac().getRole();
+        if (!rbac().can("viewHome") && myRole !== "optic") return false;
         if (!("serviceWorker" in navigator) || !("PushManager" in window) || typeof Notification === "undefined") {
             if (!silent) notify("Bu brauzer arxa plan Push bildirişini dəstəkləmir (iPhone-da saytı Ana ekrana əlavə edin)", "warning");
             return false;
@@ -2200,22 +2286,24 @@
                     user_agent: (navigator.userAgent || "").slice(0, 180)
                 });
             }
-            const btn = document.getElementById("ahNotifPermBtn");
-            if (btn) {
-                btn.hidden = false;
+            [document.getElementById("ahNotifPermBtn"), document.getElementById("sahaOpticPushBtn")].forEach(btn => {
+                if (!btn) return;
                 btn.style.borderColor = "rgba(74,222,128,0.55)";
                 btn.style.color = "#4ade80";
                 btn.title = "Push aktivdir ✓ — Test bildirişi göndərmək üçün klikləyin";
-            }
+            });
             if (!silent) {
                 playAlertSound("pending");
                 // Dərhal real test push göndər ki, istifadəçi 100% işlədiyini görsün!
+                const isOpticPush = myRole === "optic";
                 const res = await db?.triggerWebPush?.({
                     kind: "fault",
                     title: "🔔 BCG GIS — Push Bildirişi Aktivdir!",
-                    body: `Bu cihaz (${rbac().getUserName()}) artıq arxa plan Qəza/Təsdiq bildirişlərini alacaq.`,
-                    url: "./?homeTab=daily",
-                    roles: [rbac().getRole()]
+                    body: isOpticPush
+                        ? `Bu cihaz (${rbac().getUserName()}) artıq '🟠 FO çəkildi — Mufta vur!' bildirişlərini alacaq.`
+                        : `Bu cihaz (${rbac().getUserName()}) artıq arxa plan Qəza/Təsdiq bildirişlərini alacaq.`,
+                    url: isOpticPush ? "./" : "./?homeTab=daily",
+                    roles: [myRole]
                 });
                 if (res && res.ok && Number(res.sent) > 0) {
                     notify(`🔔 Push GÖNDƏRİLDİ! (${res.sent}/${res.total || res.sent} cihaz)`, "success");
@@ -3049,34 +3137,111 @@
     function openFaultDetailModal(faultId) {
         const flt = (store.faults || []).find(f => f.id === faultId);
         if (!flt) return;
-        const canResolve = rbac().can("opticActions");
+        const r = rbac().getRole();
+        const stg = getFaultStage(flt);
+        const isFoPulled = stg === "fo_pulled";
+        const canMarkFo = !isFoPulled && (r === "admin" || r === "pmo" || r === "field");
+        const canResolve = r === "optic" || r === "admin";
         const beforeStrip = renderPhotoStrip(flt.before_photos);
         const { text: cleanNote, route: fRoute } = unpackFaultNote(flt.note);
-        openModal(`🚨 Aktiv Qəza${flt.tsh_no ? " · " + flt.tsh_no : ""}`, `
-            <div style="font-size:12px;color:#e2e8f0;line-height:1.5">
-                <b>Bildirən:</b> ${esc(flt.reported_by_name || flt.reported_by || "—")}<br>
+        const { text: foNoteTxt, stageMeta } = unpackFaultStage(flt.resolve_note);
+        const gmapsUrl = `https://www.google.com/maps?q=${Number(flt.lat).toFixed(6)},${Number(flt.lng).toFixed(6)}`;
+
+        openModal(`${isFoPulled ? "🟠 FO Çəkildi — Mufta Gözləyir" : "🔴 Aktiv Qəza (FO Gözləyir)"}${flt.tsh_no ? " · " + flt.tsh_no : ""}`, `
+            <div style="font-size:12px;color:#e2e8f0;line-height:1.55">
+                <div style="margin-bottom:5px;padding:5px 8px;border-radius:7px;background:${isFoPulled ? "rgba(245,158,11,0.18)" : "rgba(239,68,68,0.18)"};border:1px solid ${isFoPulled ? "rgba(251,191,36,0.5)" : "rgba(248,113,113,0.5)"};font-weight:700;color:${isFoPulled ? "#fde68a" : "#fca5a5"}">
+                    ${isFoPulled ? "🟠 Mərhələ 2: FO çəkildi — Optikçinin mufta vurması gözlənilir" : "🔴 Mərhələ 1: Qəza bildirilib — Briqadanın FO çəkməsi gözlənilir"}
+                </div>
+                <b>Bildirən:</b> ${esc(flt.reported_by_name || flt.reported_by || "—")} · <small style="color:#94a3b8">${fmtTs(flt.reported_at)}</small><br>
                 <b>Lazım olan material:</b> ${esc(flt.needed_material || "—")}<br>
                 <b>Qeyd:</b> ${esc(cleanNote || "—")}<br>
-                ${fRoute ? `<b style="color:#fbbf24">📏 Çəkiləcək xətt: ${Math.round(lineMeters(fRoute))} m</b><br>` : ""}
-                ${beforeStrip ? `<b>Fotolar:</b>${beforeStrip}` : ""}
+                ${fRoute ? `<b style="color:#fbbf24">📏 Kabel trayektoriyası: ${Math.round(lineMeters(fRoute))} m</b><br>` : ""}
+                ${isFoPulled ? `<div style="margin-top:4px;color:#fde68a"><b>FO çəkən:</b> ${esc(stageMeta.foBy || "İcraçı")} · ${fmtTs(stageMeta.foAt)}${foNoteTxt ? `<br><b>FO qeydi:</b> ${esc(foNoteTxt)}` : ""}</div>` : ""}
+                ${beforeStrip ? `<b>Qəza fotoları:</b>${beforeStrip}` : ""}
             </div>
+            <a class="saha-foot-btn" href="${gmapsUrl}" target="_blank" rel="noopener" style="width:100%;text-decoration:none"><i class="fa-solid fa-diamond-turn-right" style="color:#38bdf8"></i> Google Maps-də yol göstər</a>
+            ${canMarkFo ? `
+                <hr style="border-color:rgba(255,255,255,0.12);margin:4px 0">
+                <div class="saha-field"><span>FO çəkilişi qeydi (istəyə bağlı)</span><input class="saha-sel" id="frFoNote" placeholder="Məs. 40m FO24 çəkildi, muftaya hazırdır"></div>
+                <button class="saha-foot-btn warn-btn" id="frFoPulledBtn" style="width:100%;height:40px"><i class="fa-solid fa-bolt"></i> 🟠 FO çəkildi — Optikçiyə bildir</button>
+            ` : ""}
             ${canResolve ? `
                 <hr style="border-color:rgba(255,255,255,0.12);margin:4px 0">
-                <div class="saha-field"><span>İstifadə olunan material</span><input class="saha-sel" id="frMat" placeholder="Məs. Mufta 24, 30m kabel"></div>
-                <div class="saha-field"><span>Bərpa fotosu (after_photos)</span><input type="file" id="frPhoto" accept="image/*" multiple style="font-size:11.5px;color:#cbd5e1"></div>
-                <div class="saha-field"><span>Bərpa qeydi</span><input class="saha-sel" id="frNote" placeholder="Qəza aradan qaldırıldı"></div>
-                <button class="saha-foot-btn primary" id="frResolveBtn" style="width:100%"><i class="fa-solid fa-check-double"></i> ✓ Bərpa olundu</button>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+                    <div class="saha-field"><span>Mufta markası</span>
+                        <select class="saha-sel" id="frMuftaKind">
+                            <option value="mufta12">FO-12</option>
+                            <option value="mufta24" selected>FO-24</option>
+                            <option value="mufta48">FO-48</option>
+                        </select>
+                    </div>
+                    <div class="saha-field"><span>Şəbəkə</span>
+                        <select class="saha-sel" id="frMuftaOwner">
+                            <option value="bcg" selected>□ BCG</option>
+                            <option value="other">■ AZRC</option>
+                        </select>
+                    </div>
+                </div>
+                <label style="display:flex;align-items:center;gap:6px;font-size:11.5px;color:#86efac;cursor:pointer">
+                    <input type="checkbox" id="frAddToMufta" checked>
+                    <span>Bu nöqtəni avtomatik "✅ İcra olunan muftalar" bölməsinə də əlavə et</span>
+                </label>
+                <div class="saha-field"><span>İstifadə olunan material / Təhvil</span><input class="saha-sel" id="frMat" placeholder="Məs. Mufta 24, 30m kabel"></div>
+                <div class="saha-field"><span>Bərpa fotosu</span><input type="file" id="frPhoto" accept="image/*" multiple style="font-size:11.5px;color:#cbd5e1"></div>
+                <div class="saha-field"><span>Bərpa qeydi</span><input class="saha-sel" id="frNote" placeholder="Mufta vuruldu, xətt bərpa olundu"></div>
+                <button class="saha-foot-btn primary" id="frResolveBtn" style="width:100%;height:40px"><i class="fa-solid fa-check-double"></i> 🟢 ✓ Hazırdır (Mufta vuruldu)</button>
             ` : ""}`, body => {
             bindPhotoClicks(body);
+            // MƏRHƏLƏ 2: 🔴 Qəza → 🟠 FO çəkildi (Optikçiyə bildiriş gedir!)
+            body.querySelector("#frFoPulledBtn")?.addEventListener("click", async () => {
+                const btn = body.querySelector("#frFoPulledBtn");
+                btn.disabled = true; btn.textContent = "Göndərilir...";
+                const foNote = body.querySelector("#frFoNote").value.trim();
+                const packed = packFaultStage(foNote, {
+                    stage: "fo_pulled",
+                    foBy: rbac().getUserName(),
+                    foAt: new Date().toISOString()
+                });
+                const patch = { resolve_note: packed };
+                const db = getDbApi();
+                let ok = false;
+                if (db && navigator.onLine && db.updateOpticFault) {
+                    try {
+                        await db.updateOpticFault(flt.id, patch);
+                        ok = true;
+                        db.triggerWebPush?.({
+                            kind: "fault",
+                            title: `🟠 FO ÇƏKİLDİ · ${flt.tsh_no || "Qəza"}`,
+                            body: `${rbac().getUserName()}: Optik kabel çəkildi, mufta vurulmağa hazırdır — iş səndədir!`,
+                            url: "./",
+                            roles: ["optic"]
+                        });
+                    } catch (_) {}
+                }
+                if (!ok) queueOfflineOp({ kind: "fault_update", id: flt.id, patch });
+                flt.resolve_note = packed;
+                const archHit = (store.opticFaultArchive || []).find(f => f && f.id === flt.id);
+                if (archHit) archHit.resolve_note = packed;
+                saveStore(); renderLeftTree(); if (rt.mode === "admin_home") renderAdminHome(); refreshMap();
+                document.getElementById("sahaKmzModal").hidden = true;
+                notify("🟠 Status Narıncı (FO çəkildi) oldu və optikçiyə bildirildi!", "success");
+            });
+
+            // MƏRHƏLƏ 3: 🟠 FO çəkildi → 🟢 Hazırdır (Qəza Arxivi + Avtomatik İcra olunan Mufta!)
             body.querySelector("#frResolveBtn")?.addEventListener("click", async () => {
                 const btn = body.querySelector("#frResolveBtn");
                 btn.disabled = true; btn.textContent = "Yenilənir...";
                 const afterPhotos = await uploadPhotosList(body.querySelector("#frPhoto").files, "faults-after");
+                const matTxt = body.querySelector("#frMat").value.trim();
+                const resNote = body.querySelector("#frNote").value.trim();
+                const addToMufta = body.querySelector("#frAddToMufta")?.checked;
+                const mKind = body.querySelector("#frMuftaKind")?.value || "mufta24";
+                const mOwner = body.querySelector("#frMuftaOwner")?.value || "bcg";
                 const patch = {
                     resolved_by: rbac().getUserEmail(),
                     resolved_by_name: rbac().getUserName(),
-                    used_material: body.querySelector("#frMat").value.trim(),
-                    resolve_note: body.querySelector("#frNote").value.trim(),
+                    used_material: matTxt,
+                    resolve_note: packFaultStage(resNote || foNoteTxt, { ...stageMeta, stage: "resolved" }),
                     after_photos: afterPhotos
                 };
                 const db = getDbApi();
@@ -3085,12 +3250,59 @@
                     try { await db.resolveOpticFault(flt.id, patch); ok = true; } catch (_) {}
                 }
                 if (!ok) queueOfflineOp({ kind: "fault_resolve", id: flt.id, patch });
+
+                // İstəyə görə eyni GPS nöqtəsini avtomatik "✅ İcra olunan muftalar" bölməsinə əlavə et!
+                if (addToMufta && Number.isFinite(Number(flt.lat)) && Number.isFinite(Number(flt.lng))) {
+                    const prj = ensureFieldProject("optic_mufta", "Optik Muftalar");
+                    const mid = uid("opt");
+                    const mLbl = nextItemName(prj.id, mKind, mOwner);
+                    const nowIso = new Date().toISOString();
+                    const mNote = packMuftaMeta(resNote || `Qəza bərpası (${flt.tsh_no || "Ünvan"})`, {
+                        mftStatus: "done",
+                        mftType: "Birləşdirici",
+                        fedPoints: flt.tsh_no || "",
+                        placedBy: stageMeta.foBy || flt.reported_by_name || "",
+                        placedAt: flt.reported_at || nowIso,
+                        completedBy: rbac().getUserName(),
+                        completedAt: nowIso
+                    });
+                    const mRow = {
+                        id: mid, project_id: "optic_mufta", project_title: "Optik Muftalar", region: "",
+                        tsh_no: flt.tsh_no || "", geom_type: "point", kind: mKind, owner: mOwner,
+                        subfolder: mOwner === "other" ? "Mövcud mufta" : "mufta", label: mLbl,
+                        coords: [Number(flt.lng), Number(flt.lat)], length_m: 0, handed_to: matTxt,
+                        note: mNote, photo_urls: afterPhotos, source_role: "optic",
+                        work_date: nowIso.slice(0, 10), work_state: "done", approval_status: "map_ok",
+                        created_by: rbac().getUserEmail(), created_by_name: rbac().getUserName()
+                    };
+                    let mOk = false;
+                    if (db && navigator.onLine) {
+                        try { await db.upsertFieldInventory([mRow]); mOk = true; } catch (_) {}
+                    }
+                    if (!mOk) queueOfflineOp({ kind: "inventory", rows: [mRow] });
+                    store.items.push({
+                        id: mid, projectId: prj.id, type: "point", objType: mKind, owner: mOwner,
+                        name: mLbl, pointLabel: flt.tsh_no || "", coords: [Number(flt.lng), Number(flt.lat)],
+                        visible: true, verified: true, approvalStatus: "map_ok", sourceRole: "optic",
+                        workState: "done", handedTo: matTxt, note: mNote, photoUrls: afterPhotos,
+                        createdBy: rbac().getUserEmail(), createdByName: rbac().getUserName(), createdAt: nowIso, fromDb: mOk
+                    });
+                }
+
+                db?.triggerWebPush?.({
+                    kind: "pending",
+                    title: `🟢 QƏZA TAMAMLANDI · ${flt.tsh_no || "Ünvan"}`,
+                    body: `${rbac().getUserName()}: Mufta vuruldu və bərpa olundu ✓`,
+                    url: "./?homeTab=daily",
+                    roles: ["admin", "pmo"]
+                });
+
                 store.faults = (store.faults || []).filter(f => f.id !== flt.id);
                 const archHit = (store.opticFaultArchive || []).find(f => f && f.id === flt.id);
                 if (archHit) Object.assign(archHit, patch, { status: "resolved", resolved_at: new Date().toISOString() });
                 saveStore(); renderLeftTree(); if (rt.mode === "admin_home") renderAdminHome(); refreshMap();
                 document.getElementById("sahaKmzModal").hidden = true;
-                notify("✓ Qəza bərpa olundu və arxivə göndərildi!", "success");
+                notify("🟢 Qəza Hazırdır (Yaşıl) — Arxivə və İcra olunan muftalara yazıldı ✓", "success");
             });
         });
     }
@@ -3977,13 +4189,15 @@
             const faultCards = activeFaults.map(f => {
                 const photoStrip = renderPhotoStrip(f.before_photos);
                 const { text: cleanNote, route: fRoute } = unpackFaultNote(f.note);
+                const stg = getFaultStage(f);
+                const isFo = stg === "fo_pulled";
                 const routeBadge = fRoute ? `<div style="color:#fbbf24;font-weight:700;font-size:11px;margin-top:2px">📏 Çəkiləcək xətt: ${Math.round(lineMeters(fRoute))} m</div>` : "";
-                return `<div class="ah-card fault">
+                return `<div class="ah-card fault" style="${isFo ? "border-color:rgba(245,158,11,0.75);background:rgba(120,53,15,0.45)" : ""}">
                     <div class="ah-card-top">
-                        <strong>🚨 Qəza · ${esc(f.tsh_no || "Ünvan")}</strong>
-                        <span class="ah-badge red">AKTİV</span>
+                        <strong>${isFo ? "🟠 FO Çəkildi" : "🔴 Qəza"} · ${esc(f.tsh_no || "Ünvan")}</strong>
+                        <span class="ah-badge ${isFo ? "pend" : "red"}">${isFo ? "OPTİKÇİDƏ" : "FO GÖZLƏYİR"}</span>
                     </div>
-                    <small style="color:#fca5a5">👤 ${esc(f.reported_by_name || f.reported_by || "Optikçi")} · 🕒 ${fmtTs(f.reported_at)}</small>
+                    <small style="color:${isFo ? "#fde68a" : "#fca5a5"}">👤 ${esc(f.reported_by_name || f.reported_by || "Optikçi")} · 🕒 ${fmtTs(f.reported_at)}</small>
                     <div style="font-size:11.5px;color:#f1f5f9">
                         <b>Material:</b> ${esc(f.needed_material || "—")}<br>
                         <b>Qeyd:</b> ${esc(cleanNote || "—")}
@@ -3991,8 +4205,8 @@
                     </div>
                     ${photoStrip}
                     <div class="ah-actions">
-                        <button class="saha-foot-btn" data-ah-fly-flt="${f.id}"><i class="fa-solid fa-location-dot"></i> Xəritədə göstər</button>
-                        ${rbac().can("opticActions") ? `<button class="saha-foot-btn primary" data-ah-res-flt="${f.id}"><i class="fa-solid fa-check-double"></i> Bərpa</button>` : ""}
+                        <button class="saha-foot-btn" data-ah-fly-flt="${f.id}"><i class="fa-solid fa-location-dot"></i> Göstər</button>
+                        <button class="saha-foot-btn ${isFo ? "primary" : "warn-btn"}" data-ah-res-flt="${f.id}"><i class="fa-solid ${isFo ? "fa-check-double" : "fa-bolt"}"></i> ${isFo ? "🟢 Hazırdır" : "🟠 FO çəkildi"}</button>
                     </div>
                 </div>`;
             }).join("");
@@ -4056,10 +4270,12 @@
         renderRefSurveyCard();
         renderLeftTree();
         if (rt.mode === "admin_home") renderAdminHome();
-        // Rol təyin olunan kimi (admin / pmo / view) push abunəsini yenilə və 🔔 düyməsini göstər
+        // Rol təyin olunan kimi (admin / pmo / view / optic) push abunəsini yenilə və 🔔 düyməsini göstər
         const npBtn = document.getElementById("ahNotifPermBtn");
         if (npBtn) npBtn.hidden = !rbac().can("viewHome");
-        if (rbac().can("viewHome") && typeof Notification !== "undefined" && Notification.permission === "granted") {
+        const optPushBtn = document.getElementById("sahaOpticPushBtn");
+        if (optPushBtn) optPushBtn.hidden = r !== "optic";
+        if ((rbac().can("viewHome") || r === "optic") && typeof Notification !== "undefined" && Notification.permission === "granted") {
             subscribeOfficePush(true);
         }
     }
@@ -4400,6 +4616,11 @@
             notifPermBtn.hidden = !rbac().can("viewHome");
             notifPermBtn.onclick = () => subscribeOfficePush(false);
         }
+        const optPushBtn = document.getElementById("sahaOpticPushBtn");
+        if (optPushBtn && typeof Notification !== "undefined") {
+            optPushBtn.hidden = rbac().getRole() !== "optic";
+            optPushBtn.onclick = () => subscribeOfficePush(false);
+        }
         // Push bildirişinə kliklənəndə birbaşa HOME Qəza/Təsdiq tabını aç
         if ("serviceWorker" in navigator) {
             navigator.serviceWorker.addEventListener("message", ev => {
@@ -4556,9 +4777,9 @@
             m.getCanvas().style.cursor = "";
             if (ed && ed.fromDb && rt.mode === "field" && rt.sahaSubmode === "exec") {
                 if (rbac().getRole() === "optic") {
-                    ed.editCount = (Number(ed.editCount) || 0) + 1;
-                    const left = Math.max(0, 2 - ed.editCount);
-                    notify(left > 0 ? `Mufta yeri yeniləndi (qalan redaktə haqqı: ${left})` : "Mufta yeri yeniləndi (son redaktə haqqı istifadə olundu)", "success");
+                    const cnt = incItemEditCount(ed);
+                    const left = Math.max(0, 2 - cnt);
+                    notify(left > 0 ? `Mufta yeri yeniləndi (bu nöqtə üçün qalan redaktə: ${left})` : "Mufta yeri yeniləndi (bu nöqtə üçün son redaktə istifadə olundu)", "success");
                     if (left === 0) { rt.editingId = null; }
                 }
                 syncDbUpdate(ed.id, {
