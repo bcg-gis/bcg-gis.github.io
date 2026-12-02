@@ -569,9 +569,9 @@
         addLyr({ id: "saha-draft-line", type: "line", source: "saha-draft-src", filter: ["==", ["geometry-type"], "LineString"], paint: { "line-color": "#fbbf24", "line-width": 3, "line-dasharray": [2, 1.2] } });
         addLyr({ id: "saha-draft-pts", type: "circle", source: "saha-draft-src", filter: ["==", ["geometry-type"], "Point"], paint: { "circle-radius": 5, "circle-color": "#fbbf24", "circle-stroke-width": 2, "circle-stroke-color": "#111827" } });
         addLyr({ id: "saha-edit-verts", type: "circle", source: "saha-verts-src", paint: { "circle-radius": 7.5, "circle-color": ["case", ["==", ["get", "active"], true], "#22c55e", "#ef4444"], "circle-stroke-width": 2.2, "circle-stroke-color": "#ffffff" } });
-        addLyr({ id: "saha-target-ring", type: "circle", source: "saha-target-src", minzoom: DETAIL_MIN_ZOOM, paint: { "circle-radius": 15, "circle-color": "rgba(34,197,94,0.2)", "circle-stroke-width": 2.5, "circle-stroke-color": "#4ade80" } });
-        addLyr({ id: "saha-target-dot", type: "circle", source: "saha-target-src", minzoom: DETAIL_MIN_ZOOM, paint: { "circle-radius": 5.5, "circle-color": "#22c55e", "circle-stroke-width": 2, "circle-stroke-color": "#ffffff" } });
-        addLyr({ id: "saha-target-lbl", type: "symbol", source: "saha-target-src", minzoom: DETAIL_MIN_ZOOM, layout: { "icon-image": ["get", "lblImg"], "icon-offset": [0, -24], "icon-allow-overlap": true } });
+        addLyr({ id: "saha-target-ring", type: "circle", source: "saha-target-src", paint: { "circle-radius": ["case", ["==", ["get", "active"], true], 15, 10], "circle-color": ["case", ["==", ["get", "active"], true], "rgba(34,197,94,0.22)", "rgba(56,189,248,0.18)"], "circle-stroke-width": ["case", ["==", ["get", "active"], true], 2.5, 1.8], "circle-stroke-color": ["case", ["==", ["get", "active"], true], "#4ade80", "#38bdf8"] } });
+        addLyr({ id: "saha-target-dot", type: "circle", source: "saha-target-src", paint: { "circle-radius": ["case", ["==", ["get", "active"], true], 6, 4.5], "circle-color": ["case", ["==", ["get", "active"], true], "#22c55e", "#0ea5e9"], "circle-stroke-width": 1.8, "circle-stroke-color": "#ffffff" } });
+        addLyr({ id: "saha-target-lbl", type: "symbol", source: "saha-target-src", minzoom: 11, layout: { "icon-image": ["get", "lblImg"], "icon-offset": [0, -22], "icon-allow-overlap": false } });
         // Aktiv optik qəzalar — 2 mərhələli rəng: 🔴 Qəza (#ef4444) → 🟠 FO çəkildi (#f59e0b)
         addLyr({ id: "saha-faults-line", type: "line", source: "saha-faults-line-src", paint: { "line-color": ["case", ["==", ["get", "stage"], "fo_pulled"], "#f59e0b", "#ef4444"], "line-width": 4, "line-dasharray": [2.2, 1.4] }, layout: { "line-cap": "round", "line-join": "round" } });
         addLyr({ id: "saha-faults-line-lbl", type: "symbol", source: "saha-faults-line-src", layout: { "symbol-placement": "line-center", "icon-image": ["get", "lblImg"], "icon-size": 0.82, "icon-allow-overlap": true, "icon-offset": [0, -10] } });
@@ -795,12 +795,26 @@
         }
         m.getSource("saha-verts-src").setData({ type: "FeatureCollection", features: vFeats });
 
-        // Active selected PMO sub-point target + adı (optikçidə gizli)
-        const sub = !isOptic ? getSubPoints(store.config.activePmoProjId, store.config.activeRayonId).find(s => String(s.id) === String(store.config.activeSubId)) : null;
-        m.getSource("saha-target-src").setData({
-            type: "FeatureCollection",
-            features: sub?.coords ? [{ type: "Feature", geometry: { type: "Point", coordinates: sub.coords }, properties: { lblImg: ensureLabelImg(`tgt_${sub.id}`, sub.label) } }] : []
-        });
+        // Sahə rejimində seçilmiş layihənin BÜTÜN PMO nöqtələri xəritədə görünsün (seçilmiş yaşıl, digərləri göy)
+        const targetFeats = [];
+        if (!isOptic && rt.mode === "field" && store.config.activePmoProjId && !String(store.config.activePmoProjId).startsWith("custom:")) {
+            const actSubId = String(store.config.activeSubId || "");
+            const rayonList = store.config.activeRayonId
+                ? getRayons(store.config.activePmoProjId).filter(r => String(r.id) === String(store.config.activeRayonId))
+                : getRayons(store.config.activePmoProjId);
+            rayonList.forEach(r => {
+                getSubPoints(store.config.activePmoProjId, r.id).forEach(s => {
+                    if (!s.coords) return;
+                    const isActSub = Boolean(actSubId && String(s.id) === actSubId);
+                    targetFeats.push({
+                        type: "Feature",
+                        geometry: { type: "Point", coordinates: s.coords },
+                        properties: { active: isActSub, lblImg: ensureLabelImg(`tgt_${isActSub ? "a_" : ""}${s.id}`, s.label, isActSub ? "#4ade80" : "#7dd3fc") }
+                    });
+                });
+            });
+        }
+        m.getSource("saha-target-src").setData({ type: "FeatureCollection", features: targetFeats });
 
         // Aktiv optik qəzalar: HOME Qəza tabında və Optikçidə HAMISI (🔴 Qəza + 🟠 FO çəkildi) görünür!
         const showActiveFaults = (isHome && activeAdminHomeTab === "daily") || (isOptic && rt.mode === "field");
@@ -925,8 +939,11 @@
             <aside class="saha-side" id="sahaSide">
                 <div class="saha-side-top">
                     <button class="saha-top-btn" id="sahaSideHideBtn" title="Sol paneli gizlət"><i class="fa-solid fa-angles-left"></i> Panel</button>
-                    <button class="saha-top-btn" id="sahaSideUndoBtn" disabled title="Silinən və ya dəyişdirilən son əməliyyatı geri qaytar"><i class="fa-solid fa-rotate-left"></i> Geri al</button>
-                    <button class="saha-top-btn" id="sahaOpticPushBtn" hidden style="flex:0 0 auto;padding:6px 9px" title="FO çəkildi bildirişini aktivləşdir"><i class="fa-solid fa-bell"></i></button>
+                    <button class="saha-top-btn" id="sahaSideUndoBtn" disabled title="Silinən və ya dəyişdirilən son əməliyyatı geri qaytar"><i class="fa-solid fa-rotate-left"></i></button>
+                    <button class="saha-top-btn" id="sahaSearchBtn" style="flex:0 0 auto;padding:6px 8px" title="Qlobal axtarış (Ctrl+K)"><i class="fa-solid fa-magnifying-glass"></i></button>
+                    <button class="saha-top-btn" id="sahaSunModeBtn" style="flex:0 0 auto;padding:6px 8px" title="Günəş / Tünd tema keçidi"><i class="fa-solid fa-sun"></i></button>
+                    <button class="saha-top-btn" id="sahaManualRefreshBtn" style="flex:0 0 auto;padding:6px 8px" title="Bazadan canlı yenilə"><i class="fa-solid fa-arrows-rotate"></i></button>
+                    <button class="saha-top-btn" id="sahaOpticPushBtn" hidden style="flex:0 0 auto;padding:6px 8px" title="FO çəkildi bildirişini aktivləşdir"><i class="fa-solid fa-bell"></i></button>
                 </div>
                 <div class="saha-submode-bar" id="sahaSubmodeBar">
                     <button class="saha-submode-btn active" data-saha-sub="exec" title="Gündəlik icra işləri">1) İcra</button>
@@ -982,6 +999,24 @@
                 </div>
             </div>
 
+            <div class="bcg-search-backdrop" id="bcgSearchModal" hidden>
+                <div class="bcg-search-dialog">
+                    <div class="bcg-search-head">
+                        <i class="fa-solid fa-magnifying-glass"></i>
+                        <input class="bcg-search-input" id="bcgSearchInput" placeholder="TŞ, Mufta, Layihə, Qəza, Mühəndis axtar..." autocomplete="off">
+                        <button class="bcg-search-close" id="bcgSearchClose" title="Bağla (Esc)">✕</button>
+                    </div>
+                    <div class="bcg-search-chips" id="bcgSearchChips">
+                        <button class="bcg-search-chip active" data-sf="all">Hamısı</button>
+                        <button class="bcg-search-chip" data-sf="mufta">Muftalar</button>
+                        <button class="bcg-search-chip" data-sf="fault">Qəzalar</button>
+                        <button class="bcg-search-chip" data-sf="item">Obyektlər</button>
+                        <button class="bcg-search-chip" data-sf="survey">Nöqtə Təyini</button>
+                    </div>
+                    <div class="bcg-search-list" id="bcgSearchList"></div>
+                </div>
+            </div>
+
             <div class="admin-home-top" id="adminHomeTop">
                 <div class="ah-tabs" id="ahTabs">
                     <button class="ah-tab" id="ahDrawerToggle" title="Siyahını aç/bağla"><i class="fa-solid fa-bars"></i></button>
@@ -990,12 +1025,20 @@
                     <button class="ah-tab" data-ahtab="pending"><i class="fa-solid fa-clipboard-check" style="color:#fbbf24"></i> Təsdiq <span class="ah-cnt" id="ahCntPend">0</span></button>
                     <button class="ah-tab" data-ahtab="daily"><i class="fa-solid fa-triangle-exclamation" style="color:#fca5a5"></i> Qəza / Gündəlik <span class="ah-cnt" id="ahCntFault">0</span></button>
                     <button class="ah-tab" data-ahtab="surveys" id="ahTabSurveys"><i class="fa-solid fa-compass-drafting" style="color:#38bdf8"></i> Nöqtə Təyini <span class="ah-cnt" id="ahCntSurvey">0</span></button>
+                    <button class="ah-tab" id="ahSearchBtn" title="Qlobal axtarış (Ctrl+K)"><i class="fa-solid fa-magnifying-glass"></i></button>
+                    <button class="ah-tab" id="ahSunModeBtn" title="Günəş / Tünd tema keçidi"><i class="fa-solid fa-sun"></i></button>
                     <button class="ah-tab" id="ahNotifPermBtn" hidden style="border-color:rgba(251,191,36,0.5);color:#fde68a" title="Səsli və ekran bildirişlərini aktiv et"><i class="fa-solid fa-bell"></i></button>
                     <button class="ah-tab" id="ahRefreshBtn" style="border-color:rgba(74,222,128,0.45);color:#4ade80" title="Bazadan yenilə"><i class="fa-solid fa-rotate"></i></button>
                 </div>
             </div>
 
             <aside class="admin-home-drawer" id="adminHomeDrawer">
+                <div class="ah-tools-bar" id="ahToolsBar">
+                    <button class="ah-tool-pill" id="ahOpenKpiBtn" title="Gündəlik/Aylıq KPI & Qəza SLA hesabatı"><i class="fa-solid fa-chart-column" style="color:#38bdf8"></i> Hesabat</button>
+                    <button class="ah-tool-pill" id="ahOpenTasksBtn" title="Sahə və Optikçi iş tapşırıqları"><i class="fa-solid fa-list-check" style="color:#a855f7"></i> Tapşırıq <span class="ah-pill-dot info" id="ahTasksDot" hidden>0</span></button>
+                    <button class="ah-tool-pill" id="ahOpenPermitsBtn" title="Qazıntı / Bələdiyyə / Azərişıq icazələri"><i class="fa-solid fa-road-barrier" style="color:#fbbf24"></i> İcazə <span class="ah-pill-dot warn" id="ahPermitsDot" hidden>0</span></button>
+                    <button class="ah-tool-pill" id="ahOpenAuditBtn" title="Audit jurnalı & tam ehtiyat nüsxə"><i class="fa-solid fa-shield-halved" style="color:#4ade80"></i> Audit</button>
+                </div>
                 <div class="ah-body" id="ahBody"></div>
             </aside>
             <input type="file" id="sahaKmzFileInp" accept=".kmz,.kml" hidden>
@@ -1223,23 +1266,137 @@
         }).join("")}</div>`;
     }
 
+    function getMuftaCapacity(objType) {
+        if (/48/.test(String(objType || ""))) return 48;
+        if (/12/.test(String(objType || ""))) return 12;
+        return 24;
+    }
+
+    function countSpliceUsedCores(splices) {
+        let used = 0;
+        (Array.isArray(splices) ? splices : []).forEach(sp => {
+            if (!sp || sp.state === "free") return;
+            const r = String(sp.range || "").trim();
+            const m = r.match(/^(\d+)\s*[-–]\s*(\d+)$/);
+            if (m) {
+                const a = Number(m[1]), b = Number(m[2]);
+                if (b >= a) used += (b - a + 1);
+            } else if (/^\d+$/.test(r)) {
+                used += 1;
+            }
+        });
+        return used;
+    }
+
+    function renderSpliceSummaryHtml(splices, objType) {
+        const list = Array.isArray(splices) ? splices.filter(x => x && (x.range || x.target)) : [];
+        const cap = getMuftaCapacity(objType);
+        const used = Math.min(cap, countSpliceUsedCores(list));
+        const free = Math.max(0, cap - used);
+        if (!list.length) {
+            return `<div class="bcg-splice-box" style="margin-top:6px">
+                <div style="display:flex;justify-content:space-between;align-items:center">
+                    <b style="font-size:11.5px;color:#38bdf8">🧵 Lif / Svarka Sxemi (${cap} lif)</b>
+                    <span class="bcg-splice-pill">${cap} boş</span>
+                </div>
+                <div style="font-size:11px;color:#94a3b8">Hələ lif bölgüsü daxil edilməyib.</div>
+            </div>`;
+        }
+        return `<div class="bcg-splice-box" style="margin-top:6px">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+                <b style="font-size:11.5px;color:#38bdf8">🧵 Lif / Svarka Sxemi (${cap} lif)</b>
+                <span class="bcg-splice-pill">${used} dolu · ${free} boş</span>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:3px">${list.map(sp => {
+                const isFree = sp.state === "free";
+                return `<div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;padding:3px 6px;border-radius:6px;background:rgba(30,41,59,0.55)">
+                    <span><b style="color:${isFree ? "#4ade80" : "#fbbf24"}">${esc(sp.range || "—")} lif</b> → ${esc(sp.target || (isFree ? "Ehtiyat" : "—"))}</span>
+                    <span style="font-size:10px;font-weight:700;color:${isFree ? "#4ade80" : "#67e8f9"}">${isFree ? "Ehtiyat" : "Aktiv"}</span>
+                </div>`;
+            }).join("")}</div>
+        </div>`;
+    }
+
+    function openMuftaSpliceEditorModal(muftaId) {
+        const it = store.items.find(x => x.id === muftaId);
+        if (!it) return;
+        const { text: origNote, meta } = unpackMuftaMeta(it.note);
+        const cap = getMuftaCapacity(it.objType);
+        const initRows = (Array.isArray(meta.splices) && meta.splices.length)
+            ? meta.splices.slice()
+            : [{ range: "1-4", target: meta.fedPoints || it.pointLabel || "", state: "used" }];
+
+        openModal(`🧵 Svarka / Lif Sxemi · ${it.name} (FO-${cap})`, `
+            <div style="font-size:11.5px;color:#94a3b8">Hər lif aralığının hansı nöqtəyə/TŞ-yə getdiyini yazın (məs. <b>1-4</b> → <b>34TŞ-002</b>).</div>
+            <div id="spRowsWrap" style="display:flex;flex-direction:column;gap:6px"></div>
+            <div style="display:flex;gap:6px">
+                <button class="saha-foot-btn" id="spAddRowBtn" type="button" style="flex:1"><i class="fa-solid fa-plus"></i> Sətir əlavə et</button>
+                <button class="saha-foot-btn primary" id="spSaveBtn" type="button" style="flex:1"><i class="fa-solid fa-floppy-disk"></i> Yadda saxla</button>
+            </div>`, body => {
+            const rowsWrap = body.querySelector("#spRowsWrap");
+            let curRows = initRows.map(r => ({ range: r.range || "", target: r.target || "", state: r.state || "used" }));
+            const drawRows = () => {
+                rowsWrap.innerHTML = curRows.map((r, i) => `
+                    <div class="bcg-splice-row" data-sp-idx="${i}">
+                        <input class="saha-sel sp-rng" value="${esc(r.range)}" placeholder="1-4">
+                        <input class="saha-sel sp-tgt" value="${esc(r.target)}" placeholder="TŞ / İstiqamət">
+                        <select class="saha-sel sp-st">
+                            <option value="used" ${r.state !== "free" ? "selected" : ""}>Aktiv</option>
+                            <option value="free" ${r.state === "free" ? "selected" : ""}>Ehtiyat</option>
+                        </select>
+                        <button class="saha-node-del sp-del" type="button" title="Sil"><i class="fa-solid fa-trash"></i></button>
+                    </div>`).join("");
+                rowsWrap.querySelectorAll(".bcg-splice-row").forEach(row => {
+                    const idx = Number(row.dataset.spIdx);
+                    row.querySelector(".sp-rng").oninput = e => { curRows[idx].range = e.target.value; };
+                    row.querySelector(".sp-tgt").oninput = e => { curRows[idx].target = e.target.value; };
+                    row.querySelector(".sp-st").onchange = e => { curRows[idx].state = e.target.value; };
+                    row.querySelector(".sp-del").onclick = () => { curRows.splice(idx, 1); drawRows(); };
+                });
+            };
+            drawRows();
+            body.querySelector("#spAddRowBtn").onclick = () => { curRows.push({ range: "", target: "", state: "used" }); drawRows(); };
+            body.querySelector("#spSaveBtn").onclick = () => {
+                const clean = curRows.map(r => ({ range: r.range.trim(), target: r.target.trim(), state: r.state })).filter(r => r.range || r.target);
+                const updatedNote = packMuftaMeta(origNote, { ...meta, splices: clean });
+                it.note = updatedNote;
+                if (it.fromDb) syncDbUpdate(it.id, { note: updatedNote });
+                logAudit("splice_update", "mufta", it.id, `${it.name} svarka sxemi yeniləndi (${clean.length} sətir)`);
+                saveStore();
+                document.getElementById("sahaKmzModal").hidden = true;
+                notify(`🧵 ${it.name} lif sxemi yadda saxlandı!`, "success");
+                openMuftaDetailCard(it.id);
+            };
+        });
+    }
+
     function openMuftaCompleteConfirmModal(muftaId) {
         const it = store.items.find(x => x.id === muftaId);
         if (!it || !rbac().can("opticActions")) return;
         const { text: origNote, meta } = unpackMuftaMeta(it.note);
+        const cap = getMuftaCapacity(it.objType);
         openModal(`✅ Mufta Hazırdır (Vuruldu) — ${it.name}`, `
             <div style="font-size:12px;color:#86efac;background:rgba(16,185,129,0.14);border:1px solid rgba(74,222,128,0.4);padding:7px 9px;border-radius:8px">
                 Yenidən konum atmağa ehtiyac yoxdur — mövcud GPS nöqtəsində tamamlanmış (BCG △) kimi qeyd olunacaq.
             </div>
             <div class="saha-field"><span>Kimə təhvil verildi (istəyə bağlı)</span><input class="saha-sel" id="mcHanded" value="${esc(it.handedTo || "")}" placeholder="Məs. Əli / Briqada 2"></div>
+            <div class="saha-field"><span>🧵 Lif / Svarka qeydi (FO-${cap} — istəyə bağlı)</span><input class="saha-sel" id="mcSpliceQuick" placeholder="Məs. 1-4: 34TŞ-002; 5-8: 34TŞ-005; 9-12: Ehtiyat"></div>
             <div class="saha-field"><span>Foto — svarka / qapalı foto (istəyə bağlı)</span><input type="file" id="mcPhotos" accept="image/*" multiple style="font-size:11.5px;color:#cbd5e1"></div>
-            <div class="saha-field"><span>Qeyd (istəyə bağlı)</span><input class="saha-sel" id="mcNote" placeholder="Lif sayı / qaynaq qeydi"></div>
+            <div class="saha-field"><span>Qeyd (istəyə bağlı)</span><input class="saha-sel" id="mcNote" placeholder="Əlavə qaynaq qeydi"></div>
             <button class="saha-foot-btn primary" id="mcConfirmBtn" style="width:100%"><i class="fa-solid fa-check-double"></i> ✓ Təsdiqlə — Hazırdır</button>`, body => {
             body.querySelector("#mcConfirmBtn").onclick = async () => {
                 const btn = body.querySelector("#mcConfirmBtn");
                 btn.disabled = true; btn.textContent = "Yenilənir...";
                 const handedTo = body.querySelector("#mcHanded").value.trim();
                 const doneNote = body.querySelector("#mcNote").value.trim();
+                const quickSp = body.querySelector("#mcSpliceQuick").value.trim();
+                const parsedSplices = quickSp ? quickSp.split(/[;\n]+/).map(s => {
+                    const parts = s.split(/[:→=]/);
+                    const range = (parts[0] || "").replace(/lif/i, "").trim();
+                    const target = (parts.slice(1).join(":") || "").trim();
+                    const state = /ehtiyat|boş|free/i.test(target) ? "free" : "used";
+                    return { range, target, state };
+                }).filter(x => x.range || x.target) : (meta.splices || []);
                 const newPhotos = await uploadPhotosList(body.querySelector("#mcPhotos").files, "optic-mufta");
                 const mergedPhotos = [...normalizePhotoUrls(it.photoUrls), ...newPhotos];
                 const nowIso = new Date().toISOString();
@@ -1249,7 +1406,8 @@
                     completedBy: rbac().getUserName(),
                     completedByEmail: rbac().getUserEmail(),
                     completedAt: nowIso,
-                    doneNote
+                    doneNote,
+                    splices: parsedSplices
                 });
                 it.workState = "done";
                 it.approvalStatus = "map_ok";
@@ -1266,6 +1424,7 @@
                     note: updatedNote
                 };
                 if (it.fromDb) syncDbUpdate(it.id, patch);
+                logAudit("mufta_complete", "mufta", it.id, `${it.name} tamamlandı (Optikçi: ${rbac().getUserName()})`);
                 saveStore();
                 document.getElementById("sahaKmzModal").hidden = true;
                 renderLeftTree();
@@ -1291,6 +1450,7 @@
         }
         const gmapsUrl = pt ? `https://www.google.com/maps?q=${pt[1].toFixed(6)},${pt[0].toFixed(6)}` : "#";
         const canComplete = waiting && rbac().can("opticActions");
+        const canEditSplice = rbac().can("opticActions") || rbac().can("verifyMap");
         const pStrip = renderPhotoStrip(it.photoUrls);
 
         openModal(`${waiting ? "⏳ İcrada olan Mufta" : "✅ İcra olunan Mufta"} · ${it.name}`, `
@@ -1307,15 +1467,18 @@
                     ${it.handedTo ? `<div><b>Təhvil verildi:</b> ${esc(it.handedTo)}</div>` : ""}
                     ${meta.doneNote ? `<div><b>Optikçi qeydi:</b> ${esc(meta.doneNote)}</div>` : ""}
                 ` : ""}
+                ${renderSpliceSummaryHtml(meta.splices, it.objType)}
                 ${pStrip}
             </div>
             <div style="display:flex;flex-direction:column;gap:7px;margin-top:6px">
                 ${pt ? `<a class="saha-foot-btn" href="${gmapsUrl}" target="_blank" rel="noopener" style="width:100%;text-decoration:none"><i class="fa-solid fa-diamond-turn-right" style="color:#38bdf8"></i> Google Maps-də yol göstər</a>` : ""}
                 ${canComplete ? `<button class="saha-foot-btn primary" id="mdCompleteBtn" style="width:100%;height:42px;font-size:13.5px"><i class="fa-solid fa-check-double"></i> ✓ Hazırdır (Vuruldu)</button>` : ""}
+                ${canEditSplice ? `<button class="saha-foot-btn" id="mdSpliceBtn" style="width:100%;border-color:rgba(56,189,248,0.45);color:#67e8f9"><i class="fa-solid fa-diagram-project"></i> 🧵 Svarka / Lif Sxemini Redaktə Et</button>` : ""}
                 ${canModifyItem(it) ? `<button class="saha-foot-btn" id="mdEditPosBtn" style="width:100%"><i class="fa-solid fa-pen"></i> Yerini / Adını düzəlt</button>` : ""}
             </div>`, body => {
             bindPhotoClicks(body);
             body.querySelector("#mdCompleteBtn")?.addEventListener("click", () => openMuftaCompleteConfirmModal(it.id));
+            body.querySelector("#mdSpliceBtn")?.addEventListener("click", () => openMuftaSpliceEditorModal(it.id));
             body.querySelector("#mdEditPosBtn")?.addEventListener("click", () => {
                 document.getElementById("sahaKmzModal").hidden = true;
                 selectItem(it.id, false, 0, true);
@@ -1387,6 +1550,7 @@
             }</div>` : "";
 
             wrap.innerHTML = `
+                ${renderMyTasksSidebarBlock("optic")}
                 ${foReadyHtml}
                 <div>
                     <div class="saha-node saha-node-proj active-proj" data-opt-toggle="waiting" style="border-left-color:#f59e0b">
@@ -1456,6 +1620,7 @@
                 }
                 openFaultDetailModal(row.dataset.optFoFlt);
             });
+            bindMyTasksSidebar(wrap);
             return;
         }
 
@@ -1519,60 +1684,88 @@
         }
 
         const fieldProjects = store.projects.filter(p => p.pmoId !== "optic_mufta" && p.name !== "Optik Muftalar");
+        const myFieldTasksHtml = rbac().getRole() === "field" ? renderMyTasksSidebarBlock("field") : "";
         if (!fieldProjects.length) {
-            wrap.innerHTML = `<div class="saha-tree-empty">Yuxarıdan <b>Layihə → Rayon → Nöqtə</b> seçin və sağ-aşağıdakı <b>+📍</b> düyməsi ilə işə başlayın.</div>`;
+            wrap.innerHTML = myFieldTasksHtml + `<div class="saha-tree-empty">Yuxarıdan <b>Layihə → Rayon → Nöqtə</b> seçin və sağ-aşağıdakı <b>+📍</b> düyməsi ilə işə başlayın.</div>`;
+            bindMyTasksSidebar(wrap);
             return;
         }
 
         const activeVal = String(store.config.activePmoProjId || "");
-        wrap.innerHTML = fieldProjects.map(prj => {
+        wrap.innerHTML = myFieldTasksHtml + fieldProjects.map(prj => {
             const pItems = store.items.filter(it => it.projectId === prj.id);
             const isAct = activeVal && (activeVal === String(prj.pmoId) || activeVal === `custom:${prj.id}`);
 
-            // Alt-qovluqları dinamik qruplaşdır — YALNIZ dolu olanlar görünsün!
-            const groups = new Map();
+            // 3-səviyyəli ağac: Layihə → Nöqtə / TŞ → Alt-qovluqlar → Obyektlər
+            const ptGroups = new Map();
             pItems.forEach(it => {
-                const sub = resolveSubGroup(it.objType, it.owner);
-                if (!groups.has(sub)) groups.set(sub, []);
-                groups.get(sub).push(it);
-            });
-            const orderedSubs = Array.from(groups.keys()).sort((a, b) => {
-                const ia = SUB_ORDER.indexOf(a), ib = SUB_ORDER.indexOf(b);
-                return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+                const ptKey = (it.pointLabel || "").trim() || "Ümumi nöqtə";
+                if (!ptGroups.has(ptKey)) ptGroups.set(ptKey, []);
+                ptGroups.get(ptKey).push(it);
             });
 
-            const subsHtml = prj.open !== false ? orderedSubs.map(subName => {
-                const list = groups.get(subName);
-                const first = list[0];
-                const isLineGroup = OBJ_META[first.objType]?.kind === "line";
-                const metric = isLineGroup
-                    ? `${Math.round(list.reduce((s, it) => s + lineMeters(it.coords), 0))} m`
-                    : `${list.length}`;
-                const visCnt = list.filter(it => it.visible !== false).length;
-                const allVis = visCnt === list.length;
-                const someVis = visCnt > 0 && visCnt < list.length;
-                const subIsOpen = Boolean(prj.subOpen && prj.subOpen[subName]); // standart yığılı (collapsed ▸)
+            const subsHtml = prj.open !== false ? Array.from(ptGroups.entries()).map(([ptName, ptList]) => {
+                const ptVisCnt = ptList.filter(it => it.visible !== false).length;
+                const ptAllVis = ptVisCnt === ptList.length;
+                const ptSomeVis = ptVisCnt > 0 && ptVisCnt < ptList.length;
+                const ptIsOpen = !(prj.ptOpen && prj.ptOpen[ptName] === false);
 
-                const itemsHtml = subIsOpen ? `<div class="saha-node-items">${list.map(it => {
-                    const extra = it.type === "line" ? ` — ${Math.round(lineMeters(it.coords))} m` : (it.type === "polygon" ? ` — ${Math.round(polyAreaM2(it.coords))} m²` : "");
-                    return `<div class="saha-node saha-node-itemrow ${rt.selectedId === it.id ? "selected" : ""}" data-item="${it.id}">
-                        <input type="checkbox" data-item-cb="${it.id}" ${it.visible !== false ? "checked" : ""}>
-                        ${inlineIconSvg(it.objType, it.owner)}
-                        <span class="saha-node-lbl">${esc(it.name)}${extra}</span>
-                        <button class="saha-node-del" data-item-del="${it.id}" title="Sil"><i class="fa-solid fa-trash"></i></button>
+                const groups = new Map();
+                ptList.forEach(it => {
+                    const sub = resolveSubGroup(it.objType, it.owner);
+                    if (!groups.has(sub)) groups.set(sub, []);
+                    groups.get(sub).push(it);
+                });
+                const orderedSubs = Array.from(groups.keys()).sort((a, b) => {
+                    const ia = SUB_ORDER.indexOf(a), ib = SUB_ORDER.indexOf(b);
+                    return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+                });
+
+                const ptSubsHtml = ptIsOpen ? `<div class="saha-node-sub">${orderedSubs.map(subName => {
+                    const list = groups.get(subName);
+                    const first = list[0];
+                    const isLineGroup = OBJ_META[first.objType]?.kind === "line";
+                    const metric = isLineGroup
+                        ? `${Math.round(list.reduce((s, it) => s + lineMeters(it.coords), 0))} m`
+                        : `${list.length}`;
+                    const visCnt = list.filter(it => it.visible !== false).length;
+                    const allVis = visCnt === list.length;
+                    const someVis = visCnt > 0 && visCnt < list.length;
+                    const subKey = `${ptName}||${subName}`;
+                    const subIsOpen = Boolean(prj.subOpen && prj.subOpen[subKey]);
+
+                    const itemsHtml = subIsOpen ? `<div class="saha-node-items">${list.map(it => {
+                        const extra = it.type === "line" ? ` — ${Math.round(lineMeters(it.coords))} m` : (it.type === "polygon" ? ` — ${Math.round(polyAreaM2(it.coords))} m²` : "");
+                        return `<div class="saha-node saha-node-itemrow ${rt.selectedId === it.id ? "selected" : ""}" data-item="${it.id}">
+                            <input type="checkbox" data-item-cb="${it.id}" ${it.visible !== false ? "checked" : ""}>
+                            ${inlineIconSvg(it.objType, it.owner)}
+                            <span class="saha-node-lbl">${esc(it.name)}${extra}</span>
+                            <button class="saha-node-del" data-item-del="${it.id}" title="Sil"><i class="fa-solid fa-trash"></i></button>
+                        </div>`;
+                    }).join("")}</div>` : "";
+
+                    return `<div>
+                        <div class="saha-node saha-node-subrow" data-sub-toggle="${prj.id}||${esc(ptName)}||${esc(subName)}">
+                            <span class="saha-caret">${subIsOpen ? "▾" : "▸"}</span>
+                            <input type="checkbox" data-sub-cb="${prj.id}||${esc(ptName)}||${esc(subName)}" ${allVis ? "checked" : ""} data-indet="${someVis ? "1" : "0"}">
+                            ${inlineIconSvg(first.objType, first.owner)}
+                            <span class="saha-node-lbl">${esc(subName)}</span>
+                            <span class="saha-sub-metric">${metric}</span>
+                            <button class="saha-node-del" data-sub-del="${prj.id}||${esc(ptName)}||${esc(subName)}" title="Alt-qovluğu sil"><i class="fa-solid fa-trash"></i></button>
+                        </div>
+                        ${itemsHtml}
                     </div>`;
                 }).join("")}</div>` : "";
 
                 return `<div>
-                    <div class="saha-node saha-node-subrow" data-sub-toggle="${prj.id}||${esc(subName)}">
-                        <span class="saha-caret">${subIsOpen ? "▾" : "▸"}</span>
-                        <input type="checkbox" data-sub-cb="${prj.id}||${esc(subName)}" ${allVis ? "checked" : ""} data-indet="${someVis ? "1" : "0"}">
-                        ${inlineIconSvg(first.objType, first.owner)}
-                        <span class="saha-node-lbl">${esc(subName)}</span>
-                        <span class="saha-sub-metric">${metric}</span>
-                        <button class="saha-node-del" data-sub-del="${prj.id}||${esc(subName)}" title="Alt-qovluğu sil"><i class="fa-solid fa-trash"></i></button>
+                    <div class="saha-node saha-node-subrow" data-pt-toggle="${prj.id}||${esc(ptName)}" style="background:rgba(15,23,42,0.58);border-left:2px solid #38bdf8" title="1x klik: Aç/Yığ · 2x klik: Nöqtəyə yaxınlaş">
+                        <span class="saha-caret">${ptIsOpen ? "▾" : "▸"}</span>
+                        <input type="checkbox" data-pt-cb="${prj.id}||${esc(ptName)}" ${ptAllVis ? "checked" : ""} data-indet="${ptSomeVis ? "1" : "0"}">
+                        <i class="fa-solid fa-location-dot" style="color:#38bdf8;font-size:12px"></i>
+                        <span class="saha-node-lbl">${esc(ptName)}</span>
+                        <span class="saha-sub-metric">${ptList.length}</span>
                     </div>
-                    ${itemsHtml}
+                    ${ptSubsHtml}
                 </div>`;
             }).join("") : "";
 
@@ -1594,6 +1787,7 @@
 
         // Indeterminate checkboxes
         wrap.querySelectorAll("[data-indet='1']").forEach(cb => { cb.indeterminate = true; });
+        bindMyTasksSidebar(wrap);
 
         // Bindings
         wrap.querySelectorAll("[data-prj-row]").forEach(row => row.onclick = e => {
@@ -1650,30 +1844,55 @@
             }
             closeEditWin(); saveStore(); selectItem(null); renderPickerDropdowns(); renderLeftTree(); refreshMap();
         });
+        const matchPt = (it, ptName) => ((it.pointLabel || "").trim() || "Ümumi nöqtə") === ptName;
+        wrap.querySelectorAll("[data-pt-toggle]").forEach(row => {
+            row.onclick = e => {
+                if (e.target.closest("input,button")) return;
+                const [pid, ptName] = row.dataset.ptToggle.split("||");
+                const p = store.projects.find(x => x.id === pid);
+                if (p) {
+                    p.ptOpen = p.ptOpen || {};
+                    p.ptOpen[ptName] = p.ptOpen[ptName] === false ? true : false;
+                    saveStore(); renderLeftTree();
+                }
+            };
+            row.ondblclick = e => {
+                if (e.target.closest("input,button")) return;
+                const [pid, ptName] = row.dataset.ptToggle.split("||");
+                flyToItemsList(store.items.filter(it => it.projectId === pid && matchPt(it, ptName)));
+            };
+        });
+        wrap.querySelectorAll("[data-pt-cb]").forEach(cb => cb.onchange = e => {
+            e.stopPropagation();
+            const [pid, ptName] = cb.dataset.ptCb.split("||");
+            store.items.filter(it => it.projectId === pid && matchPt(it, ptName)).forEach(it => { it.visible = cb.checked; });
+            saveStore(); refreshMap(); renderLeftTree();
+        });
         wrap.querySelectorAll("[data-sub-toggle]").forEach(row => row.onclick = e => {
             if (e.target.closest("input,button")) return;
-            const [pid, sub] = row.dataset.subToggle.split("||");
+            const [pid, ptName, sub] = row.dataset.subToggle.split("||");
             const p = store.projects.find(x => x.id === pid);
             if (p) {
                 p.subOpen = p.subOpen || {};
-                p.subOpen[sub] = !p.subOpen[sub];
+                const sk = `${ptName}||${sub}`;
+                p.subOpen[sk] = !p.subOpen[sk];
                 saveStore(); renderLeftTree();
             }
         });
         wrap.querySelectorAll("[data-sub-del]").forEach(b => b.onclick = e => {
             e.stopPropagation();
-            const [pid, sub] = b.dataset.subDel.split("||");
-            const subItems = store.items.filter(it => it.projectId === pid && resolveSubGroup(it.objType, it.owner) === sub);
+            const [pid, ptName, sub] = b.dataset.subDel.split("||");
+            const subItems = store.items.filter(it => it.projectId === pid && matchPt(it, ptName) && resolveSubGroup(it.objType, it.owner) === sub);
             if (!rbac().can("editMap") || subItems.some(it => !canModifyItem(it))) return notify("Təsdiqlənmiş və ya başqasının işini silmək olmaz", "warning");
-            if (!confirm(`"${sub}" alt-qovluğundakı bütün obyektlər silinsin?`)) return;
+            if (!confirm(`"${ptName} → ${sub}" alt-qovluğundakı bütün obyektlər silinsin?`)) return;
             pushUndo();
-            store.items = store.items.filter(it => !(it.projectId === pid && resolveSubGroup(it.objType, it.owner) === sub));
+            store.items = store.items.filter(it => !(it.projectId === pid && matchPt(it, ptName) && resolveSubGroup(it.objType, it.owner) === sub));
             closeEditWin(); saveStore(); selectItem(null); renderLeftTree(); refreshMap();
         });
         wrap.querySelectorAll("[data-sub-cb]").forEach(cb => cb.onchange = e => {
             e.stopPropagation();
-            const [pid, sub] = cb.dataset.subCb.split("||");
-            store.items.filter(it => it.projectId === pid && resolveSubGroup(it.objType, it.owner) === sub).forEach(it => { it.visible = cb.checked; });
+            const [pid, ptName, sub] = cb.dataset.subCb.split("||");
+            store.items.filter(it => it.projectId === pid && matchPt(it, ptName) && resolveSubGroup(it.objType, it.owner) === sub).forEach(it => { it.visible = cb.checked; });
             saveStore(); refreshMap(); renderLeftTree();
         });
         wrap.querySelectorAll("[data-item-cb]").forEach(cb => cb.onchange = e => {
@@ -2028,11 +2247,14 @@
         notify(`Əlavə edildi: ${item.name}`, "success");
     }
 
-    function openModal(title, html, onBind) {
+    function openModal(title, html, onBind, opts = {}) {
         document.getElementById("sahaModalTitle").textContent = title;
+        const modal = document.getElementById("sahaKmzModal");
+        const card = modal?.querySelector(".saha-modal-card");
+        if (card) card.style.width = opts?.wide ? "min(760px, 98vw)" : "min(460px, 100%)";
         const body = document.getElementById("sahaKmzBody");
         body.innerHTML = html;
-        document.getElementById("sahaKmzModal").hidden = false;
+        modal.hidden = false;
         if (onBind) onBind(body);
     }
 
@@ -2394,15 +2616,20 @@
         setTimeout(() => { if (el.parentNode) el.remove(); }, 10000);
     }
 
+    let pullInFlight = false;
     async function pullSupabaseFieldData() {
         const db = getDbApi();
-        if (!db || !navigator.onLine) return;
+        if (!db || !navigator.onLine || pullInFlight) return;
+        pullInFlight = true;
         try {
-            const [invRows, faultRows, allFaultRows, surveyRows] = await Promise.all([
+            const [invRows, faultRows, allFaultRows, surveyRows, taskRows, permitRows, auditRows] = await Promise.all([
                 db.fetchFieldInventory(null).catch(() => null),
                 db.fetchActiveOpticFaults().catch(() => null),
                 db.fetchAllOpticFaults ? db.fetchAllOpticFaults().catch(() => null) : Promise.resolve(null),
-                (rbac().can("viewSurvey") && db.fetchSiteSurveys) ? db.fetchSiteSurveys().catch(() => null) : Promise.resolve(null)
+                (rbac().can("viewSurvey") && db.fetchSiteSurveys) ? db.fetchSiteSurveys().catch(() => null) : Promise.resolve(null),
+                db.fetchFieldTasks ? db.fetchFieldTasks().catch(() => null) : Promise.resolve(null),
+                (rbac().can("viewHome") && db.fetchWorkPermits) ? db.fetchWorkPermits().catch(() => null) : Promise.resolve(null),
+                (rbac().can("viewHome") && db.fetchAuditLogs) ? db.fetchAuditLogs(200).catch(() => null) : Promise.resolve(null)
             ]);
             if (Array.isArray(invRows)) {
                 const localUnsynced = store.items.filter(it => !it.fromDb);
@@ -2476,13 +2703,31 @@
                 const dbSvIds = new Set(dbSv.map(x => x.id));
                 store.surveys = [...dbSv, ...localUnsyncedSv.filter(x => !dbSvIds.has(x.id))];
             }
+            if (Array.isArray(taskRows)) {
+                const dbTaskIds = new Set(taskRows.map(x => x.id));
+                const localTasks = (store.tasks || []).filter(x => x && !x.fromDb && !dbTaskIds.has(x.id));
+                store.tasks = [...taskRows.map(x => ({ ...x, fromDb: true })), ...localTasks];
+            }
+            if (Array.isArray(permitRows)) {
+                const dbPermIds = new Set(permitRows.map(x => x.id));
+                const localPerms = (store.permits || []).filter(x => x && !x.fromDb && !dbPermIds.has(x.id));
+                store.permits = [...permitRows.map(x => ({ ...x, fromDb: true })), ...localPerms];
+            }
+            if (Array.isArray(auditRows)) {
+                const dbAudIds = new Set(auditRows.map(x => x.id));
+                const localAud = (store.auditLogs || []).filter(x => x && !dbAudIds.has(x.id));
+                store.auditLogs = [...auditRows, ...localAud].slice(0, 300);
+            }
             saveStore();
+            updateHomeToolDots();
             renderPickerDropdowns();
             renderLeftTree();
             if (rt.mode === "admin_home") renderAdminHome();
             refreshMap();
         } catch (err) {
             console.warn("Supabase field pull xətası:", err);
+        } finally {
+            pullInFlight = false;
         }
     }
 
@@ -4446,6 +4691,16 @@
         // Rol təyin olunan kimi (admin / pmo / view / optic) push abunəsini yenilə və 🔔 düyməsini göstər
         const npBtn = document.getElementById("ahNotifPermBtn");
         if (npBtn) npBtn.hidden = !rbac().can("viewHome");
+        const manualRefBtn = document.getElementById("sahaManualRefreshBtn");
+        if (manualRefBtn) {
+            manualRefBtn.onclick = async () => {
+                const ico = manualRefBtn.querySelector("i");
+                if (ico) ico.classList.add("fa-spin");
+                await pullSupabaseFieldData();
+                if (ico) ico.classList.remove("fa-spin");
+                notify("Bazadan yeniləndi ✓", "info");
+            };
+        }
         const optPushBtn = document.getElementById("sahaOpticPushBtn");
         if (optPushBtn) optPushBtn.hidden = r !== "optic";
         if ((rbac().can("viewHome") || r === "optic") && typeof Notification !== "undefined" && Notification.permission === "granted") {
@@ -4789,6 +5044,16 @@
             notifPermBtn.hidden = !rbac().can("viewHome");
             notifPermBtn.onclick = () => subscribeOfficePush(false);
         }
+        const manualRefBtn = document.getElementById("sahaManualRefreshBtn");
+        if (manualRefBtn) {
+            manualRefBtn.onclick = async () => {
+                const ico = manualRefBtn.querySelector("i");
+                if (ico) ico.classList.add("fa-spin");
+                await pullSupabaseFieldData();
+                if (ico) ico.classList.remove("fa-spin");
+                notify("Bazadan yeniləndi ✓", "info");
+            };
+        }
         const optPushBtn = document.getElementById("sahaOpticPushBtn");
         if (optPushBtn && typeof Notification !== "undefined") {
             optPushBtn.hidden = rbac().getRole() !== "optic";
@@ -4979,10 +5244,713 @@
     window.setBcgWorkspaceMode = setWorkspaceMode;
     window.applySahaRoleUI = applySahaRoleUI;
 
+    /* ========================================================================
+       10) PREMIUM UX/UI MODULLARI:
+           #29 Günəş Rejimi · #8 Qlobal Axtarış · #10 Audit & Backup
+           #2 KPI & Qəza SLA Hesabatı · #13 Tapşırıq · #17 İcazə İzləməsi
+       ======================================================================== */
+    function applySunMode(enabled) {
+        const isSun = Boolean(enabled);
+        document.body.classList.toggle("saha-sun-mode", isSun);
+        try { localStorage.setItem("bcg_sun_mode", isSun ? "1" : "0"); } catch (_) {}
+        ["sahaSunModeBtn", "ahSunModeBtn"].forEach(id => {
+            const b = document.getElementById(id);
+            if (!b) return;
+            b.innerHTML = isSun ? `<i class="fa-solid fa-moon" style="color:#0284c7"></i>` : `<i class="fa-solid fa-sun" style="color:#fbbf24"></i>`;
+            b.title = isSun ? "Tünd temaya qayıt" : "Günəş (yüksək kontrast) rejiminə keç";
+        });
+    }
+
+    function toggleSunMode() {
+        const next = !document.body.classList.contains("saha-sun-mode");
+        applySunMode(next);
+        notify(next ? "☀️ Günəş rejimi aktivdir (yüksək kontrast)" : "🌙 Tünd şüşəli tema aktivdir", "info");
+    }
+
+    function logAudit(action, entityType, entityId, summary, details = {}) {
+        const entry = {
+            id: uid("aud"),
+            action: String(action || "update"),
+            entity_type: String(entityType || "item"),
+            entity_id: String(entityId || ""),
+            summary: String(summary || ""),
+            actor_email: rbac().getUserEmail(),
+            actor_name: rbac().getUserName(),
+            actor_role: rbac().getRole(),
+            details,
+            created_at: new Date().toISOString()
+        };
+        store.auditLogs = [entry, ...(store.auditLogs || [])].slice(0, 300);
+        saveStore();
+        const db = getDbApi();
+        if (db && navigator.onLine && db.insertAuditLog) {
+            db.insertAuditLog(entry).catch(() => {});
+        }
+    }
+
+    function updateHomeToolDots() {
+        const openTasks = (store.tasks || []).filter(t => t && t.status !== "done").length;
+        const tDot = document.getElementById("ahTasksDot");
+        if (tDot) {
+            tDot.hidden = openTasks === 0;
+            tDot.textContent = String(openTasks);
+        }
+        const nowMs = Date.now();
+        const alertPermits = (store.permits || []).filter(p => {
+            if (!p || !p.expiry_date || p.status === "closed") return false;
+            const diffDays = Math.ceil((new Date(p.expiry_date).getTime() - nowMs) / 86400000);
+            return diffDays <= 3;
+        }).length;
+        const pDot = document.getElementById("ahPermitsDot");
+        if (pDot) {
+            pDot.hidden = alertPermits === 0;
+            pDot.textContent = String(alertPermits);
+        }
+        const toolsBar = document.getElementById("ahToolsBar");
+        if (toolsBar) toolsBar.hidden = !rbac().can("viewHome");
+    }
+
+    /* --- #8 QLOBAL AXTARIŞ (SPOTLIGHT) --- */
+    let activeSearchCat = "all";
+    function openGlobalSearch() {
+        const modal = document.getElementById("bcgSearchModal");
+        const inp = document.getElementById("bcgSearchInput");
+        if (!modal || !inp) return;
+        modal.hidden = false;
+        inp.value = "";
+        renderGlobalSearchResults("");
+        setTimeout(() => inp.focus(), 40);
+    }
+
+    function closeGlobalSearch() {
+        const modal = document.getElementById("bcgSearchModal");
+        if (modal) modal.hidden = true;
+    }
+
+    function renderGlobalSearchResults(rawQuery) {
+        const listEl = document.getElementById("bcgSearchList");
+        if (!listEl) return;
+        const q = String(rawQuery || "").trim().toLowerCase();
+        const role = rbac().getRole();
+        const isOptic = role === "optic";
+        const hits = [];
+
+        const pushHit = (cat, icon, color, title, sub, onPick) => {
+            if (activeSearchCat !== "all" && activeSearchCat !== cat) return;
+            const hay = `${title} ${sub}`.toLowerCase();
+            if (q && !hay.includes(q)) return;
+            hits.push({ cat, icon, color, title, sub, onPick });
+        };
+
+        // 1) Muftalar
+        store.items.filter(isMuftaItemObj).forEach(it => {
+            const prj = store.projects.find(p => p.id === it.projectId);
+            const { meta } = unpackMuftaMeta(it.note);
+            const w = isWaitingMufta(it);
+            pushHit(
+                "mufta",
+                w ? "fa-hourglass-half" : "fa-plug",
+                w ? "#fbbf24" : "#4ade80",
+                `${it.name} · ${muftaBrandLabel(it.objType)}`,
+                `${prj?.name || "Optik Muftalar"} · ${meta.fedPoints || it.pointLabel || "—"} · ${w ? "Gözləyir" : "Hazır"}`,
+                () => { closeGlobalSearch(); openMuftaDetailCard(it.id); }
+            );
+        });
+
+        // 2) Aktiv & Arxiv Qəzalar
+        const seenF = new Set();
+        [...(store.faults || []), ...(store.opticFaultArchive || [])].forEach(f => {
+            if (!f || !f.id || seenF.has(f.id)) return;
+            seenF.add(f.id);
+            const stg = getFaultStage(f);
+            const stLbl = stg === "resolved" ? "🟢 Arxiv" : (stg === "fo_pulled" ? "🟠 FO çəkildi" : "🔴 Aktiv Qəza");
+            pushHit(
+                "fault",
+                "fa-triangle-exclamation",
+                stg === "resolved" ? "#4ade80" : (stg === "fo_pulled" ? "#fbbf24" : "#f87171"),
+                `${f.tsh_no || "Qəza"} · ${stLbl}`,
+                `${f.reported_by_name || f.reported_by || "Optikçi"} · ${f.needed_material || "—"}`,
+                () => {
+                    closeGlobalSearch();
+                    if (window.map && Number.isFinite(Number(f.lat)) && Number.isFinite(Number(f.lng))) {
+                        document.getElementById("adminHomeDrawer")?.classList.add("collapsed");
+                        if (rt.mode === "field") setSahaSideClosed(true);
+                        window.map.flyTo({ center: [Number(f.lng), Number(f.lat)], zoom: 18, duration: 650 });
+                    }
+                    if (f.status === "active") openFaultDetailModal(f.id);
+                }
+            );
+        });
+
+        // 3) Sahə Obyektləri (optikçiyə gizli)
+        if (!isOptic) {
+            store.items.filter(it => !isMuftaItemObj(it)).forEach(it => {
+                const prj = store.projects.find(p => p.id === it.projectId);
+                pushHit(
+                    "item",
+                    it.type === "line" ? "fa-route" : "fa-location-dot",
+                    "#38bdf8",
+                    `${it.name} · ${it.pointLabel || prj?.name || "Sahə"}`,
+                    `${prj?.name || "Ümumi"} · ${resolveSubGroup(it.objType, it.owner)} · ${it.createdByName || ""}`,
+                    () => {
+                        closeGlobalSearch();
+                        document.getElementById("adminHomeDrawer")?.classList.add("collapsed");
+                        if (rt.mode === "field") setSahaSideClosed(true);
+                        flyHomeToItem(it);
+                    }
+                );
+            });
+        }
+
+        // 4) Nöqtə Təyinləri (yalnız icazəsi olanlara)
+        if (rbac().can("viewSurvey")) {
+            (store.surveys || []).forEach(sv => {
+                pushHit(
+                    "survey",
+                    "fa-compass-drafting",
+                    "#22d3ee",
+                    `${sv.point_name} · ${sv.project_title || "Nöqtə Təyini"}`,
+                    `Optik: ${sv.optic_source || "—"} · ${sv.created_by_name || ""}`,
+                    () => {
+                        closeGlobalSearch();
+                        document.getElementById("adminHomeDrawer")?.classList.add("collapsed");
+                        if (rt.mode === "field") setSahaSideClosed(true);
+                        flyToSurvey(sv);
+                    }
+                );
+            });
+        }
+
+        const shown = hits.slice(0, 40);
+        if (!shown.length) {
+            listEl.innerHTML = `<div style="padding:20px;text-align:center;color:#94a3b8;font-size:12px">Uyğun nəticə tapılmadı.</div>`;
+            return;
+        }
+        listEl.innerHTML = shown.map((h, i) => `
+            <div class="bcg-search-item" data-sr-idx="${i}">
+                <span class="bcg-search-ico" style="color:${h.color}"><i class="fa-solid ${h.icon}"></i></span>
+                <div class="bcg-search-meta">
+                    <div class="bcg-search-title">${esc(h.title)}</div>
+                    <div class="bcg-search-sub">${esc(h.sub)}</div>
+                </div>
+                <i class="fa-solid fa-arrow-right" style="color:#64748b;font-size:11px"></i>
+            </div>`).join("");
+        listEl.querySelectorAll("[data-sr-idx]").forEach(row => {
+            row.onclick = () => shown[Number(row.dataset.srIdx)]?.onPick?.();
+        });
+    }
+
+    /* --- #2 GÜNDƏLİK / AYLIQ KPI & QƏZA SLA HESABATI --- */
+    function openKpiDashboardModal() {
+        let rangeDays = 30;
+        const renderKpi = body => {
+            const now = Date.now();
+            const cutoff = rangeDays > 0 ? (now - rangeDays * 86400000) : 0;
+            const inRange = iso => {
+                if (!cutoff) return true;
+                if (!iso) return false;
+                const t = new Date(iso).getTime();
+                return Number.isFinite(t) && t >= cutoff;
+            };
+
+            const itemsIn = store.items.filter(it => inRange(it.createdAt));
+            const fieldItems = itemsIn.filter(it => !isMuftaItemObj(it));
+            const doneMuftas = store.items.filter(it => {
+                if (!isMuftaItemObj(it) || isWaitingMufta(it)) return false;
+                const { meta } = unpackMuftaMeta(it.note);
+                return inRange(meta.completedAt || it.createdAt);
+            });
+            const allFaults = (store.opticFaultArchive || []).filter(f => f && inRange(f.reported_at));
+            const resolvedFaults = allFaults.filter(f => f.status === "resolved");
+
+            let totalFoM = 0, totalPoles = 0, totalDigM = 0;
+            const engMap = new Map();
+            fieldItems.forEach(it => {
+                const who = it.createdByName || it.createdBy || "Mühəndis";
+                const rec = engMap.get(who) || { name: who, foM: 0, poles: 0, digM: 0, count: 0 };
+                rec.count += 1;
+                if (it.type === "line" && /^cable/i.test(it.objType || "")) {
+                    const m = Math.round(lineMeters(it.coords));
+                    totalFoM += m; rec.foM += m;
+                } else if (it.type === "line" && /(trench|hdd)/i.test(it.objType || "")) {
+                    const m = Math.round(lineMeters(it.coords));
+                    totalDigM += m; rec.digM += m;
+                } else if (/^pole/i.test(it.objType || "")) {
+                    totalPoles += 1; rec.poles += 1;
+                }
+                engMap.set(who, rec);
+            });
+
+            const optMap = new Map();
+            doneMuftas.forEach(it => {
+                const { meta } = unpackMuftaMeta(it.note);
+                const who = meta.completedBy || it.createdByName || "Optikçi";
+                const rec = optMap.get(who) || { name: who, m12: 0, m24: 0, m48: 0, faults: 0 };
+                if (/48/.test(it.objType || "")) rec.m48 += 1;
+                else if (/12/.test(it.objType || "")) rec.m12 += 1;
+                else rec.m24 += 1;
+                optMap.set(who, rec);
+            });
+            resolvedFaults.forEach(f => {
+                const who = f.resolved_by_name || f.resolved_by || "Optikçi";
+                const rec = optMap.get(who) || { name: who, m12: 0, m24: 0, m48: 0, faults: 0 };
+                rec.faults += 1;
+                optMap.set(who, rec);
+            });
+
+            // Qəza SLA (orta bərpa müddəti)
+            let slaSumMin = 0, slaCnt = 0;
+            resolvedFaults.forEach(f => {
+                if (f.reported_at && f.resolved_at) {
+                    const diffMin = (new Date(f.resolved_at).getTime() - new Date(f.reported_at).getTime()) / 60000;
+                    if (Number.isFinite(diffMin) && diffMin >= 0 && diffMin < 100000) {
+                        slaSumMin += diffMin; slaCnt += 1;
+                    }
+                }
+            });
+            const avgSlaMin = slaCnt ? Math.round(slaSumMin / slaCnt) : 0;
+            const avgSlaTxt = slaCnt ? (avgSlaMin >= 60 ? `${(avgSlaMin / 60).toFixed(1)} saat` : `${avgSlaMin} dəq`) : "—";
+
+            const engRows = Array.from(engMap.values()).sort((a, b) => b.foM - a.foM);
+            const optRows = Array.from(optMap.values()).sort((a, b) => (b.m12 + b.m24 + b.m48 + b.faults) - (a.m12 + a.m24 + a.m48 + a.faults));
+
+            body.innerHTML = `
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+                    <div class="bcg-range-pills">
+                        <button class="bcg-range-pill ${rangeDays === 1 ? "active" : ""}" data-kpi-d="1">Bugün</button>
+                        <button class="bcg-range-pill ${rangeDays === 7 ? "active" : ""}" data-kpi-d="7">7 Gün</button>
+                        <button class="bcg-range-pill ${rangeDays === 30 ? "active" : ""}" data-kpi-d="30">30 Gün</button>
+                        <button class="bcg-range-pill ${rangeDays === 0 ? "active" : ""}" data-kpi-d="0">Hamısı</button>
+                    </div>
+                    <button class="saha-foot-btn primary" id="kpiCsvBtn" style="height:30px;padding:0 12px;font-size:11.5px"><i class="fa-solid fa-file-excel"></i> Excel (CSV)</button>
+                </div>
+                <div class="bcg-kpi-grid">
+                    <div class="bcg-kpi-card"><div class="bcg-kpi-val">${totalFoM.toLocaleString()} m</div><div class="bcg-kpi-lbl">Çəkilən FO Kabel</div></div>
+                    <div class="bcg-kpi-card green"><div class="bcg-kpi-val">${totalPoles} əd · ${totalDigM} m</div><div class="bcg-kpi-lbl">Dirək · Qazıntı</div></div>
+                    <div class="bcg-kpi-card amber"><div class="bcg-kpi-val">${doneMuftas.length}</div><div class="bcg-kpi-lbl">Vurulan Mufta</div></div>
+                    <div class="bcg-kpi-card red"><div class="bcg-kpi-val">${resolvedFaults.length}/${allFaults.length} · ${avgSlaTxt}</div><div class="bcg-kpi-lbl">Qəza Bərpası · Orta SLA</div></div>
+                </div>
+                <div style="font-size:12px;font-weight:700;color:#38bdf8;margin-top:4px">👷 İş İcraçıları (Sahə Mühəndisləri)</div>
+                <div class="bcg-table-wrap">
+                    <table class="bcg-data-table">
+                        <thead><tr><th>İcraçı</th><th>FO Kabel (m)</th><th>Dirək</th><th>Qazıntı (m)</th><th>Obyekt</th></tr></thead>
+                        <tbody>${engRows.length ? engRows.map(r => `<tr><td><b>${esc(r.name)}</b></td><td>${r.foM} m</td><td>${r.poles}</td><td>${r.digM} m</td><td>${r.count}</td></tr>`).join("") : `<tr><td colspan="5" style="text-align:center;color:#94a3b8">Seçilmiş aralıqda sahə qeydi yoxdur</td></tr>`}</tbody>
+                    </table>
+                </div>
+                <div style="font-size:12px;font-weight:700;color:#4ade80;margin-top:4px">🔧 Optikçilər (Mufta & Qəza Bərpası)</div>
+                <div class="bcg-table-wrap">
+                    <table class="bcg-data-table">
+                        <thead><tr><th>Optikçi</th><th>FO-12</th><th>FO-24</th><th>FO-48</th><th>Cəmi Mufta</th><th>Həll Olunan Qəza</th></tr></thead>
+                        <tbody>${optRows.length ? optRows.map(r => `<tr><td><b>${esc(r.name)}</b></td><td>${r.m12}</td><td>${r.m24}</td><td>${r.m48}</td><td><b>${r.m12 + r.m24 + r.m48}</b></td><td style="color:#4ade80"><b>${r.faults}</b></td></tr>`).join("") : `<tr><td colspan="6" style="text-align:center;color:#94a3b8">Seçilmiş aralıqda optikçi qeydi yoxdur</td></tr>`}</tbody>
+                    </table>
+                </div>`;
+
+            body.querySelectorAll("[data-kpi-d]").forEach(b => b.onclick = () => {
+                rangeDays = Number(b.dataset.kpiD);
+                renderKpi(body);
+            });
+            body.querySelector("#kpiCsvBtn").onclick = () => {
+                const csvRows = [
+                    ["Rol", "Ad", "FO Kabel (m)", "Direk", "Qazinti (m)", "FO-12", "FO-24", "FO-48", "Hell olunan qeza"],
+                    ...engRows.map(r => ["Muhendis", r.name, r.foM, r.poles, r.digM, 0, 0, 0, 0]),
+                    ...optRows.map(r => ["Optikci", r.name, 0, 0, 0, r.m12, r.m24, r.m48, r.faults])
+                ];
+                const csv = "\uFEFF" + csvRows.map(r => r.map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
+                const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+                const a = document.createElement("a");
+                a.href = URL.createObjectURL(blob);
+                a.download = `BCG_KPI_Hesabat_${new Date().toISOString().slice(0, 10)}.csv`;
+                a.click();
+                notify("📊 KPI Hesabatı CSV (Excel) olaraq endirildi!", "success");
+            };
+        };
+        openModal("📊 BCG GIS — KPI & Qəza SLA Hesabatı", "", renderKpi, { wide: true });
+    }
+
+    /* --- #10 AUDİT JURNALI & TAM EHTİYAT NÜSXƏ (BACKUP) --- */
+    function openAuditBackupModal() {
+        const canAdmin = rbac().can("verifyMap");
+        const logs = (store.auditLogs || []).slice(0, 120);
+        openModal("🛡️ Audit Jurnalı & Ehtiyat Nüsxə (Backup)", `
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+                <button class="saha-foot-btn primary" id="audExportJsonBtn" style="flex:1"><i class="fa-solid fa-download"></i> Tam Backup Endir (.json)</button>
+                ${canAdmin ? `<label class="saha-foot-btn" style="flex:1;cursor:pointer"><i class="fa-solid fa-upload"></i> Backup Geri Yüklə<input type="file" id="audImportJsonInp" accept=".json" hidden></label>` : ""}
+            </div>
+            <div style="font-size:11.5px;color:#94a3b8">Son ${logs.length} əməliyyat (əlavə etmə, redaktə, təsdiq, mufta, tapşırıq):</div>
+            <div class="bcg-table-wrap" style="max-height:52vh;overflow-y:auto">
+                <table class="bcg-data-table">
+                    <thead><tr><th>Tarix</th><th>İstifadəçi</th><th>Əməliyyat</th><th>Təsvir</th></tr></thead>
+                    <tbody>${logs.length ? logs.map(l => `<tr>
+                        <td style="white-space:nowrap;color:#94a3b8">${fmtTs(l.created_at)}</td>
+                        <td><b>${esc(l.actor_name || l.actor_email || "—")}</b></td>
+                        <td><span class="ah-chip">${esc(l.action || "—")}</span></td>
+                        <td>${esc(l.summary || "—")}</td>
+                    </tr>`).join("") : `<tr><td colspan="4" style="text-align:center;color:#94a3b8;padding:16px">Hələ audit qeydi yoxdur.</td></tr>`}</tbody>
+                </table>
+            </div>`, body => {
+            body.querySelector("#audExportJsonBtn").onclick = () => {
+                const snap = {
+                    exportedAt: new Date().toISOString(),
+                    version: "bcg-gis-backup-v1",
+                    projects: store.projects || [],
+                    items: store.items || [],
+                    faults: store.opticFaultArchive || store.faults || [],
+                    surveys: store.surveys || [],
+                    tasks: store.tasks || [],
+                    permits: store.permits || [],
+                    auditLogs: store.auditLogs || []
+                };
+                const blob = new Blob([JSON.stringify(snap, null, 2)], { type: "application/json" });
+                const a = document.createElement("a");
+                a.href = URL.createObjectURL(blob);
+                a.download = `BCG_GIS_Backup_${new Date().toISOString().slice(0, 10)}.json`;
+                a.click();
+                logAudit("backup_export", "system", "all", "Tam JSON ehtiyat nüsxəsi endirildi");
+                notify("🛡️ Tam Backup (.json) endirildi!", "success");
+            };
+            body.querySelector("#audImportJsonInp")?.addEventListener("change", async e => {
+                const f = e.target.files?.[0];
+                if (!f) return;
+                try {
+                    const txt = await f.text();
+                    const parsed = JSON.parse(txt);
+                    if (!Array.isArray(parsed.items)) throw new Error("Yanlış backup faylı");
+                    if (!confirm(`Backup faylından ${parsed.items.length} obyekt, ${(parsed.surveys || []).length} nöqtə təyini lokal bazaya bərpa olunsun?`)) return;
+                    if (Array.isArray(parsed.projects)) store.projects = parsed.projects;
+                    if (Array.isArray(parsed.items)) store.items = parsed.items;
+                    if (Array.isArray(parsed.surveys)) store.surveys = parsed.surveys;
+                    if (Array.isArray(parsed.tasks)) store.tasks = parsed.tasks;
+                    if (Array.isArray(parsed.permits)) store.permits = parsed.permits;
+                    saveStore();
+                    renderLeftTree(); renderAdminHome(); refreshMap();
+                    notify("✅ Backup uğurla bərpa olundu!", "success");
+                } catch (err) {
+                    notify("Backup oxunmadı: " + (err?.message || err), "warning");
+                }
+            });
+        }, { wide: true });
+    }
+
+    /* --- #13 İŞ TAPŞIRIĞI VER (TASK DISPATCH) --- */
+    function renderMyTasksSidebarBlock(roleKey) {
+        const myEmail = (rbac().getUserEmail() || "").toLowerCase();
+        const myTasks = (store.tasks || []).filter(t => {
+            if (!t || t.status === "done") return false;
+            if (t.assignee_email && t.assignee_email.toLowerCase() === myEmail) return true;
+            return t.target_role === roleKey;
+        });
+        if (!myTasks.length) return "";
+        return `<div style="margin-bottom:6px">
+            <div class="saha-node saha-node-proj active-proj" style="border-left-color:#a855f7;background:rgba(168,85,247,0.2)">
+                <i class="fa-solid fa-list-check" style="color:#d8b4fe"></i>
+                <span class="saha-node-lbl">📋 Tapşırıqlarım</span>
+                <span class="saha-sub-metric">${myTasks.length}</span>
+            </div>
+            <div class="saha-node-items">${myTasks.map(t => `
+                <div class="saha-node saha-node-itemrow" data-my-task="${esc(t.id)}" style="border-left:2px solid ${t.priority === "urgent" ? "#ef4444" : "#a855f7"}">
+                    <span>${t.priority === "urgent" ? "🔴" : "📋"}</span>
+                    <span class="saha-node-lbl">${esc(t.title)}${t.due_date ? ` (${esc(t.due_date)})` : ""}</span>
+                    <span class="saha-sub-metric" style="color:#4ade80">Bax</span>
+                </div>`).join("")}</div>
+        </div>`;
+    }
+
+    function bindMyTasksSidebar(wrap) {
+        wrap.querySelectorAll("[data-my-task]").forEach(row => row.onclick = () => {
+            const t = (store.tasks || []).find(x => x.id === row.dataset.myTask);
+            if (!t) return;
+            if (window.map && Number.isFinite(Number(t.lat)) && Number.isFinite(Number(t.lng))) {
+                setSahaSideClosed(true);
+                window.map.flyTo({ center: [Number(t.lng), Number(t.lat)], zoom: 17.5, duration: 650 });
+            }
+            openModal(`📋 Tapşırıq · ${t.title}`, `
+                <div style="font-size:12px;line-height:1.55">
+                    <div><b>Prioritet:</b> ${t.priority === "urgent" ? "<span style='color:#f87171;font-weight:700'>🔴 Təcili</span>" : "Normal"}</div>
+                    ${t.project_title ? `<div><b>Layihə / Nöqtə:</b> ${esc(t.project_title)}${t.point_name ? ` · ${esc(t.point_name)}` : ""}</div>` : ""}
+                    ${t.due_date ? `<div><b>Son tarix:</b> ${esc(t.due_date)}</div>` : ""}
+                    <div><b>Təyin edən:</b> ${esc(t.created_by_name || "Admin")} · <small style="color:#94a3b8">${fmtTs(t.created_at)}</small></div>
+                    ${t.description ? `<div style="margin-top:6px;padding:7px 9px;border-radius:8px;background:rgba(30,41,59,0.6)">${esc(t.description)}</div>` : ""}
+                </div>
+                <div class="saha-field"><span>İcra qeydi (istəyə bağlı)</span><input class="saha-sel" id="tkDoneNote" placeholder="Nə edildi?"></div>
+                <button class="saha-foot-btn primary" id="tkMarkDoneBtn" style="width:100%;height:40px"><i class="fa-solid fa-check-double"></i> ✓ İcra Olundu</button>`, body => {
+                body.querySelector("#tkMarkDoneBtn").onclick = async () => {
+                    const note = body.querySelector("#tkDoneNote").value.trim();
+                    const patch = {
+                        status: "done",
+                        completed_by: rbac().getUserName(),
+                        completed_at: new Date().toISOString(),
+                        complete_note: note
+                    };
+                    Object.assign(t, patch);
+                    const db = getDbApi();
+                    if (db && navigator.onLine && db.updateFieldTask) {
+                        db.updateFieldTask(t.id, patch).catch(() => {});
+                        db.triggerWebPush?.({
+                            kind: "pending",
+                            title: `✅ Tapşırıq İcra Olundu`,
+                            body: `${rbac().getUserName()}: ${t.title}`,
+                            url: "./?homeTab=projects",
+                            roles: ["admin"]
+                        });
+                    }
+                    logAudit("task_done", "task", t.id, `Tapşırıq icra olundu: ${t.title}`);
+                    saveStore(); updateHomeToolDots(); renderLeftTree();
+                    document.getElementById("sahaKmzModal").hidden = true;
+                    notify("✅ Tapşırıq icra olundu kimi qeyd edildi!", "success");
+                };
+            });
+        });
+    }
+
+    function openTasksModal() {
+        const canCreate = rbac().can("verifyMap");
+        const drawTasks = body => {
+            const tasks = (store.tasks || []).slice().sort((a, b) => (a.status === "done" ? 1 : 0) - (b.status === "done" ? 1 : 0));
+            body.innerHTML = `
+                ${canCreate ? `
+                <div style="border:1px solid rgba(168,85,247,0.35);background:rgba(88,28,135,0.18);border-radius:11px;padding:10px;display:flex;flex-direction:column;gap:7px">
+                    <b style="font-size:12px;color:#d8b4fe">➕ Yeni İş Tapşırığı Ver</b>
+                    <input class="saha-sel" id="ntTitle" placeholder="Tapşırıq başlığı * (məs. 34TŞ-004-də 2 dirək dəyiş)">
+                    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px">
+                        <select class="saha-sel" id="ntRole">
+                            <option value="field">👷 Sahə Mühəndisi</option>
+                            <option value="optic">🔧 Optikçi</option>
+                        </select>
+                        <select class="saha-sel" id="ntPrio">
+                            <option value="normal">Normal</option>
+                            <option value="urgent">🔴 Təcili</option>
+                        </select>
+                        <input class="saha-sel" id="ntDue" type="date" title="Son tarix">
+                    </div>
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+                        <input class="saha-sel" id="ntProj" placeholder="Layihə adı (istəyə bağlı)">
+                        <input class="saha-sel" id="ntPt" placeholder="Nöqtə / TŞ (istəyə bağlı)">
+                    </div>
+                    <input class="saha-sel" id="ntDesc" placeholder="Ətraflı izah / qeyd">
+                    <button class="saha-foot-btn primary" id="ntSaveBtn" style="width:100%"><i class="fa-solid fa-paper-plane"></i> Tapşırığı Göndər (Push ilə)</button>
+                </div>` : ""}
+                <div style="display:flex;flex-direction:column;gap:7px;max-height:46vh;overflow-y:auto">
+                    ${tasks.length ? tasks.map(t => {
+                        const isDone = t.status === "done";
+                        return `<div class="bcg-task-card ${isDone ? "done" : (t.priority === "urgent" ? "urgent" : "")}">
+                            <div class="ah-card-top">
+                                <strong>${isDone ? "✅" : (t.priority === "urgent" ? "🔴" : "📋")} ${esc(t.title)}</strong>
+                                <span class="ah-badge ${isDone ? "ok" : (t.priority === "urgent" ? "red" : "pend")}">${isDone ? "İcra olundu" : (t.target_role === "optic" ? "Optikçi" : "Sahə")}</span>
+                            </div>
+                            <small style="color:#94a3b8">${t.project_title ? `📁 ${esc(t.project_title)} · ` : ""}${t.due_date ? `📅 Son: ${esc(t.due_date)} · ` : ""}🕒 ${fmtTs(t.created_at)}</small>
+                            ${t.description ? `<div style="font-size:11.5px">${esc(t.description)}</div>` : ""}
+                            ${isDone ? `<small style="color:#86efac">✓ ${esc(t.completed_by || "İcraçı")} · ${fmtTs(t.completed_at)}${t.complete_note ? ` — ${esc(t.complete_note)}` : ""}</small>` : ""}
+                            <div class="ah-actions">
+                                ${Number.isFinite(Number(t.lat)) ? `<button class="saha-foot-btn" data-tk-fly="${t.id}"><i class="fa-solid fa-location-dot"></i> Göstər</button>` : ""}
+                                ${canCreate ? `<button class="saha-foot-btn danger-btn" data-tk-del="${t.id}"><i class="fa-solid fa-trash"></i></button>` : ""}
+                            </div>
+                        </div>`;
+                    }).join("") : `<div style="text-align:center;color:#94a3b8;padding:16px">Hələ iş tapşırığı yoxdur.</div>`}
+                </div>`;
+
+            body.querySelector("#ntSaveBtn")?.addEventListener("click", async () => {
+                const title = body.querySelector("#ntTitle").value.trim();
+                if (!title) return notify("Tapşırıq başlığını daxil edin", "warning");
+                const target_role = body.querySelector("#ntRole").value;
+                const priority = body.querySelector("#ntPrio").value;
+                const due_date = body.querySelector("#ntDue").value || "";
+                const project_title = body.querySelector("#ntProj").value.trim();
+                const point_name = body.querySelector("#ntPt").value.trim();
+                const description = body.querySelector("#ntDesc").value.trim();
+                const center = window.map ? window.map.getCenter() : null;
+                const row = {
+                    id: uid("tsk"),
+                    title, description, target_role, priority, due_date,
+                    project_title, point_name,
+                    lat: center ? Number(center.lat.toFixed(6)) : null,
+                    lng: center ? Number(center.lng.toFixed(6)) : null,
+                    status: "open",
+                    created_by: rbac().getUserEmail(),
+                    created_by_name: rbac().getUserName(),
+                    created_at: new Date().toISOString()
+                };
+                store.tasks = [row, ...(store.tasks || [])];
+                const db = getDbApi();
+                if (db && navigator.onLine && db.upsertFieldTask) {
+                    db.upsertFieldTask(row).then(() => { row.fromDb = true; }).catch(() => {});
+                    db.triggerWebPush?.({
+                        kind: priority === "urgent" ? "fault" : "pending",
+                        title: `${priority === "urgent" ? "🔴 TƏCİLİ TAPŞIRIQ" : "📋 Yeni Tapşırıq"}`,
+                        body: `${title}${due_date ? ` (Son: ${due_date})` : ""}`,
+                        url: "./",
+                        roles: [target_role]
+                    });
+                }
+                logAudit("task_create", "task", row.id, `Yeni tapşırıq (${target_role}): ${title}`);
+                saveStore(); updateHomeToolDots(); renderLeftTree();
+                notify("📋 Tapşırıq göndərildi!", "success");
+                drawTasks(body);
+            });
+            body.querySelectorAll("[data-tk-fly]").forEach(b => b.onclick = () => {
+                const t = (store.tasks || []).find(x => x.id === b.dataset.tkFly);
+                if (!t || !window.map) return;
+                document.getElementById("sahaKmzModal").hidden = true;
+                document.getElementById("adminHomeDrawer")?.classList.add("collapsed");
+                window.map.flyTo({ center: [Number(t.lng), Number(t.lat)], zoom: 17.5, duration: 650 });
+            });
+            body.querySelectorAll("[data-tk-del]").forEach(b => b.onclick = () => {
+                const id = b.dataset.tkDel;
+                if (!confirm("Tapşırıq silinsin?")) return;
+                store.tasks = (store.tasks || []).filter(x => x.id !== id);
+                getDbApi()?.deleteFieldTask?.(id).catch(() => {});
+                saveStore(); updateHomeToolDots(); drawTasks(body);
+            });
+        };
+        openModal("📋 İş Tapşırıqları (Sahə & Optikçi)", "", drawTasks, { wide: true });
+    }
+
+    /* --- #17 İCAZƏ & QAZINTI MÜDDƏTİ İZLƏMƏSİ --- */
+    function openPermitsModal() {
+        const canEdit = rbac().can("verifyMap");
+        const drawPermits = body => {
+            const nowMs = Date.now();
+            const permits = (store.permits || []).slice().sort((a, b) => String(a.expiry_date || "9999").localeCompare(String(b.expiry_date || "9999")));
+            body.innerHTML = `
+                ${canEdit ? `
+                <div style="border:1px solid rgba(251,191,36,0.35);background:rgba(120,53,15,0.18);border-radius:11px;padding:10px;display:flex;flex-direction:column;gap:7px">
+                    <b style="font-size:12px;color:#fde68a">➕ Yeni İcazə / Razılaşma Qeydi</b>
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+                        <input class="saha-sel" id="pmProj" placeholder="Layihə adı *">
+                        <input class="saha-sel" id="pmPt" placeholder="Nöqtə / Küçə / TŞ">
+                    </div>
+                    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px">
+                        <select class="saha-sel" id="pmAuth">
+                            <option value="Bələdiyyə">Bələdiyyə</option>
+                            <option value="Azərişıq">Azərişıq</option>
+                            <option value="AAYDA">AAYDA (Yol)</option>
+                            <option value="İcra Hakimiyyəti">İcra Hakimiyyəti</option>
+                            <option value="Digər">Digər</option>
+                        </select>
+                        <select class="saha-sel" id="pmType">
+                            <option value="Qazıntı">Qazıntı</option>
+                            <option value="Gizli keçid">Gizli keçid</option>
+                            <option value="Dirək istifadəsi">Dirək istifadəsi</option>
+                            <option value="KKS Quyu">KKS Quyu</option>
+                        </select>
+                        <select class="saha-sel" id="pmStatus">
+                            <option value="waiting">⏳ Gözləyir</option>
+                            <option value="approved">✅ Alındı</option>
+                            <option value="closed">🔒 Bağlandı</option>
+                        </select>
+                    </div>
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+                        <input class="saha-sel" id="pmNo" placeholder="İcazə nömrəsi (istəyə bağlı)">
+                        <input class="saha-sel" id="pmExp" type="date" title="Bitmə tarixi">
+                    </div>
+                    <input class="saha-sel" id="pmNote" placeholder="Qeyd">
+                    <button class="saha-foot-btn primary" id="pmSaveBtn" style="width:100%"><i class="fa-solid fa-floppy-disk"></i> İcazəni Yadda Saxla</button>
+                </div>` : ""}
+                <div style="display:flex;flex-direction:column;gap:7px;max-height:46vh;overflow-y:auto">
+                    ${permits.length ? permits.map(p => {
+                        const diffDays = p.expiry_date ? Math.ceil((new Date(p.expiry_date).getTime() - nowMs) / 86400000) : null;
+                        const isClosed = p.status === "closed";
+                        const isExpired = !isClosed && diffDays !== null && diffDays < 0;
+                        const isSoon = !isClosed && diffDays !== null && diffDays >= 0 && diffDays <= 3;
+                        const cls = isExpired ? "expired" : (isSoon ? "warn" : (p.status === "approved" ? "ok" : ""));
+                        const expLbl = isExpired ? `🔴 Müddəti bitib (${Math.abs(diffDays)} gün əvvəl)` : (isSoon ? `🟠 ${diffDays} gün qalıb!` : (p.expiry_date ? `📅 Bitmə: ${p.expiry_date}` : "Müddət göstərilməyib"));
+                        return `<div class="bcg-permit-card ${cls}">
+                            <div class="ah-card-top">
+                                <strong>🚧 ${esc(p.project_title)}${p.point_name ? ` · ${esc(p.point_name)}` : ""}</strong>
+                                <span class="ah-badge ${isExpired ? "red" : (isSoon || p.status === "waiting" ? "pend" : "ok")}">${esc(p.authority)} · ${esc(p.permit_type)}</span>
+                            </div>
+                            <small style="color:${isExpired ? "#fca5a5" : (isSoon ? "#fde68a" : "#94a3b8")}">${expLbl}${p.permit_no ? ` · № ${esc(p.permit_no)}` : ""}</small>
+                            ${p.note ? `<div style="font-size:11.5px">${esc(p.note)}</div>` : ""}
+                            ${canEdit ? `<div class="ah-actions">
+                                ${p.status !== "approved" ? `<button class="saha-foot-btn primary" data-pm-st="${p.id}||approved">✅ Alındı</button>` : ""}
+                                ${p.status !== "closed" ? `<button class="saha-foot-btn" data-pm-st="${p.id}||closed">🔒 Bağla</button>` : ""}
+                                <button class="saha-foot-btn danger-btn" data-pm-del="${p.id}"><i class="fa-solid fa-trash"></i></button>
+                            </div>` : ""}
+                        </div>`;
+                    }).join("") : `<div style="text-align:center;color:#94a3b8;padding:16px">Hələ icazə qeydi yoxdur.</div>`}
+                </div>`;
+
+            body.querySelector("#pmSaveBtn")?.addEventListener("click", () => {
+                const project_title = body.querySelector("#pmProj").value.trim();
+                if (!project_title) return notify("Layihə adını daxil edin", "warning");
+                const row = {
+                    id: uid("prm"),
+                    project_title,
+                    point_name: body.querySelector("#pmPt").value.trim(),
+                    authority: body.querySelector("#pmAuth").value,
+                    permit_type: body.querySelector("#pmType").value,
+                    status: body.querySelector("#pmStatus").value,
+                    permit_no: body.querySelector("#pmNo").value.trim(),
+                    expiry_date: body.querySelector("#pmExp").value || "",
+                    note: body.querySelector("#pmNote").value.trim(),
+                    created_by: rbac().getUserEmail(),
+                    created_by_name: rbac().getUserName(),
+                    created_at: new Date().toISOString()
+                };
+                store.permits = [row, ...(store.permits || [])];
+                getDbApi()?.upsertWorkPermit?.(row).then(() => { row.fromDb = true; }).catch(() => {});
+                logAudit("permit_add", "permit", row.id, `İcazə əlavə edildi: ${project_title} (${row.authority})`);
+                saveStore(); updateHomeToolDots();
+                notify("🚧 İcazə qeydi saxlandı!", "success");
+                drawPermits(body);
+            });
+            body.querySelectorAll("[data-pm-st]").forEach(b => b.onclick = () => {
+                const [id, st] = b.dataset.pmSt.split("||");
+                const p = (store.permits || []).find(x => x.id === id);
+                if (!p) return;
+                p.status = st;
+                getDbApi()?.upsertWorkPermit?.(p).catch(() => {});
+                logAudit("permit_status", "permit", id, `İcazə statusu: ${p.project_title} → ${st}`);
+                saveStore(); updateHomeToolDots(); drawPermits(body);
+            });
+            body.querySelectorAll("[data-pm-del]").forEach(b => b.onclick = () => {
+                const id = b.dataset.pmDel;
+                if (!confirm("İcazə qeydi silinsin?")) return;
+                store.permits = (store.permits || []).filter(x => x.id !== id);
+                getDbApi()?.deleteWorkPermit?.(id).catch(() => {});
+                saveStore(); updateHomeToolDots(); drawPermits(body);
+            });
+        };
+        openModal("🚧 İcazə & Qazıntı Müddətləri", "", drawPermits, { wide: true });
+    }
+
+    function bindPremiumToolsUI() {
+        applySunMode(localStorage.getItem("bcg_sun_mode") === "1");
+        document.getElementById("sahaSunModeBtn")?.addEventListener("click", toggleSunMode);
+        document.getElementById("ahSunModeBtn")?.addEventListener("click", toggleSunMode);
+        document.getElementById("sahaSearchBtn")?.addEventListener("click", openGlobalSearch);
+        document.getElementById("ahSearchBtn")?.addEventListener("click", openGlobalSearch);
+        document.getElementById("bcgSearchClose")?.addEventListener("click", closeGlobalSearch);
+        document.getElementById("bcgSearchModal")?.addEventListener("click", e => {
+            if (e.target.id === "bcgSearchModal") closeGlobalSearch();
+        });
+        document.getElementById("bcgSearchInput")?.addEventListener("input", e => renderGlobalSearchResults(e.target.value));
+        document.querySelectorAll("#bcgSearchChips .bcg-search-chip").forEach(ch => {
+            ch.onclick = () => {
+                activeSearchCat = ch.dataset.sf || "all";
+                document.querySelectorAll("#bcgSearchChips .bcg-search-chip").forEach(x => x.classList.toggle("active", x === ch));
+                renderGlobalSearchResults(document.getElementById("bcgSearchInput")?.value || "");
+            };
+        });
+        document.addEventListener("keydown", e => {
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+                e.preventDefault();
+                openGlobalSearch();
+            } else if (e.key === "Escape") {
+                closeGlobalSearch();
+            }
+        });
+        document.getElementById("ahOpenKpiBtn")?.addEventListener("click", openKpiDashboardModal);
+        document.getElementById("ahOpenTasksBtn")?.addEventListener("click", openTasksModal);
+        document.getElementById("ahOpenPermitsBtn")?.addEventListener("click", openPermitsModal);
+        document.getElementById("ahOpenAuditBtn")?.addEventListener("click", openAuditBackupModal);
+        updateHomeToolDots();
+    }
+
     function init() {
         document.body.dataset.workspaceMode = "status";
         buildDOM();
         bindEvents();
+        bindPremiumToolsUI();
         attachMapListeners();
         renderPickerDropdowns();
         renderLeftTree();
@@ -5011,10 +5979,34 @@
                 window.map.setPaintProperty("saha-faults-ring", "circle-opacity", pulseOn ? 0.45 : 0.18);
             } catch (_) {}
         }, 700);
-        // Ofis rolları (admin / pmo / view) üçün hər 15 saniyədə canlı yoxlama (Status və ya HOME-da olsa belə yeni qəza/təsdiq səsli düşsün!)
+        // BÜTÜN rollar (Optikçi, Sahə, Admin, PMO) üçün hər 8 saniyədə canlı dinamik yenilənmə!
         setInterval(() => {
-            if ((rt.mode === "admin_home" || rbac().can("viewHome")) && navigator.onLine) pullSupabaseFieldData();
-        }, 15000);
+            if (navigator.onLine && document.visibilityState !== "hidden") pullSupabaseFieldData();
+        }, 8000);
+        // Telefonda tətbiqə qayıdan kimi (WhatsApp / kilid ekranından sonra) dərhal yenilə!
+        document.addEventListener("visibilitychange", () => {
+            if (document.visibilityState === "visible" && navigator.onLine) pullSupabaseFieldData();
+        });
+        window.addEventListener("focus", () => {
+            if (navigator.onLine) pullSupabaseFieldData();
+        });
+        // Supabase Realtime (field_inventory + optic_faults) — 1 saniyə içində ani yenilənmə!
+        try {
+            const sbClient = getDbApi()?.getClient?.();
+            if (sbClient && typeof sbClient.channel === "function") {
+                let rtTimer = null;
+                const schedulePull = () => {
+                    clearTimeout(rtTimer);
+                    rtTimer = setTimeout(() => { if (navigator.onLine) pullSupabaseFieldData(); }, 450);
+                };
+                sbClient.channel("bcg-saha-live")
+                    .on("postgres_changes", { event: "*", schema: "public", table: "field_inventory" }, schedulePull)
+                    .on("postgres_changes", { event: "*", schema: "public", table: "optic_faults" }, schedulePull)
+                    .on("postgres_changes", { event: "*", schema: "public", table: "field_tasks" }, schedulePull)
+                    .on("postgres_changes", { event: "*", schema: "public", table: "work_permits" }, schedulePull)
+                    .subscribe();
+            }
+        } catch (_) {}
     }
 
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);

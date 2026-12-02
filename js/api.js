@@ -1226,6 +1226,58 @@ const api = (() => {
             unwrap(await client.from("push_subscriptions").delete().eq("endpoint", endpoint));
         },
 
+        getClient() {
+            return client;
+        },
+
+        async fetchAuditLogs(limit = 200) {
+            if (!client) return [];
+            return unwrap(await client.from("audit_logs").select("*").order("created_at", { ascending: false }).limit(limit)) || [];
+        },
+
+        async insertAuditLog(entry) {
+            if (!client || !entry?.id) return null;
+            return unwrap(await client.from("audit_logs").insert(entry).select().single());
+        },
+
+        async fetchFieldTasks() {
+            if (!client) return [];
+            return unwrap(await client.from("field_tasks").select("*").order("created_at", { ascending: false }).limit(300)) || [];
+        },
+
+        async upsertFieldTask(row) {
+            if (!client || !row?.id) return null;
+            return unwrap(await client.from("field_tasks").upsert(row, { onConflict: "id" }).select().single());
+        },
+
+        async updateFieldTask(id, patch) {
+            if (!client || !id) return null;
+            return unwrap(await client.from("field_tasks").update(patch).eq("id", id).select().single());
+        },
+
+        async deleteFieldTask(id) {
+            if (!client || !id) return;
+            unwrap(await client.from("field_tasks").delete().eq("id", id));
+        },
+
+        async fetchWorkPermits() {
+            if (!client) return [];
+            return unwrap(await client.from("work_permits").select("*").order("created_at", { ascending: false }).limit(300)) || [];
+        },
+
+        async upsertWorkPermit(row) {
+            if (!client || !row?.id) return null;
+            return unwrap(await client.from("work_permits").upsert({
+                ...row,
+                updated_at: new Date().toISOString()
+            }, { onConflict: "id" }).select().single());
+        },
+
+        async deleteWorkPermit(id) {
+            if (!client || !id) return;
+            unwrap(await client.from("work_permits").delete().eq("id", id));
+        },
+
         async triggerWebPush(payload) {
             if (!configured || !payload) return { ok: false, error: "Supabase konfiqurasiya olunmayıb" };
             try {

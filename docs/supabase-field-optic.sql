@@ -144,3 +144,78 @@ create policy "push_subscriptions_all" on public.push_subscriptions
     for all using (true) with check (true);
 
 grant all on public.push_subscriptions to anon, authenticated;
+
+-- 7) AUDİT JURNALI (audit_logs — Kim nə vaxt nəyi əlavə etdi / dəyişdi / sildi)
+create table if not exists public.audit_logs (
+    id text primary key,
+    action text not null,
+    entity_type text not null,
+    entity_id text,
+    summary text not null,
+    actor_email text,
+    actor_name text,
+    actor_role text,
+    details jsonb default '{}'::jsonb,
+    created_at timestamptz not null default now()
+);
+
+create index if not exists idx_audit_logs_created on public.audit_logs (created_at desc);
+alter table public.audit_logs enable row level security;
+drop policy if exists "audit_logs_all" on public.audit_logs;
+create policy "audit_logs_all" on public.audit_logs for all using (true) with check (true);
+grant all on public.audit_logs to anon, authenticated;
+
+-- 8) İŞ TAPŞIRIQLARI (field_tasks — Admin-dən sahə mühəndisi və optikçiyə tapşırıq)
+create table if not exists public.field_tasks (
+    id text primary key,
+    title text not null,
+    description text,
+    target_role text not null default 'field',
+    assignee_name text,
+    assignee_email text,
+    project_title text,
+    point_name text,
+    lat double precision,
+    lng double precision,
+    priority text not null default 'normal',
+    due_date text,
+    status text not null default 'open',
+    created_by text,
+    created_by_name text,
+    created_at timestamptz not null default now(),
+    completed_by text,
+    completed_at timestamptz,
+    complete_note text
+);
+
+create index if not exists idx_field_tasks_status on public.field_tasks (status, created_at desc);
+alter table public.field_tasks enable row level security;
+drop policy if exists "field_tasks_all" on public.field_tasks;
+create policy "field_tasks_all" on public.field_tasks for all using (true) with check (true);
+grant all on public.field_tasks to anon, authenticated;
+
+-- 9) İCAZƏ & QAZINTI MÜDDƏTLƏRİ (work_permits — Bələdiyyə / Azərişıq / AAYDA)
+create table if not exists public.work_permits (
+    id text primary key,
+    project_title text not null,
+    point_name text,
+    authority text not null default 'Bələdiyyə',
+    permit_type text not null default 'Qazıntı',
+    permit_no text,
+    status text not null default 'waiting',
+    issue_date text,
+    expiry_date text,
+    lat double precision,
+    lng double precision,
+    note text,
+    created_by text,
+    created_by_name text,
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_work_permits_expiry on public.work_permits (expiry_date);
+alter table public.work_permits enable row level security;
+drop policy if exists "work_permits_all" on public.work_permits;
+create policy "work_permits_all" on public.work_permits for all using (true) with check (true);
+grant all on public.work_permits to anon, authenticated;
