@@ -315,6 +315,10 @@ window.getStorageInfo = getStorageInfo;
 window.cleanAppStorage = cleanAppStorage;
 
 function toast(message, isError = false) {
+    // Sahə rejimində (mühəndis/optikçi) arxa plan PMO / Excel canlı yenilənmə bildirişləri göstərilməsin
+    if (document.body.dataset.workspaceMode === "field" && /pmo|google\s*sheets|canlı\s*yenil|cədvəl|bulud\s*reyestr|sinxronizasiya\s*olundu/i.test(String(message || ""))) {
+        return;
+    }
     const box = $("toasts");
     if (!box) return;
     // Turan bəy: ekranda ən çox son 2-3 əməliyyat görünsün, ekran tutulmasın

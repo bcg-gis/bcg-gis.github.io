@@ -119,9 +119,9 @@ body[data-workspace-mode="admin_home"] #legend {
 .admin-home-top {
     display: none;
     position: fixed;
-    top: 56px;
-    left: 68px;
-    right: 64px;
+    top: 52px;
+    left: 56px;
+    right: auto;
     z-index: 690;
     align-items: center;
     justify-content: flex-start;
@@ -134,49 +134,70 @@ body[data-workspace-mode="admin_home"] .admin-home-top {
     pointer-events: auto;
     display: flex;
     gap: 5px;
-    padding: 5px 7px;
-    border-radius: 12px;
-    background: rgba(15, 23, 42, 0.78);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    padding: 5px 8px;
+    border-radius: 0 0 12px 0;
+    background: rgba(10, 18, 32, 0.88);
+    backdrop-filter: blur(14px) saturate(135%);
+    -webkit-backdrop-filter: blur(14px) saturate(135%);
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    border-left: none;
+    border-top: none;
+    box-shadow: 0 8px 24px rgba(2, 6, 23, 0.48);
     flex-wrap: wrap;
     justify-content: flex-start;
 }
 .ah-tab {
-    height: 32px;
-    padding: 0 11px;
-    border-radius: 8px;
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    height: 33px;
+    padding: 0 12px;
+    border-radius: 9px;
+    border: 1px solid rgba(148, 163, 184, 0.16);
     background: rgba(30, 41, 59, 0.72);
-    color: #e2e8f0;
+    color: #cbd5e1;
     font-size: 12px;
     font-weight: 700;
     cursor: pointer;
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: 6px;
     white-space: nowrap;
+    transition: all 0.16s ease;
 }
-.ah-tab.active { background: #2563eb; border-color: #3b82f6; color: #fff; }
-.ah-tab .ah-cnt { padding: 1px 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.16); font-size: 10.5px; }
+.ah-tab:hover:not(.active) { background: rgba(51, 65, 85, 0.9); color: #fff; }
+.ah-tab.active {
+    background: linear-gradient(135deg, #2563eb, #1d4ed8);
+    border-color: rgba(96, 165, 250, 0.65);
+    color: #fff;
+    box-shadow: 0 4px 14px rgba(37, 99, 235, 0.36);
+}
+.ah-tab[data-ahtab="surveys"].active {
+    background: linear-gradient(135deg, #0891b2, #0284c7);
+    border-color: rgba(56, 189, 248, 0.65);
+    box-shadow: 0 4px 14px rgba(14, 165, 233, 0.36);
+}
+.ah-tab[data-ahtab="daily"].active {
+    background: linear-gradient(135deg, #dc2626, #b91c1c);
+    border-color: rgba(252, 165, 165, 0.55);
+    box-shadow: 0 4px 14px rgba(220, 38, 38, 0.36);
+}
+.ah-tab .ah-cnt { padding: 1px 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.18); font-size: 10.5px; }
 
 .admin-home-drawer {
     display: none;
     position: fixed;
-    top: 104px;
-    left: 68px;
-    bottom: 14px;
-    width: 310px;
-    max-width: 82vw;
+    top: 96px;
+    left: 56px;
+    bottom: 0;
+    width: 324px;
+    max-width: 84vw;
     z-index: 685;
-    border-radius: 12px;
-    background: rgba(15, 23, 42, 0.56);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-    border: 1px solid rgba(255, 255, 255, 0.15);
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+    border-radius: 0 12px 0 0;
+    background: rgba(10, 18, 32, 0.54);
+    backdrop-filter: blur(14px) saturate(135%);
+    -webkit-backdrop-filter: blur(14px) saturate(135%);
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    border-left: none;
+    border-bottom: none;
+    box-shadow: 10px 0 32px rgba(2, 6, 23, 0.48);
     color: #f1f5f9;
     flex-direction: column;
     overflow: hidden;
@@ -190,27 +211,39 @@ body[data-workspace-mode="admin_home"] .admin-home-drawer.collapsed { display: n
     display: flex;
     flex-direction: column;
     gap: 8px;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(148, 163, 184, 0.3) transparent;
 }
+.ah-body::-webkit-scrollbar { width: 5px; }
+.ah-body::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.3); border-radius: 999px; }
 .ah-card {
     background: rgba(15, 23, 42, 0.78);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    border-radius: 10px;
-    padding: 10px 11px;
+    border: 1px solid rgba(148, 163, 184, 0.18);
+    border-radius: 12px;
+    padding: 10px 12px;
     display: flex;
     flex-direction: column;
     gap: 6px;
+    box-shadow: 0 4px 16px rgba(2, 6, 23, 0.25);
+    transition: border-color 0.16s ease, transform 0.14s ease;
 }
-.ah-card.fault { border-color: rgba(239, 68, 68, 0.65); background: rgba(127, 29, 29, 0.55); }
-.ah-card.done-pmo { border-color: rgba(34, 197, 94, 0.5); border-left: 3px solid #22c55e; }
+.ah-card:hover { border-color: rgba(148, 163, 184, 0.34); }
+.ah-card.fault { border-color: rgba(239, 68, 68, 0.6); background: rgba(127, 29, 29, 0.52); }
+.ah-card.done-pmo { border-color: rgba(34, 197, 94, 0.45); border-left: 3.5px solid #22c55e; }
 .ah-card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; }
-.ah-card-top strong { font-size: 13px; color: #fff; }
-.ah-badge { padding: 2px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 700; white-space: nowrap; }
-.ah-badge.ok { background: rgba(34, 197, 94, 0.22); color: #4ade80; }
-.ah-badge.pend { background: rgba(245, 158, 11, 0.22); color: #fbbf24; }
-.ah-badge.red { background: rgba(239, 68, 68, 0.3); color: #fca5a5; }
+.ah-card-top strong { font-size: 13px; color: #f8fafc; }
+.ah-badge { padding: 2px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 700; white-space: nowrap; }
+.ah-badge.ok { background: rgba(16, 185, 129, 0.22); color: #4ade80; border: 1px solid rgba(74, 222, 128, 0.3); }
+.ah-badge.pend { background: rgba(245, 158, 11, 0.22); color: #fde68a; border: 1px solid rgba(251, 191, 36, 0.3); }
+.ah-badge.red { background: rgba(239, 68, 68, 0.28); color: #fca5a5; border: 1px solid rgba(248, 113, 113, 0.35); }
 .ah-chips { display: flex; flex-wrap: wrap; gap: 4px; }
-.ah-chip { padding: 2px 7px; border-radius: 6px; background: rgba(255, 255, 255, 0.08); font-size: 11px; color: #e2e8f0; }
-.ah-actions { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 2px; }
+.ah-chip { padding: 2px 7px; border-radius: 7px; background: rgba(30, 41, 59, 0.85); border: 1px solid rgba(148, 163, 184, 0.14); font-size: 11px; color: #e2e8f0; }
+.ah-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 3px; }
+body[data-user-role="optic"] .mm-add-fab {
+    background: linear-gradient(135deg, #f59e0b, #ea580c);
+    border-color: rgba(253, 230, 138, 0.72);
+    box-shadow: 0 10px 28px rgba(245, 158, 11, 0.42), 0 0 0 4px rgba(245, 158, 11, 0.14);
+}
 
 @media (max-width: 860px) {
     .admin-home-top { left: 8px; right: 8px; top: calc(var(--appbar-h, 48px) + env(safe-area-inset-top, 0px) + 46px); }
@@ -286,46 +319,65 @@ body[data-saha-submode="survey"] .saha-survey-manual {
     display: flex;
 }
 
-/* İcra zamanı oxunan (Read-Only) İlkin Sxem Məlumat Kartı */
+/* İcra zamanı oxunan (Read-Only) İlkin Sxem — Yuxarıda ensiz 1-sətirlik şüşə zolaq */
 .saha-ref-card {
     position: fixed;
-    right: 14px;
-    bottom: 84px;
-    width: min(330px, 88vw);
-    max-height: 52vh;
-    overflow-y: auto;
-    z-index: 695;
-    border-radius: 12px;
-    background: rgba(8, 25, 42, 0.88);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-    border: 1px solid rgba(34, 211, 238, 0.55);
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
-    color: #e2e8f0;
-    padding: 10px 12px;
-    font-size: 12px;
-    line-height: 1.45;
-}
-.saha-ref-card-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 6px;
-    padding-bottom: 6px;
-    margin-bottom: 6px;
-    border-bottom: 1px solid rgba(34, 211, 238, 0.25);
-}
-.saha-ref-card-head strong {
-    color: #67e8f9;
-    font-size: 12.5px;
-}
-
-/* Admin HOME-da Nöqtə Təyini xəritə redaktə paneli */
-.ah-survey-edit-bar {
-    position: fixed;
-    bottom: 18px;
+    top: 56px;
     left: 50%;
     transform: translateX(-50%);
+    max-width: min(760px, calc(100vw - 120px));
+    z-index: 695;
+    border-radius: 11px;
+    background: rgba(8, 25, 42, 0.86);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(34, 211, 238, 0.55);
+    box-shadow: 0 8px 26px rgba(2, 6, 23, 0.52);
+    color: #e2e8f0;
+    padding: 5px 10px;
+    font-size: 11.5px;
+    line-height: 1.35;
+}
+.saha-ref-strip {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: nowrap;
+}
+.saha-ref-strip-txt {
+    flex: 1;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.saha-ref-strip-txt strong { color: #67e8f9; }
+.saha-ref-detail {
+    margin-top: 7px;
+    padding-top: 7px;
+    border-top: 1px solid rgba(34, 211, 238, 0.25);
+    max-height: 42vh;
+    overflow-y: auto;
+}
+@media (max-width: 860px) {
+    .saha-ref-card {
+        top: calc(var(--appbar-h, 48px) + env(safe-area-inset-top, 0px) + 8px);
+        left: 60px;
+        right: 10px;
+        transform: none;
+        max-width: none;
+    }
+}
+
+/* Admin HOME-da xəritə redaktə paneli — YUXARI SAĞDA (heç vaxt alt material panelini və sol başlıqları ÖRTMÜR!) */
+.ah-survey-edit-bar {
+    position: fixed;
+    top: 58px;
+    right: 64px;
+    left: auto;
+    bottom: auto;
+    transform: none;
+    max-width: min(460px, calc(100vw - 80px));
     z-index: 710;
     display: flex;
     align-items: center;
@@ -333,12 +385,39 @@ body[data-saha-submode="survey"] .saha-survey-manual {
     padding: 7px 12px;
     border-radius: 12px;
     background: rgba(8, 25, 42, 0.92);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
     border: 1px solid rgba(34, 211, 238, 0.65);
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+    box-shadow: 0 10px 30px rgba(2, 6, 23, 0.58);
     color: #f8fafc;
     font-size: 12px;
     flex-wrap: wrap;
-    justify-content: center;
+    justify-content: flex-end;
+}
+.ah-survey-edit-bar[hidden] { display: none !important; }
+
+/* Canlı Qəza / Təsdiq Alert Banneri (səsli + kliklə birbaşa keçid) */
+.bcg-live-alert {
+    position: fixed;
+    top: 60px;
+    right: 16px;
+    z-index: 2400;
+    max-width: min(360px, calc(100vw - 24px));
+    padding: 11px 14px;
+    border-radius: 13px;
+    background: rgba(15, 23, 42, 0.95);
+    backdrop-filter: blur(14px);
+    border: 1.5px solid rgba(239, 68, 68, 0.75);
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65);
+    color: #f8fafc;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+    animation: sahaModalIn 0.2s ease-out;
+}
+.bcg-live-alert.pending-alert {
+    border-color: rgba(251, 191, 36, 0.75);
 }
 body[data-workspace-mode="admin_home"].ah-survey-editing .mm-add-fab,
 body[data-workspace-mode="admin_home"].ah-survey-editing .mm-arc-tools,

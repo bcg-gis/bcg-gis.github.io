@@ -1,5 +1,5 @@
-﻿/* BCG GIS — PWA Service Worker (v75) */
-const CACHE_NAME = "bcg-gis-pwa-v75";
+﻿/* BCG GIS — PWA Service Worker (v77) */
+const CACHE_NAME = "bcg-gis-pwa-v77";
 
 self.addEventListener("install", event => {
     self.skipWaiting();
