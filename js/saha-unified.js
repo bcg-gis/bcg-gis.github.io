@@ -3731,6 +3731,18 @@
             .slice()
             .sort((a, b) => String(a.createdAt || "").localeCompare(String(b.createdAt || "")));
         const activeFaults = (store.faults || []).filter(f => f && f.status === "active");
+        const resolvedFaults = (store.opticFaultArchive || [])
+            .filter(f => f && f.status === "resolved")
+            .slice()
+            .sort((a, b) => String(b.resolved_at || b.reported_at || "").localeCompare(String(a.resolved_at || a.reported_at || "")));
+        const seenResSet = new Set(Array.isArray(store.seenResolvedFaultIds) ? store.seenResolvedFaultIds : []);
+        const isUnseenResolved = f => {
+            if (!f || !f.id || seenResSet.has(f.id)) return false;
+            if (!f.resolved_at) return true;
+            const ageMs = Date.now() - new Date(f.resolved_at).getTime();
+            return !Number.isFinite(ageMs) || ageMs < 7 * 86400000;
+        };
+        const unseenResolved = resolvedFaults.filter(isUnseenResolved);
         const surveys = rbac().can("viewSurvey") ? (store.surveys || []) : [];
 
         const cP = document.getElementById("ahCntProj");
@@ -3739,8 +3751,10 @@
         const cSv = document.getElementById("ahCntSurvey");
         if (cP) cP.textContent = approvedProjs.length + donePmoProjs.length;
         if (cPend) cPend.textContent = pendingProjs.length;
-        if (cF) cF.textContent = activeFaults.length;
+        if (cF) cF.textContent = unseenResolved.length ? `${activeFaults.length} · +${unseenResolved.length}✓` : `${activeFaults.length}`;
         if (cSv) cSv.textContent = surveys.length;
+        const dailyTabEl = document.querySelector('#ahTabs .ah-tab[data-ahtab="daily"]');
+        if (dailyTabEl) dailyTabEl.classList.toggle("has-new-done", unseenResolved.length > 0);
 
         document.querySelectorAll("#ahTabs .ah-tab[data-ahtab]").forEach(t => t.classList.toggle("active", t.dataset.ahtab === activeAdminHomeTab));
 
@@ -4193,13 +4207,18 @@
                 }
             }
         } else {
+            store.homeOpen = store.homeOpen || { prj: {}, pt: {}, sub: {}, svPrj: {}, svPt: {}, mufta: true, muftaWaiting: true, mftNodes: {} };
+            store.homeOpen.flt = store.homeOpen.flt || { red: true, orange: true, done: false, logs: false };
+            const fltOpen = store.homeOpen.flt;
             const today = new Date().toISOString().slice(0, 10);
             const todayLogs = (store.journal || []).filter(j => j.date === today);
-            const faultCards = activeFaults.map(f => {
+            const redFaults = activeFaults.filter(f => getFaultStage(f) !== "fo_pulled");
+            const orangeFaults = activeFaults.filter(f => getFaultStage(f) === "fo_pulled");
+
+            const renderActiveFaultCard = f => {
                 const photoStrip = renderPhotoStrip(f.before_photos);
                 const { text: cleanNote, route: fRoute } = unpackFaultNote(f.note);
-                const stg = getFaultStage(f);
-                const isFo = stg === "fo_pulled";
+                const isFo = getFaultStage(f) === "fo_pulled";
                 const routeBadge = fRoute ? `<div style="color:#fbbf24;font-weight:700;font-size:11px;margin-top:2px">📏 Çəkiləcək xətt: ${Math.round(lineMeters(fRoute))} m</div>` : "";
                 return `<div class="ah-card fault" style="${isFo ? "border-color:rgba(245,158,11,0.75);background:rgba(120,53,15,0.45)" : ""}">
                     <div class="ah-card-top">
@@ -4218,15 +4237,107 @@
                         <button class="saha-foot-btn ${isFo ? "primary" : "warn-btn"}" data-ah-res-flt="${f.id}"><i class="fa-solid ${isFo ? "fa-check-double" : "fa-bolt"}"></i> ${isFo ? "🟢 Hazırdır" : "🟠 FO çəkildi"}</button>
                     </div>
                 </div>`;
-            }).join("");
-            const logCards = todayLogs.map(j => `<div class="ah-card">
-                <div class="ah-card-top"><strong>📋 ${esc(j.projectName)}</strong><span class="ah-badge ok">Gündəlik</span></div>
-                <small style="color:#94a3b8">👤 ${esc(j.engineer)} · 🕒 ${esc(j.time)}</small>
-                <div style="font-size:11.5px;color:#e2e8f0">${esc(j.materials || "—")}</div>
-            </div>`).join("");
-            body.innerHTML = (faultCards + logCards) || `<div style="color:#94a3b8;padding:14px">Aktiv qəza və ya gündəlik iş yoxdur.</div>`;
+            };
+
+            const renderResolvedFaultCard = f => {
+                const isNew = isUnseenResolved(f);
+                const { text: cleanNote } = unpackFaultNote(f.note);
+                const { clean: resNote } = unpackFaultStage(f.resolve_note);
+                const photos = [...(Array.isArray(f.before_photos) ? f.before_photos : []), ...(Array.isArray(f.after_photos) ? f.after_photos : [])];
+                const photoStrip = renderPhotoStrip(photos);
+                return `<div class="ah-card resolved-flt${isNew ? " ah-flt-pulse-green" : ""}">
+                    <div class="ah-card-top">
+                        <strong>🟢 ${esc(f.tsh_no || "Ünvan")}</strong>
+                        ${isNew ? `<span class="ah-new-pill">✨ YENİ</span>` : `<span class="ah-badge ok">Arxiv</span>`}
+                    </div>
+                    <small style="color:#86efac">
+                        ✅ Tamamladı: <b>${esc(f.resolved_by_name || f.resolved_by || "Optikçi")}</b> · 🕒 ${fmtTs(f.resolved_at)}<br>
+                        <span style="color:#94a3b8">🔴 Bildirdi: ${esc(f.reported_by_name || f.reported_by || "Optikçi")} · ${fmtTs(f.reported_at)}</span>
+                    </small>
+                    <div style="font-size:11.5px;color:#e2e8f0">
+                        ${cleanNote ? `<b>Qəza:</b> ${esc(cleanNote)}<br>` : ""}
+                        ${resNote ? `<b>Tamamlanma:</b> ${esc(resNote)}` : ""}
+                    </div>
+                    ${photoStrip}
+                    <div class="ah-actions">
+                        <button class="saha-foot-btn" data-ah-fly-arch-flt="${f.id}"><i class="fa-solid fa-location-dot"></i> Xəritədə bax</button>
+                        ${isNew ? `<button class="saha-foot-btn primary" data-ah-seen-flt="${f.id}"><i class="fa-solid fa-check"></i> Gördüm</button>` : ""}
+                    </div>
+                </div>`;
+            };
+
+            const redFolderHtml = `
+                <div>
+                    <div class="saha-node saha-node-proj${redFaults.length ? " active-proj" : ""}" data-ah-flt-folder="red" style="border-left-color:#ef4444">
+                        <span class="saha-caret">${fltOpen.red !== false ? "▾" : "▸"}</span>
+                        <i class="fa-solid fa-triangle-exclamation" style="color:#f87171"></i>
+                        <span class="saha-node-lbl">🔴 Aktiv Qəzalar (FO gözləyir)</span>
+                        <span class="saha-sub-metric">${redFaults.length}</span>
+                    </div>
+                    ${fltOpen.red !== false ? `<div style="display:flex;flex-direction:column;gap:6px;padding:6px 0 2px">${redFaults.length ? redFaults.map(renderActiveFaultCard).join("") : `<div style="color:#94a3b8;font-size:11.5px;padding:4px 10px">Aktiv qəza yoxdur.</div>`}</div>` : ""}
+                </div>`;
+
+            const orangeFolderHtml = `
+                <div style="margin-top:4px">
+                    <div class="saha-node saha-node-proj${orangeFaults.length ? " active-proj" : ""}" data-ah-flt-folder="orange" style="border-left-color:#f59e0b">
+                        <span class="saha-caret">${fltOpen.orange !== false ? "▾" : "▸"}</span>
+                        <i class="fa-solid fa-bolt" style="color:#fbbf24"></i>
+                        <span class="saha-node-lbl">🟠 İcrada olan (FO çəkildi)</span>
+                        <span class="saha-sub-metric">${orangeFaults.length}</span>
+                    </div>
+                    ${fltOpen.orange !== false ? `<div style="display:flex;flex-direction:column;gap:6px;padding:6px 0 2px">${orangeFaults.length ? orangeFaults.map(renderActiveFaultCard).join("") : `<div style="color:#94a3b8;font-size:11.5px;padding:4px 10px">FO çəkilmiş gözləyən qəza yoxdur.</div>`}</div>` : ""}
+                </div>`;
+
+            const doneExpanded = fltOpen.done === true || (unseenResolved.length > 0 && fltOpen.done !== false);
+            const doneFolderHtml = `
+                <div style="margin-top:4px">
+                    <div class="saha-node saha-node-proj${unseenResolved.length ? " ah-flt-pulse-green" : ""}" data-ah-flt-folder="done" style="border-left-color:#22c55e">
+                        <span class="saha-caret">${doneExpanded ? "▾" : "▸"}</span>
+                        <i class="fa-solid fa-box-archive" style="color:#4ade80"></i>
+                        <span class="saha-node-lbl">🟢 Tamamlandı (Qəza Arxivi)</span>
+                        ${unseenResolved.length ? `<span class="ah-new-pill">✨ ${unseenResolved.length} YENİ</span>` : ""}
+                        <span class="saha-sub-metric">${resolvedFaults.length}</span>
+                    </div>
+                    ${doneExpanded ? `<div style="display:flex;flex-direction:column;gap:6px;padding:6px 0 2px">
+                        ${unseenResolved.length > 1 ? `<button class="saha-foot-btn primary" data-ah-seen-all="1" style="height:30px;font-size:11px"><i class="fa-solid fa-check-double"></i> Hamısını gördüm (${unseenResolved.length})</button>` : ""}
+                        ${resolvedFaults.length ? resolvedFaults.slice(0, 60).map(renderResolvedFaultCard).join("") : `<div style="color:#94a3b8;font-size:11.5px;padding:4px 10px">Tamamlanmış qəza arxivi boşdur.</div>`}
+                    </div>` : ""}
+                </div>`;
+
+            const logsFolderHtml = todayLogs.length ? `
+                <div style="margin-top:4px">
+                    <div class="saha-node saha-node-proj" data-ah-flt-folder="logs" style="border-left-color:#38bdf8">
+                        <span class="saha-caret">${fltOpen.logs === true ? "▾" : "▸"}</span>
+                        <i class="fa-solid fa-clipboard-list" style="color:#38bdf8"></i>
+                        <span class="saha-node-lbl">📋 Gündəlik İşlər (Bugün)</span>
+                        <span class="saha-sub-metric">${todayLogs.length}</span>
+                    </div>
+                    ${fltOpen.logs === true ? `<div style="display:flex;flex-direction:column;gap:6px;padding:6px 0 2px">${todayLogs.map(j => `<div class="ah-card">
+                        <div class="ah-card-top"><strong>📋 ${esc(j.projectName)}</strong><span class="ah-badge ok">Gündəlik</span></div>
+                        <small style="color:#94a3b8">👤 ${esc(j.engineer)} · 🕒 ${esc(j.time)}</small>
+                        <div style="font-size:11.5px;color:#e2e8f0">${esc(j.materials || "—")}</div>
+                    </div>`).join("")}</div>` : ""}
+                </div>` : "";
+
+            body.innerHTML = redFolderHtml + orangeFolderHtml + doneFolderHtml + logsFolderHtml;
 
             bindPhotoClicks(body);
+
+            const markSeenFaultIds = ids => {
+                const cur = new Set(Array.isArray(store.seenResolvedFaultIds) ? store.seenResolvedFaultIds : []);
+                ids.forEach(id => { if (id) cur.add(id); });
+                store.seenResolvedFaultIds = Array.from(cur).slice(-300);
+                saveStore();
+                renderAdminHome();
+            };
+
+            body.querySelectorAll("[data-ah-flt-folder]").forEach(row => row.onclick = () => {
+                const k = row.dataset.ahFltFolder;
+                if (k === "done") fltOpen.done = !doneExpanded;
+                else fltOpen[k] = fltOpen[k] === false ? true : (fltOpen[k] === true ? false : (k === "logs"));
+                saveStore();
+                renderAdminHome();
+            });
 
             // Qəzaya baxanda Sahə rejiminə KEÇMİR — birbaşa HOME xəritəsində göstərir!
             body.querySelectorAll("[data-ah-fly-flt]").forEach(b => b.onclick = () => {
@@ -4236,6 +4347,18 @@
                 window.map.flyTo({ center: [Number(flt.lng), Number(flt.lat)], zoom: 17.5, duration: 650 });
             });
             body.querySelectorAll("[data-ah-res-flt]").forEach(b => b.onclick = () => openFaultDetailModal(b.dataset.ahResFlt));
+            body.querySelectorAll("[data-ah-fly-arch-flt]").forEach(b => b.onclick = () => {
+                const flt = resolvedFaults.find(x => x.id === b.dataset.ahFlyArchFlt);
+                if (!flt) return;
+                if (isUnseenResolved(flt)) markSeenFaultIds([flt.id]);
+                if (window.map && Number.isFinite(Number(flt.lat)) && Number.isFinite(Number(flt.lng))) {
+                    document.getElementById("adminHomeDrawer")?.classList.add("collapsed");
+                    window.map.flyTo({ center: [Number(flt.lng), Number(flt.lat)], zoom: 17.5, duration: 650 });
+                }
+            });
+            body.querySelectorAll("[data-ah-seen-flt]").forEach(b => b.onclick = () => markSeenFaultIds([b.dataset.ahSeenFlt]));
+            const seenAllBtn = body.querySelector("[data-ah-seen-all]");
+            if (seenAllBtn) seenAllBtn.onclick = () => markSeenFaultIds(unseenResolved.map(f => f.id));
         }
         refreshMap();
     }
