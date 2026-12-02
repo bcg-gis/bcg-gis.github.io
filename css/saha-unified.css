@@ -985,18 +985,19 @@ body[data-workspace-mode="field"].saha-side-closed .mm-sel-bar {
 .mm-sel-actions button:hover, .mm-sel-actions a:hover { background: rgba(51, 65, 85, 0.95); transform: translateY(-1px); }
 .mm-sel-actions button.danger { color: #fca5a5; border-color: rgba(239, 68, 68, 0.35); background: rgba(127, 29, 29, 0.45); }
 
-/* Yerləşdirmə rejimi: sağ alət düymələri */
+/* Yerləşdirmə rejimi: sağ alət düymələri YALNIZ +📍 kliklənəndə (.mm-placing) görünür */
 .mm-arc-tools {
     position: absolute;
     right: 14px;
     top: auto;
     bottom: 112px;
-    display: flex;
+    display: none;
     flex-direction: column;
     gap: 8px;
     z-index: 645;
 }
-body[data-workspace-mode="field"].mm-placing .mm-arc-tools { display: flex; }
+body[data-workspace-mode="field"].mm-placing .mm-arc-tools,
+body[data-workspace-mode="admin_home"].ah-survey-editing.mm-placing .mm-arc-tools { display: flex; }
 .mm-arc-btn {
     width: 46px;
     height: 46px;
