@@ -1959,6 +1959,7 @@
         }
         try {
             const reg = await navigator.serviceWorker.ready;
+            await reg.update().catch(() => {});
             let sub = await reg.pushManager.getSubscription();
             if (!sub) {
                 sub = await reg.pushManager.subscribe({

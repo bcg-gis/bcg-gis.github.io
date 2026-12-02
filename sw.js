@@ -1,5 +1,5 @@
-﻿/* BCG GIS — PWA Service Worker (v83) + Background Web Push */
-const CACHE_NAME = "bcg-gis-pwa-v83";
+﻿/* BCG GIS — PWA Service Worker (v84) + Background Web Push */
+const CACHE_NAME = "bcg-gis-pwa-v84";
 
 self.addEventListener("install", event => {
     self.skipWaiting();
@@ -42,8 +42,7 @@ self.addEventListener("push", event => {
     const isFault = data.kind === "fault";
     const options = {
         body: data.body || "",
-        icon: "./favicon.svg",
-        badge: "./favicon.svg",
+        silent: false,
         tag: data.tag || `bcg_${data.kind || "alert"}_${Date.now()}`,
         renotify: true,
         requireInteraction: isFault,
