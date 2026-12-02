@@ -969,6 +969,7 @@
                 <div class="saha-side-foot" id="sahaSideFoot">
                     <button class="saha-foot-btn primary" id="sahaSendFieldBtn" hidden><i class="fa-solid fa-cloud-arrow-up"></i> Bazaya göndər</button>
                     <button class="saha-foot-btn primary" id="sahaSendSurveyBtn" hidden style="background:#0891b2;border-color:#22d3ee"><i class="fa-solid fa-compass-drafting"></i> Nöqtə təyinini bazaya göndər</button>
+                    <button class="saha-foot-btn" id="sahaPermitReqBtn" hidden style="border-color:rgba(251,191,36,0.48);color:#fde68a"><i class="fa-solid fa-road-barrier"></i> İcazə tələbi</button>
                     <button class="saha-foot-btn" id="sahaOpenHomeSurveysBtn" hidden style="border-color:rgba(34,211,238,0.45);color:#67e8f9"><i class="fa-solid fa-folder-open"></i> Nöqtə Təyini (Baxış)</button>
                     <button class="saha-foot-btn primary" id="sahaOpticMuftaBtn" hidden><i class="fa-solid fa-plug"></i> Mufta Göndər</button>
                     <button class="saha-foot-btn danger-btn" id="sahaOpticFaultBtn" hidden><i class="fa-solid fa-triangle-exclamation"></i> Qəza bildir</button>
@@ -1515,32 +1516,36 @@
             const redActiveFaults = (store.faults || []).filter(f => f && f.status === "active" && getFaultStage(f) !== "fo_pulled");
             const faults = getOpticArchivedFaults();
 
+            const foReadyOpen = store.opticOpen.foReady !== false;
+            const redActiveOpen = store.opticOpen.redActive !== false;
             const foReadyHtml = (foReadyFaults.length ? `
                 <div style="margin-bottom:6px">
-                    <div class="saha-node saha-node-proj active-proj" style="border-left-color:#f59e0b;background:rgba(245,158,11,0.22)">
+                    <div class="saha-node saha-node-proj active-proj" data-opt-toggle="foReady" style="border-left-color:#f59e0b;background:rgba(245,158,11,0.22)">
+                        <span class="saha-caret">${foReadyOpen ? "▾" : "▸"}</span>
                         <i class="fa-solid fa-bolt" style="color:#fbbf24"></i>
                         <span class="saha-node-lbl">🟠 FO Çəkildi (Mufta vur!)</span>
                         <span class="saha-sub-metric">${foReadyFaults.length}</span>
                     </div>
-                    <div class="saha-node-items">${foReadyFaults.map(f => `
+                    ${foReadyOpen ? `<div class="saha-node-items">${foReadyFaults.map(f => `
                         <div class="saha-node saha-node-itemrow" data-opt-fo-flt="${esc(f.id)}" style="border-left:2px solid #f59e0b">
                             <span style="color:#fbbf24">🟠</span>
                             <span class="saha-node-lbl">${esc(f.tsh_no || "Qəza")} · FO hazırdır</span>
                             <span class="saha-sub-metric" style="color:#4ade80">Vur</span>
-                        </div>`).join("")}</div>
+                        </div>`).join("")}</div>` : ""}
                 </div>` : "") + (redActiveFaults.length ? `
                 <div style="margin-bottom:6px">
-                    <div class="saha-node saha-node-proj active-proj" style="border-left-color:#ef4444;background:rgba(239,68,68,0.18)">
+                    <div class="saha-node saha-node-proj active-proj" data-opt-toggle="redActive" style="border-left-color:#ef4444;background:rgba(239,68,68,0.18)">
+                        <span class="saha-caret">${redActiveOpen ? "▾" : "▸"}</span>
                         <i class="fa-solid fa-triangle-exclamation" style="color:#f87171"></i>
                         <span class="saha-node-lbl">🔴 Aktiv Qəzalar (FO gözləyir)</span>
                         <span class="saha-sub-metric">${redActiveFaults.length}</span>
                     </div>
-                    <div class="saha-node-items">${redActiveFaults.map(f => `
+                    ${redActiveOpen ? `<div class="saha-node-items">${redActiveFaults.map(f => `
                         <div class="saha-node saha-node-itemrow" data-opt-fo-flt="${esc(f.id)}" style="border-left:2px solid #ef4444">
                             <span style="color:#f87171">🔴</span>
                             <span class="saha-node-lbl">${esc(f.tsh_no || "Qəza")} · FO gözləyir</span>
                             <span class="saha-sub-metric" style="color:#f87171">Bax</span>
-                        </div>`).join("")}</div>
+                        </div>`).join("")}</div>` : ""}
                 </div>` : "");
 
             const waitTree = store.opticOpen.waiting !== false ? buildMuftaTreeHtml(waitingMuftas, "waiting", store.opticOpen.nodes) : "";
@@ -3397,6 +3402,9 @@
             <div class="saha-field"><span>Lazım olan material</span><input class="saha-sel" id="ofMat" placeholder="Məs. Mufta 24, 50m FO24"></div>
             <div class="saha-field"><span>Qəza fotosu</span><input type="file" id="ofPhoto" accept="image/*" multiple style="font-size:11.5px;color:#cbd5e1"></div>
             <div class="saha-field"><span>Qeyd</span><input class="saha-sel" id="ofNote" placeholder="Qırılma səbəbi / qısa izah"></div>
+            <div id="ofConfirmWarn" hidden style="font-size:11.5px;color:#fde68a;background:rgba(180,83,9,0.28);border:1px solid rgba(251,191,36,0.6);border-radius:8px;padding:7px 9px;font-weight:700">
+                ⚠️ Diqqət! Bu MUFTA deyil, <u>QƏZA</u> bildirişidir — ofisə səsli siqnal gedəcək. Əminsinizsə düyməyə yenidən toxunun!
+            </div>
             <button class="saha-foot-btn danger-btn" id="ofSubmitBtn" style="width:100%"><i class="fa-solid fa-triangle-exclamation"></i> Qəzanı Bildir</button>`, body => {
             body.querySelector("#ofDrawLineBtn").onclick = () => {
                 rt.pendingFaultBreakPt = coords.slice();
@@ -3406,8 +3414,17 @@
                 updatePlacementUI(); updateReticleCoords(); refreshMap();
                 notify("Kabelin gedəcəyi xətti + ilə (və ya xəritəyə toxunaraq) çəkib OK basın", "info");
             };
+            let faultConfirmStep = 0;
             body.querySelector("#ofSubmitBtn").onclick = async () => {
                 const btn = body.querySelector("#ofSubmitBtn");
+                const warnBox = body.querySelector("#ofConfirmWarn");
+                if (faultConfirmStep === 0) {
+                    faultConfirmStep = 1;
+                    if (warnBox) warnBox.hidden = false;
+                    btn.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i> 🚨 BƏLİ, QƏZANI GÖNDƏR (2/2)`;
+                    return;
+                }
+                if (!confirm("Son təsdiq: Mufta əvəzinə QƏZA bildirişi göndərmək istədiyinizə əminsiniz?")) return;
                 btn.disabled = true; btn.textContent = "Göndərilir...";
                 const photos = await uploadPhotosList(body.querySelector("#ofPhoto").files, "faults-before");
                 const payload = {
@@ -3508,8 +3525,23 @@
                 <div class="saha-field"><span>Bərpa fotosu</span><input type="file" id="frPhoto" accept="image/*" multiple style="font-size:11.5px;color:#cbd5e1"></div>
                 <div class="saha-field"><span>Bərpa qeydi</span><input class="saha-sel" id="frNote" placeholder="Mufta vuruldu, xətt bərpa olundu"></div>
                 <button class="saha-foot-btn primary" id="frResolveBtn" style="width:100%;height:40px"><i class="fa-solid fa-check-double"></i> 🟢 ✓ Hazırdır (Mufta vuruldu)</button>
+            ` : ""}
+            ${(rbac().can("verifyMap") || (!isFoPulled && String(flt.reported_by || "").toLowerCase() === String(rbac().getUserEmail() || "").toLowerCase())) ? `
+                <button class="saha-foot-btn danger-btn" id="frDeleteFaultBtn" style="width:100%;margin-top:4px"><i class="fa-solid fa-trash"></i> Qəzanı Sil (Səhvən göndərilib)</button>
             ` : ""}`, body => {
             bindPhotoClicks(body);
+            body.querySelector("#frDeleteFaultBtn")?.addEventListener("click", async () => {
+                if (!confirm(`"${flt.tsh_no || "Qəza"}" bildirişi tam silinsin?`)) return;
+                const db = getDbApi();
+                if (db && navigator.onLine && db.deleteOpticFault) {
+                    try { await db.deleteOpticFault(flt.id); } catch (_) {}
+                }
+                store.faults = (store.faults || []).filter(x => x && x.id !== flt.id);
+                store.opticFaultArchive = (store.opticFaultArchive || []).filter(x => x && x.id !== flt.id);
+                saveStore(); renderLeftTree(); if (rt.mode === "admin_home") renderAdminHome(); refreshMap();
+                document.getElementById("sahaKmzModal").hidden = true;
+                notify("🗑️ Qəza bildirişi silindi", "info");
+            });
             // MƏRHƏLƏ 2: 🔴 Qəza → 🟠 FO çəkildi (Optikçiyə bildiriş gedir!)
             body.querySelector("#frFoPulledBtn")?.addEventListener("click", async () => {
                 const btn = body.querySelector("#frFoPulledBtn");
@@ -4678,6 +4710,7 @@
         const sendBtn = document.getElementById("sahaSendFieldBtn");
         const sendSvBtn = document.getElementById("sahaSendSurveyBtn");
         const openHomeSvBtn = document.getElementById("sahaOpenHomeSurveysBtn");
+        const permitReqBtn = document.getElementById("sahaPermitReqBtn");
         const backFieldBtn = document.getElementById("ahBackFieldBtn");
         const muftaBtn = document.getElementById("sahaOpticMuftaBtn");
         const faultBtn = document.getElementById("sahaOpticFaultBtn");
@@ -4686,6 +4719,7 @@
         const expBtn = document.getElementById("sahaExportKmz");
         if (sendBtn) sendBtn.hidden = !rbac().can("fieldSubmit") || isSvMode;
         if (sendSvBtn) sendSvBtn.hidden = !rbac().can("submitSurvey") || !isSvMode;
+        if (permitReqBtn) permitReqBtn.hidden = r === "optic" || (!rbac().can("fieldSubmit") && !rbac().can("verifyMap"));
         if (openHomeSvBtn) openHomeSvBtn.hidden = !(r === "field" && rbac().can("viewSurvey"));
         if (backFieldBtn) backFieldBtn.hidden = r !== "field";
         if (muftaBtn) muftaBtn.hidden = true;
@@ -5886,11 +5920,12 @@
                             </div>
                             <small style="color:${isExpired ? "#fca5a5" : (isSoon ? "#fde68a" : "#94a3b8")}">${expLbl}${p.permit_no ? ` · № ${esc(p.permit_no)}` : ""}</small>
                             ${p.note ? `<div style="font-size:11.5px">${esc(p.note)}</div>` : ""}
-                            ${canEdit ? `<div class="ah-actions">
-                                ${p.status !== "approved" ? `<button class="saha-foot-btn primary" data-pm-st="${p.id}||approved">✅ Alındı</button>` : ""}
-                                ${p.status !== "closed" ? `<button class="saha-foot-btn" data-pm-st="${p.id}||closed">🔒 Bağla</button>` : ""}
-                                <button class="saha-foot-btn danger-btn" data-pm-del="${p.id}"><i class="fa-solid fa-trash"></i></button>
-                            </div>` : ""}
+                            <div class="ah-actions">
+                                ${Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lng)) ? `<button class="saha-foot-btn" data-pm-fly="${p.id}"><i class="fa-solid fa-location-dot"></i> Göstər</button>` : ""}
+                                ${canEdit && p.status !== "approved" ? `<button class="saha-foot-btn primary" data-pm-st="${p.id}||approved">✅ Alındı</button>` : ""}
+                                ${canEdit && p.status !== "closed" ? `<button class="saha-foot-btn" data-pm-st="${p.id}||closed">🔒 Bağla</button>` : ""}
+                                ${canEdit ? `<button class="saha-foot-btn danger-btn" data-pm-del="${p.id}"><i class="fa-solid fa-trash"></i></button>` : ""}
+                            </div>
                         </div>`;
                     }).join("") : `<div style="text-align:center;color:#94a3b8;padding:16px">Hələ icazə qeydi yoxdur.</div>`}
                 </div>`;
@@ -5928,6 +5963,13 @@
                 logAudit("permit_status", "permit", id, `İcazə statusu: ${p.project_title} → ${st}`);
                 saveStore(); updateHomeToolDots(); drawPermits(body);
             });
+            body.querySelectorAll("[data-pm-fly]").forEach(b => b.onclick = () => {
+                const p = (store.permits || []).find(x => x.id === b.dataset.pmFly);
+                if (!p || !window.map) return;
+                document.getElementById("sahaKmzModal").hidden = true;
+                document.getElementById("adminHomeDrawer")?.classList.add("collapsed");
+                window.map.flyTo({ center: [Number(p.lng), Number(p.lat)], zoom: 17.5, duration: 650 });
+            });
             body.querySelectorAll("[data-pm-del]").forEach(b => b.onclick = () => {
                 const id = b.dataset.pmDel;
                 if (!confirm("İcazə qeydi silinsin?")) return;
@@ -5937,6 +5979,89 @@
             });
         };
         openModal("🚧 İcazə & Qazıntı Müddətləri", "", drawPermits, { wide: true });
+    }
+
+    function openFieldPermitRequestModal() {
+        const curVal = String(store.config.activePmoProjId || "");
+        const pmoProj = getLiveExcelProjects().find(p => String(p.id) === curVal);
+        const custProj = curVal.startsWith("custom:") ? store.projects.find(p => p.id === curVal.slice(7)) : null;
+        const sub = getSubPoints(store.config.activePmoProjId, store.config.activeRayonId).find(s => String(s.id) === String(store.config.activeSubId));
+        const defProj = pmoProj?.name || custProj?.name || "";
+        const defPt = sub?.label || "";
+
+        openModal("🚧 Sahədən İcazə Tələbi (HOME-a Göndər)", `
+            <div style="font-size:11.5px;color:#fde68a;background:rgba(245,158,11,0.14);border:1px solid rgba(251,191,36,0.4);padding:7px 9px;border-radius:8px">
+                Göndərdiyiniz icazə tələbi dərhal <b>HOME → 🚧 İcazə</b> bölməsinə düşəcək və ofisə bildiriş gedəcək.
+            </div>
+            <div class="saha-field"><span>Layihə *</span><input class="saha-sel" id="fpProj" value="${esc(defProj)}" placeholder="Məs. 93 Radar"></div>
+            <div class="saha-field"><span>Nöqtə / TŞ / Küçə *</span><input class="saha-sel" id="fpPt" value="${esc(defPt)}" placeholder="Məs. 34TŞ-002 — Nizami küç."></div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+                <div class="saha-field"><span>Hansı qurum</span>
+                    <select class="saha-sel" id="fpAuth">
+                        <option value="Bələdiyyə">Bələdiyyə</option>
+                        <option value="Azərişıq">Azərişıq</option>
+                        <option value="AAYDA">AAYDA (Yol)</option>
+                        <option value="İcra Hakimiyyəti">İcra Hakimiyyəti</option>
+                        <option value="Digər">Digər</option>
+                    </select>
+                </div>
+                <div class="saha-field"><span>İcazə növü</span>
+                    <select class="saha-sel" id="fpType">
+                        <option value="Qazıntı">Qazıntı</option>
+                        <option value="Gizli keçid">Gizli keçid</option>
+                        <option value="Dirək istifadəsi">Dirək istifadəsi</option>
+                        <option value="KKS Quyu">KKS Quyu</option>
+                        <option value="Əraziyə giriş">Əraziyə giriş</option>
+                    </select>
+                </div>
+            </div>
+            <div class="saha-field"><span>Son / Lazım olan tarix (istəyə bağlı)</span><input class="saha-sel" id="fpExp" type="date"></div>
+            <div class="saha-field"><span>Qeyd / İzah</span><input class="saha-sel" id="fpNote" placeholder="Məs. 40m asfalt kəsimi üçün bələdiyyə icazəsi lazımdır"></div>
+            <button class="saha-foot-btn warn-btn" id="fpSendBtn" style="width:100%;height:40px"><i class="fa-solid fa-paper-plane"></i> İcazə Tələbini Göndər</button>`, body => {
+            body.querySelector("#fpSendBtn").onclick = async () => {
+                const project_title = body.querySelector("#fpProj").value.trim();
+                const point_name = body.querySelector("#fpPt").value.trim();
+                if (!project_title) return notify("Layihə adını daxil edin", "warning");
+                if (!point_name) return notify("Nöqtə / TŞ adını daxil edin", "warning");
+                const btn = body.querySelector("#fpSendBtn");
+                btn.disabled = true; btn.textContent = "Göndərilir...";
+                const center = sub?.coords ? { lng: sub.coords[0], lat: sub.coords[1] } : (window.map ? window.map.getCenter() : null);
+                const row = {
+                    id: uid("prm"),
+                    project_title,
+                    point_name,
+                    authority: body.querySelector("#fpAuth").value,
+                    permit_type: body.querySelector("#fpType").value,
+                    permit_no: "",
+                    status: "waiting",
+                    expiry_date: body.querySelector("#fpExp").value || "",
+                    lat: center ? Number(center.lat.toFixed(6)) : null,
+                    lng: center ? Number(center.lng.toFixed(6)) : null,
+                    note: body.querySelector("#fpNote").value.trim(),
+                    created_by: rbac().getUserEmail(),
+                    created_by_name: rbac().getUserName(),
+                    created_at: new Date().toISOString()
+                };
+                store.permits = [row, ...(store.permits || [])];
+                const db = getDbApi();
+                if (db && navigator.onLine && db.upsertWorkPermit) {
+                    try {
+                        await db.upsertWorkPermit(row);
+                        row.fromDb = true;
+                        db.triggerWebPush?.({
+                            kind: "pending",
+                            title: `🚧 İCAZƏ TƏLƏBİ · ${project_title}`,
+                            body: `${rbac().getUserName()}: ${point_name} (${row.authority} · ${row.permit_type})`,
+                            url: "./?homeTab=projects",
+                            roles: ["admin", "pmo"]
+                        });
+                    } catch (_) {}
+                }
+                saveStore(); updateHomeToolDots();
+                document.getElementById("sahaKmzModal").hidden = true;
+                notify(`🚧 İcazə tələbi HOME-a göndərildi (${row.authority} · ${row.permit_type})`, "success");
+            };
+        });
     }
 
     function bindPremiumToolsUI() {
@@ -5965,10 +6090,9 @@
                 closeGlobalSearch();
             }
         });
-        document.getElementById("ahOpenKpiBtn")?.addEventListener("click", openKpiDashboardModal);
         document.getElementById("ahOpenTasksBtn")?.addEventListener("click", openTasksModal);
         document.getElementById("ahOpenPermitsBtn")?.addEventListener("click", openPermitsModal);
-        document.getElementById("ahOpenAuditBtn")?.addEventListener("click", openAuditBackupModal);
+        document.getElementById("sahaPermitReqBtn")?.addEventListener("click", openFieldPermitRequestModal);
         updateHomeToolDots();
     }
 
