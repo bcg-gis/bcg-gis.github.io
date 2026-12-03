@@ -8,7 +8,7 @@
 (() => {
     "use strict";
 
-    const POLL_MS = 20000;
+    const POLL_MS = 8000;
     const ALLOWED_ROLES = new Set(["admin", "pmo"]);
 
     const state = {
@@ -147,6 +147,22 @@
             </div>`;
     }
 
+    function animateMarkerTo(entry, targetLng, targetLat, durationMs = 1200) {
+        if (entry.animRaf) cancelAnimationFrame(entry.animRaf);
+        const cur = entry.marker.getLngLat();
+        const startLng = cur.lng, startLat = cur.lat;
+        if (Math.abs(targetLng - startLng) < 1e-7 && Math.abs(targetLat - startLat) < 1e-7) return;
+        const t0 = performance.now();
+        const step = now => {
+            const p = Math.min(1, (now - t0) / durationMs);
+            const ease = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+            entry.marker.setLngLat([startLng + (targetLng - startLng) * ease, startLat + (targetLat - startLat) * ease]);
+            if (p < 1) entry.animRaf = requestAnimationFrame(step);
+            else entry.animRaf = null;
+        };
+        entry.animRaf = requestAnimationFrame(step);
+    }
+
     function renderVehiclesOnMap(vehicles, shouldFit = false) {
         const m = window.map;
         if (!m || typeof maplibregl === "undefined") return 0;
@@ -173,7 +189,7 @@
 
             const existing = state.markers.get(id);
             if (existing) {
-                existing.marker.setLngLat([lng, lat]);
+                animateMarkerTo(existing, lng, lat, 1200);
                 existing.el.innerHTML = buildMarkerHtml(v);
                 existing.popup.setHTML(buildPopupHtml(v));
                 existing.data = v;
