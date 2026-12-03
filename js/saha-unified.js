@@ -1026,6 +1026,7 @@
                     <button class="ah-tab" data-ahtab="pending"><i class="fa-solid fa-clipboard-check" style="color:#fbbf24"></i> Təsdiq <span class="ah-cnt" id="ahCntPend">0</span></button>
                     <button class="ah-tab" data-ahtab="daily"><i class="fa-solid fa-triangle-exclamation" style="color:#fca5a5"></i> Qəza / Gündəlik <span class="ah-cnt" id="ahCntFault">0</span></button>
                     <button class="ah-tab" data-ahtab="surveys" id="ahTabSurveys"><i class="fa-solid fa-compass-drafting" style="color:#38bdf8"></i> Nöqtə Təyini <span class="ah-cnt" id="ahCntSurvey">0</span></button>
+                    <button class="ah-tab gps-vehicles-btn" id="ahGpsVehiclesBtn" hidden title="Maşınların canlı GPS mövqeyini xəritədə göstər/gizlət"><i class="fa-solid fa-car-side"></i> <span>Maşınlar</span> <span class="ah-cnt" id="gpsVehiclesCount" hidden>0</span></button>
                     <button class="ah-tab" id="ahSearchBtn" title="Qlobal axtarış (Ctrl+K)"><i class="fa-solid fa-magnifying-glass"></i></button>
                     <button class="ah-tab" id="ahSunModeBtn" title="Günəş / Tünd tema keçidi"><i class="fa-solid fa-sun"></i></button>
                     <button class="ah-tab" id="ahNotifPermBtn" hidden style="border-color:rgba(251,191,36,0.5);color:#fde68a" title="Səsli və ekran bildirişlərini aktiv et"><i class="fa-solid fa-bell"></i></button>
@@ -2167,7 +2168,16 @@
             const a = Math.round(polyAreaM2([...rt.draftPts, [c.lng, c.lat]]));
             extra = ` · <b style="color:#38bdf8">${a}m² (${rt.draftPts.length})</b>`;
         }
-        box.innerHTML = `${c.lat.toFixed(5)}, ${c.lng.toFixed(5)}${extra}`;
+        const outWarn = (window.BCG_AZ_BORDER?.isLoaded?.() && !window.BCG_AZ_BORDER.isPointInside(c.lng, c.lat))
+            ? ` · <b style="color:#f87171">⛔ Sərhəddən kənarda!</b>` : "";
+        box.innerHTML = `${c.lat.toFixed(5)}, ${c.lng.toFixed(5)}${extra}${outWarn}`;
+    }
+
+    function assertInsideAzerbaijan(type, coords) {
+        if (!window.BCG_AZ_BORDER?.validateGeom) return { ok: true };
+        const res = window.BCG_AZ_BORDER.validateGeom(type, coords);
+        if (!res.ok) notify(res.reason, "error");
+        return res;
     }
 
     function commitPlacement() {
@@ -2176,6 +2186,17 @@
         const c = window.map.getCenter();
         // Nöqtə əlavə edəndə HEÇ VAXT başqa nöqtəyə yapışmasın (üst-üstə düşməsin)! Snap yalnız xətt üçündür.
         const rawPt = [Number(c.lng.toFixed(6)), Number(c.lat.toFixed(6))];
+
+        // QIZIL QAYDA: Azərbaycan sərhədindən (rm_F.json) kənarda nöqtə/xətt/poliqon yaddaşa düşmür!
+        if (rt.placeTool === "marker" || rt.placeTool === "optic_mufta") {
+            if (!assertInsideAzerbaijan("point", rawPt).ok) return;
+        } else if (rt.placeTool === "optic_fault") {
+            const checkPts = rt.draftPts.length >= 2 ? rt.draftPts : (rt.draftPts.length === 1 ? [...rt.draftPts, rawPt] : [rawPt]);
+            if (!assertInsideAzerbaijan("line", checkPts).ok) return;
+        } else {
+            const checkPts = rt.draftPts.length ? [...rt.draftPts, rawPt] : [rawPt];
+            if (!assertInsideAzerbaijan("line", checkPts).ok) return;
+        }
 
         // Optikçi: +📍 ilə dəqiq pin koordinatını təyin edib Mufta və ya Qəza göndərir
         if (rt.placeTool === "optic_mufta") {
@@ -2807,6 +2828,14 @@
                 btn.disabled = true; btn.textContent = "Göndərilir...";
                 const workState = body.querySelector("#fsWorkState").value;
                 const note = body.querySelector("#fsNote").value.trim();
+                // QIZIL QAYDA (Baza kilidi): Azərbaycan sərhədindən kənar obyekt bazaya yazılmır!
+                for (const it of sendList) {
+                    const chk = assertInsideAzerbaijan(it.type, it.coords);
+                    if (!chk.ok) {
+                        btn.disabled = false; btn.textContent = "Bazaya Göndər";
+                        return;
+                    }
+                }
                 const files = body.querySelector("#fsPhoto").files;
                 const photoUrls = await uploadPhotosList(files, "field");
                 const today = new Date().toISOString().slice(0, 10);
@@ -2978,6 +3007,17 @@
                 if (!anchor && window.map) {
                     const c = window.map.getCenter();
                     anchor = [Number(c.lng.toFixed(6)), Number(c.lat.toFixed(6))];
+                }
+                // QIZIL QAYDA (Baza kilidi): Nöqtə Təyini sərhəddən kənarda ola bilməz!
+                if (anchor && !assertInsideAzerbaijan("point", anchor).ok) {
+                    btn.disabled = false; btn.textContent = "Nöqtə Təyinini Göndər";
+                    return;
+                }
+                for (const it of draft) {
+                    if (!assertInsideAzerbaijan(it.type, it.coords).ok) {
+                        btn.disabled = false; btn.textContent = "Nöqtə Təyinini Göndər";
+                        return;
+                    }
                 }
                 const payload = {
                     id: uid("sv"),
@@ -3240,6 +3280,7 @@
             <div class="saha-field"><span>Əlavə qeyd</span><input class="saha-sel" id="fmNote" placeholder="Məs. 8m dirəkdə 20m ehtiyat kabel saxlanılıb"></div>
             <button class="saha-foot-btn warn-btn" id="fmSendBtn" style="width:100%"><i class="fa-solid fa-paper-plane"></i> Göndər (Optikçi üçün — Gözləyir)</button>`, body => {
             body.querySelector("#fmSendBtn").onclick = async () => {
+                if (!assertInsideAzerbaijan("point", coords).ok) return;
                 const btn = body.querySelector("#fmSendBtn");
                 btn.disabled = true; btn.textContent = "Göndərilir...";
                 const kind = body.querySelector("#fmKind").value;
@@ -3334,6 +3375,7 @@
             <div class="saha-field"><span>Qeyd</span><input class="saha-sel" id="omNote" placeholder="Əlavə qaynaq qeydi"></div>
             <button class="saha-foot-btn primary" id="omSendBtn" style="width:100%"><i class="fa-solid fa-check"></i> HOME-a Göndər (Təsdiqsiz)</button>`, body => {
             body.querySelector("#omSendBtn").onclick = async () => {
+                if (!assertInsideAzerbaijan("point", coords).ok) return;
                 const btn = body.querySelector("#omSendBtn");
                 btn.disabled = true; btn.textContent = "Yazılır...";
                 const kind = body.querySelector("#omKind").value;
@@ -3425,6 +3467,8 @@
                     return;
                 }
                 if (!confirm("Son təsdiq: Mufta əvəzinə QƏZA bildirişi göndərmək istədiyinizə əminsiniz?")) return;
+                if (!assertInsideAzerbaijan("point", coords).ok) return;
+                if (Array.isArray(routeCoords) && routeCoords.length >= 2 && !assertInsideAzerbaijan("line", routeCoords).ok) return;
                 btn.disabled = true; btn.textContent = "Göndərilir...";
                 const photos = await uploadPhotosList(body.querySelector("#ofPhoto").files, "faults-before");
                 const payload = {
@@ -6026,6 +6070,10 @@
                 const btn = body.querySelector("#fpSendBtn");
                 btn.disabled = true; btn.textContent = "Göndərilir...";
                 const center = sub?.coords ? { lng: sub.coords[0], lat: sub.coords[1] } : (window.map ? window.map.getCenter() : null);
+                if (center && !assertInsideAzerbaijan("point", [center.lng, center.lat]).ok) {
+                    btn.disabled = false; btn.textContent = "İcazə Tələbini Göndər";
+                    return;
+                }
                 const row = {
                     id: uid("prm"),
                     project_title,

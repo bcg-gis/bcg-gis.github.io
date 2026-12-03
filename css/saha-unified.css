@@ -33,8 +33,8 @@ body[data-workspace-mode="field"] #focusToggleBtn,
 body[data-workspace-mode="field"] #toolDock,
 body[data-workspace-mode="field"] .tool-area,
 body[data-workspace-mode="field"] .map-marker-dock,
-body[data-workspace-mode="field"] .maplibregl-popup,
-body[data-workspace-mode="field"] .maplibregl-marker {
+body[data-workspace-mode="field"] .maplibregl-popup:not(.gps-veh-ml-popup),
+body[data-workspace-mode="field"] .maplibregl-marker:not(.gps-veh-marker-wrap) {
     display: none !important;
 }
 
@@ -1689,4 +1689,131 @@ body.saha-sun-mode .saha-submode-bar {
 }
 body.saha-sun-mode .saha-submode-btn:not(.active) {
     color: #1e293b !important;
+}
+
+/* ============================================================================
+   🚗 MAŞINLAR (CANLI GPS) — Üst Panel Düyməsi, Marker və Popup Dizaynı
+   ============================================================================ */
+.gps-vehicles-btn {
+    border-color: rgba(56, 189, 248, 0.45) !important;
+    color: #7dd3fc !important;
+    gap: 6px;
+}
+.gps-vehicles-btn.active {
+    background: linear-gradient(135deg, #16a34a, #15803d) !important;
+    border-color: rgba(134, 239, 172, 0.85) !important;
+    color: #ffffff !important;
+    box-shadow: 0 0 14px rgba(34, 197, 94, 0.45);
+}
+.gps-vehicles-btn .gps-veh-cnt {
+    background: rgba(15, 23, 42, 0.45);
+    color: #fff;
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-weight: 800;
+}
+.gps-veh-marker-wrap {
+    cursor: pointer;
+    z-index: 420;
+}
+.gps-veh-pin {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    user-select: none;
+    transition: transform 0.15s ease;
+}
+.gps-veh-pin:hover { transform: scale(1.06); }
+.gps-veh-icon {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    color: #ffffff;
+    border: 2.5px solid #ffffff;
+    box-shadow: 0 4px 12px rgba(2, 6, 23, 0.55);
+}
+.gps-veh-pin.moving .gps-veh-icon {
+    background: linear-gradient(135deg, #22c55e, #15803d);
+    box-shadow: 0 0 0 4px rgba(34, 197, 94, 0.3), 0 4px 12px rgba(2, 6, 23, 0.55);
+}
+.gps-veh-pin.stopped .gps-veh-icon {
+    background: linear-gradient(135deg, #475569, #1e3a5f);
+    border-color: #93c5fd;
+}
+.gps-veh-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.9);
+    border: 1px solid rgba(148, 163, 184, 0.42);
+    color: #f8fafc;
+    font-size: 10.5px;
+    font-weight: 700;
+    white-space: nowrap;
+    box-shadow: 0 2px 8px rgba(2, 6, 23, 0.45);
+}
+.gps-veh-pin.moving .gps-veh-tag { border-color: rgba(74, 222, 128, 0.72); }
+.gps-veh-pin.moving .gps-veh-spd { color: #4ade80; }
+.gps-veh-pin.stopped .gps-veh-spd { color: #93c5fd; }
+
+.gps-veh-ml-popup .maplibregl-popup-content {
+    background: rgba(15, 23, 42, 0.95) !important;
+    color: #f1f5f9 !important;
+    border: 1px solid rgba(148, 163, 184, 0.32);
+    border-radius: 12px !important;
+    padding: 10px 12px !important;
+    box-shadow: 0 12px 32px rgba(2, 6, 23, 0.65) !important;
+    min-width: 220px;
+}
+.gps-veh-ml-popup .maplibregl-popup-tip { border-top-color: rgba(15, 23, 42, 0.95) !important; }
+.gps-veh-ml-popup .maplibregl-popup-close-button { color: #94a3b8; font-size: 16px; right: 6px; top: 4px; }
+.gps-veh-pop-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-right: 16px;
+    margin-bottom: 6px;
+}
+.gps-veh-pop-head strong { font-size: 13px; color: #ffffff; }
+.gps-veh-pop-badge {
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-size: 10px;
+    font-weight: 800;
+    white-space: nowrap;
+}
+.gps-veh-pop-badge.moving { background: rgba(34, 197, 94, 0.22); color: #4ade80; border: 1px solid rgba(74, 222, 128, 0.45); }
+.gps-veh-pop-badge.stopped { background: rgba(56, 189, 248, 0.18); color: #93c5fd; border: 1px solid rgba(147, 197, 253, 0.35); }
+.gps-veh-pop-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    font-size: 11.5px;
+    color: #cbd5e1;
+    margin-bottom: 8px;
+}
+.gps-veh-pop-rows span { color: #94a3b8; }
+.gps-veh-pop-rows code { font-size: 11px; color: #7dd3fc; }
+.gps-veh-pop-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: 100%;
+    height: 32px;
+    border-radius: 8px;
+    background: linear-gradient(135deg, #2563eb, #0284c7);
+    color: #ffffff !important;
+    font-size: 11.5px;
+    font-weight: 700;
+    text-decoration: none;
 }
