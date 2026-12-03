@@ -623,8 +623,13 @@
             const subName = resolveSubGroup(it.objType, it.owner);
             const sel = it.id === rt.selectedId;
             if (it.type === "point" && Array.isArray(it.coords)) {
-                targetPts.push({ type: "Feature", geometry: { type: "Point", coordinates: it.coords }, properties: { id: it.id, icon: ensureMapIcon(meta.shape || "square", it.owner || "bcg", meta.bcgColor || "#FFFFFF"), selected: sel } });
-                targetLbls.push({ type: "Feature", geometry: { type: "Point", coordinates: it.coords }, properties: { id: it.id, lblImg: ensureLabelImg(`pt_${labelPrefix}${subName}`, `${labelPrefix}${subName}`) } });
+                const cat = window.BCG_SURVEY_CATALOG;
+                const firstEx = (cat && Array.isArray(it.excelKeys) && it.excelKeys.length) ? cat.BY_KEY.get(it.excelKeys[0]) : null;
+                const ptShape = firstEx?.shape || meta.shape || "square";
+                const ptColor = firstEx?.color || meta.bcgColor || "#FFFFFF";
+                const ptLblText = firstEx ? `${labelPrefix}${it.name || firstEx.short || subName}` : `${labelPrefix}${subName}`;
+                targetPts.push({ type: "Feature", geometry: { type: "Point", coordinates: it.coords }, properties: { id: it.id, icon: ensureMapIcon(ptShape, it.owner || "bcg", ptColor), selected: sel } });
+                targetLbls.push({ type: "Feature", geometry: { type: "Point", coordinates: it.coords }, properties: { id: it.id, lblImg: ensureLabelImg(`pt_${it.id}_${ptLblText}`, ptLblText) } });
             } else if (it.type === "line" && Array.isArray(it.coords) && it.coords.length >= 2) {
                 const cat = window.BCG_SURVEY_CATALOG;
                 const firstEx = (cat && Array.isArray(it.excelKeys) && it.excelKeys.length) ? cat.BY_KEY.get(it.excelKeys[0]) : null;
@@ -2131,16 +2136,25 @@
             const segInfo = rt.draftPts.length >= 2 ? ` · Xətt: ${Math.round(lineMeters(rt.draftPts))} m (${rt.draftPts.length} nöqtə)` : (rt.draftPts.length === 1 ? " · 1-ci nöqtə qoyuldu (+ ilə davam edin)" : "");
             sub.innerHTML = `<span class="mm-place-chip active" style="background:#dc2626;color:#fff;border-color:#fca5a5">🚨 Qəza: Nöqtə üçün OK · Xətt çəkmək üçün + basın${segInfo}</span>`;
         } else if (rt.placeTool === "marker") {
-            const pts = [
-                ["pole6", "6m"], ["pole8", "8m"], ["well", "Quyu"],
-                ["mufta12", "M12"], ["mufta24", "M24"], ["mufta48", "M48"],
-                ["source", "Mənbə"], ["sp", "SP"], ["trafo", "TR"], ["antenna", "Ant"],
-                ...custEntries.filter(([, m]) => m.kind === "point").map(([k, m]) => [k, m.label])
-            ];
-            if (getObjMeta(rt.placeObjType)?.kind !== "point") rt.placeObjType = "pole6";
-            sub.innerHTML = pts.map(([k, l]) => `<button class="mm-place-chip ${rt.placeObjType === k ? "active" : ""}" data-ot="${k}">${esc(l)}</button>`).join("")
-                + `<button class="mm-place-chip ${rt.placeOwner === "bcg" ? "active" : ""}" data-own="1">${rt.placeOwner === "bcg" ? "□ BCG" : "■ Başqa"}</button>`
-                + `<button class="mm-place-chip add-custom" data-new-type="point">+ Yeni</button>`;
+            const isSurveyPointMode = (rt.mode === "field" && rt.sahaSubmode === "survey") || (rt.mode === "admin_home" && Boolean(rt.editingSurveyId));
+            if (isSurveyPointMode && window.BCG_SURVEY_CATALOG) {
+                const lastPick = rt.lastSurveyPointPick;
+                const repeatHtml = lastPick
+                    ? `<button class="mm-place-chip" data-sv-repeat="1" style="background:rgba(16,185,129,0.22);border-color:#34d399;color:#a7f3d0">⚡ Təkrarla: ${esc(lastPick.shortName)}</button>`
+                    : "";
+                sub.innerHTML = `<span class="mm-place-chip active" style="background:#0891b2;color:#fff;border-color:#22d3ee">📍 Nöqtəni nişanlayın, OK basanda növ seçin</span>${repeatHtml}`;
+            } else {
+                const pts = [
+                    ["pole6", "6m"], ["pole8", "8m"], ["well", "Quyu"],
+                    ["mufta12", "M12"], ["mufta24", "M24"], ["mufta48", "M48"],
+                    ["source", "Mənbə"], ["sp", "SP"], ["trafo", "TR"], ["antenna", "Ant"],
+                    ...custEntries.filter(([, m]) => m.kind === "point").map(([k, m]) => [k, m.label])
+                ];
+                if (getObjMeta(rt.placeObjType)?.kind !== "point") rt.placeObjType = "pole6";
+                sub.innerHTML = pts.map(([k, l]) => `<button class="mm-place-chip ${rt.placeObjType === k ? "active" : ""}" data-ot="${k}">${esc(l)}</button>`).join("")
+                    + `<button class="mm-place-chip ${rt.placeOwner === "bcg" ? "active" : ""}" data-own="1">${rt.placeOwner === "bcg" ? "□ BCG" : "■ Başqa"}</button>`
+                    + `<button class="mm-place-chip add-custom" data-new-type="point">+ Yeni</button>`;
+            }
         } else if (rt.placeTool === "line") {
             const isSurveyLineMode = (rt.mode === "field" && rt.sahaSubmode === "survey") || (rt.mode === "admin_home" && Boolean(rt.editingSurveyId));
             if (isSurveyLineMode && window.BCG_SURVEY_CATALOG) {
@@ -2167,6 +2181,15 @@
         sub.querySelector("[data-own]")?.addEventListener("click", () => { rt.placeOwner = rt.placeOwner === "bcg" ? "other" : "bcg"; updatePlacementUI(); });
         sub.querySelector("[data-snap]")?.addEventListener("click", () => { rt.placeSnap = !rt.placeSnap; updatePlacementUI(); });
         sub.querySelector("[data-new-type]")?.addEventListener("click", e => promptCreateCustomType(e.currentTarget.dataset.newType));
+        sub.querySelector("[data-sv-repeat]")?.addEventListener("click", () => {
+            if (!rt.lastSurveyPointPick || !window.map) return;
+            const c = window.map.getCenter();
+            const rawPt = [Number(c.lng.toFixed(6)), Number(c.lat.toFixed(6))];
+            if (!assertInsideAzerbaijan("point", rawPt).ok) return;
+            const activeSubNow = getSubPoints(store.config.activePmoProjId, store.config.activeRayonId).find(s => String(s.id) === String(store.config.activeSubId));
+            addSurveyPointItem(rawPt, getActiveEditList(), rbac().getUserEmail(), activeSubNow?.label || "", rt.lastSurveyPointPick);
+            exitPlacement();
+        });
     }
 
     function updateReticleCoords() {
@@ -2257,6 +2280,12 @@
 
         let item = null;
         if (rt.placeTool === "marker") {
+            // Nöqtə Təyini rejimində nöqtə qoyanda təmiz Excel nöqtə növü pəncərəsi açılsın
+            if (isSurveyTarget && window.BCG_SURVEY_CATALOG) {
+                exitPlacement();
+                openSurveyPointTypePicker(rawPt, targetList, author, ptLbl);
+                return;
+            }
             const ot = getObjMeta(rt.placeObjType)?.kind === "point" ? rt.placeObjType : "pole6";
             // Sahə İcra rejimində (iş icraçısı və ya admin) Mufta (△) qoyanda qısa Təhvil-Təslim pəncərəsi açılsın!
             if (rbac().getRole() !== "optic" && !isSurveyTarget && /^mufta(12|24|48)$/i.test(ot)) {
@@ -3001,6 +3030,127 @@
         if (key === "gizli_kecid" || key === "korpu_kecid" || key === "demiryol_kecid") return "hdd";
         if (/^qaz_|asfalt|uzluk|qazon|qaya|kanal|boru_/.test(key)) return "trench";
         return "cable24";
+    }
+
+    function mapExcelKeyToPointObjType(key) {
+        if (key === "direk_8") return "pole8";
+        if (key === "direk_65" || key === "direk_65_4mm" || key === "kamera_direk" || key === "fundament" || key === "nisan_direyi") return "pole6";
+        if (key === "krq_f500" || key === "krq_f400" || key === "krq_berpa" || /^qapaq_/.test(key)) return "well";
+        if (key === "mufta_48") return "mufta48";
+        if (key === "mufta_24" || key === "movcud_mufta") return "mufta24";
+        if (/^patch_/.test(key) || key === "sonlama_qutu") return "sp";
+        if (key === "el_avtomat_16a") return "trafo";
+        return "pole6";
+    }
+
+    function addSurveyPointItem(rawPt, targetList, author, ptLbl, pick) {
+        const isRefOnly = Boolean(pick.refObjType) && (!pick.excelKeys || !pick.excelKeys.length);
+        const ot = isRefOnly ? pick.refObjType : mapExcelKeyToPointObjType(pick.excelKeys[0]);
+        const own = pick.owner || "bcg";
+        const item = {
+            id: uid("pt"),
+            projectId: "survey",
+            type: "point",
+            objType: ot,
+            owner: own,
+            name: pick.shortName,
+            excelKeys: Array.isArray(pick.excelKeys) ? pick.excelKeys.slice() : [],
+            pointLabel: ptLbl || "",
+            coords: rawPt,
+            visible: true,
+            verified: false,
+            createdBy: author,
+            createdAt: new Date().toISOString()
+        };
+        pushUndo();
+        targetList.push(item);
+        saveStore();
+        if (rt.mode === "admin_home" && rt.editingSurveyId) renderAdminHome();
+        renderLeftTree();
+        refreshMap();
+        selectItem(item.id, false, 5000, false);
+        notify(`✓ Nöqtə əlavə edildi: ${item.name}`, "success");
+    }
+
+    function openSurveyPointTypePicker(rawPt, targetList, author, ptLbl) {
+        const cat = window.BCG_SURVEY_CATALOG;
+        if (!cat) return;
+        let chosenOwner = "bcg";
+
+        const groupsHtml = (cat.POINT_GROUPS || []).map(g => {
+            const items = (cat.POINT_ITEMS || []).filter(x => x.ptGroup === g.id);
+            if (!items.length) return "";
+            return `<div class="sv-lp-group">
+                <div class="sv-lp-gtitle">${esc(g.title)}</div>
+                <div class="sv-lp-chips">${items.map(it => `
+                    <label class="sv-lp-chip">
+                        <input type="checkbox" class="sv-pp-cb" value="${esc(it.key)}">
+                        <span class="sv-lp-dot" style="background:${it.color || "#38bdf8"};border:1px solid rgba(15,23,42,0.5)"></span>
+                        <span>${esc(it.label)}</span>
+                    </label>`).join("")}
+                </div>
+            </div>`;
+        }).join("");
+
+        const refHtml = `<div class="sv-lp-group">
+            <div class="sv-lp-gtitle">📌 Köməkçi İşarələr (Excel materialına yazılmır)</div>
+            <div class="sv-lp-chips">
+                ${[["source", "Mövcud mənbə"], ["sp", "SP"], ["trafo", "Transformator"], ["antenna", "Antena"]].map(([k, lbl]) => `
+                    <label class="sv-lp-chip">
+                        <input type="checkbox" class="sv-pp-ref" value="${k}" data-lbl="${esc(lbl)}">
+                        <span class="sv-lp-dot" style="background:#94a3b8"></span>
+                        <span>${esc(lbl)}</span>
+                    </label>`).join("")}
+            </div>
+        </div>`;
+
+        openModal("📍 Bu Nöqtə Nədir?", `
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:11.5px;color:#67e8f9;background:rgba(8,145,178,0.16);border:1px solid rgba(34,211,238,0.35);padding:7px 9px;border-radius:8px">
+                <span>Eyni nöqtədə <b>1 və ya bir neçə</b> obyekt seçə bilərsiniz (məs. <i>Quyu F500 + Çuqun qapaq</i>).</span>
+                <div style="display:flex;gap:5px">
+                    <button type="button" class="mm-place-chip active" id="svPpOwnBcg" style="font-size:11px;padding:4px 9px">□ Yeni (BCG)</button>
+                    <button type="button" class="mm-place-chip" id="svPpOwnOther" style="font-size:11px;padding:4px 9px">■ Mövcud (Başqa)</button>
+                </div>
+            </div>
+            <div class="sv-lp-wrap">${groupsHtml}${refHtml}</div>
+            <div class="saha-btn-row" style="margin-top:4px">
+                <button class="saha-foot-btn" id="svPpCancelBtn" type="button">Ləğv et</button>
+                <button class="saha-foot-btn primary" id="svPpConfirmBtn" type="button" style="background:#0891b2;border-color:#22d3ee"><i class="fa-solid fa-check"></i> ✓ Nöqtəni Əlavə Et</button>
+            </div>`, body => {
+            const btnBcg = body.querySelector("#svPpOwnBcg");
+            const btnOther = body.querySelector("#svPpOwnOther");
+            btnBcg.onclick = () => { chosenOwner = "bcg"; btnBcg.classList.add("active"); btnOther.classList.remove("active"); };
+            btnOther.onclick = () => { chosenOwner = "other"; btnOther.classList.add("active"); btnBcg.classList.remove("active"); };
+
+            body.querySelectorAll(".sv-pp-cb, .sv-pp-ref").forEach(cb => {
+                cb.onchange = () => cb.closest(".sv-lp-chip")?.classList.toggle("checked", cb.checked);
+            });
+            body.querySelector("#svPpCancelBtn").onclick = () => {
+                document.getElementById("sahaKmzModal").hidden = true;
+            };
+            body.querySelector("#svPpConfirmBtn").onclick = () => {
+                const pickedExcel = Array.from(body.querySelectorAll(".sv-pp-cb:checked")).map(c => c.value);
+                const pickedRefEl = body.querySelector(".sv-pp-ref:checked");
+                if (!pickedExcel.length && !pickedRefEl) return notify("Ən azı 1 nöqtə növü seçin", "warning");
+
+                let shortName = "";
+                let refObjType = "";
+                if (pickedExcel.length) {
+                    const firstIt = cat.BY_KEY.get(pickedExcel[0]);
+                    const base = firstIt?.short || firstIt?.label || pickedExcel[0];
+                    const ownPrefix = chosenOwner === "other" && pickedExcel[0] !== "movcud_mufta" ? "Mövcud " : "";
+                    shortName = pickedExcel.length === 1 ? `${ownPrefix}${base}` : `${ownPrefix}${base} (+${pickedExcel.length - 1})`;
+                } else {
+                    refObjType = pickedRefEl.value;
+                    shortName = pickedRefEl.dataset.lbl || refObjType;
+                }
+
+                const pick = { excelKeys: pickedExcel, refObjType, owner: chosenOwner, shortName };
+                rt.lastSurveyPointPick = pick;
+                document.getElementById("sahaKmzModal").hidden = true;
+                addSurveyPointItem(rawPt, targetList, author, ptLbl, pick);
+            };
+        }, { wide: true });
     }
 
     function openSurveyLineTypePicker(pts, targetList, author, ptLbl) {
