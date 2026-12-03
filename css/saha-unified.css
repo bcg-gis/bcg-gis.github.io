@@ -2059,65 +2059,117 @@ body.saha-sun-mode .sv-lp-chip:not(.checked) {
 }
 
 /* ============================================================================
-   UNSLOP ENTERPRISE GIS POLISH — Təmiz, Ciddi, Yüksək Oxunaqlı İnterfeys
-   (Yalnız tünd temada işləyir; Günəş rejimi və bütün funksionallıq qorunur)
+   IMPECCABLE DESIGN SYSTEM LAYER — Precision Enterprise GIS (see DESIGN.md)
+   - Tinted Obsidian neutrals + hairline borders + flattened card hierarchy
+   - Tabular numerics, crisp focus-visible rings, restrained semantic accents
+   - Full Daylight/Sun Mode parity & zero functional regressions
    ============================================================================ */
-body:not(.saha-sun-mode) .ah-cnt,
-body:not(.saha-sun-mode) .saha-sub-metric,
-body:not(.saha-sun-mode) .sv-mat-inp,
-body:not(.saha-sun-mode) #mmCoordBox {
+:root {
+    --imp-bg: #090e18;
+    --imp-s1: rgba(12, 18, 31, 0.90);
+    --imp-s2: #11192b;
+    --imp-s3: #18233a;
+    --imp-line: rgba(226, 232, 240, 0.09);
+    --imp-line-hi: rgba(226, 232, 240, 0.17);
+    --imp-ink1: #f1f5f9;
+    --imp-ink2: #94a3b8;
+    --imp-ink3: #64748b;
+    --imp-accent: #2563eb;
+    --imp-accent-hi: #3b82f6;
+    --imp-ease: cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* Tabular numerics on every metric, counter, coordinate, and quantity */
+.ah-cnt,
+.saha-sub-metric,
+.sv-mat-inp,
+.sv-mat-cnt,
+#mmCoordBox {
     font-variant-numeric: tabular-nums;
 }
 
-/* 1) Üst HOME paneli və Sol Siyirmələr: bulanıq şəffaflıq əvəzinə kəskin Obsidian şüşə */
+/* Accessible keyboard focus rings without mouse-click clutter */
+.ah-tab:focus-visible,
+.saha-foot-btn:focus-visible,
+.saha-top-btn:focus-visible,
+.saha-sel:focus-visible,
+.sv-step-btn:focus-visible,
+.mode-rail-btn:focus-visible {
+    outline: 2px solid var(--imp-accent-hi);
+    outline-offset: 2px;
+}
+
+/* 1) Chrome Surfaces: Top HOME bar, Left Drawers, Mode Rail */
+body:not(.saha-sun-mode) .mode-rail {
+    background: var(--imp-bg);
+    border-right: 1px solid var(--imp-line);
+    box-shadow: none;
+}
+body:not(.saha-sun-mode) .mode-rail-btn {
+    border-radius: 8px;
+    transition: background 140ms var(--imp-ease), color 140ms var(--imp-ease), border-color 140ms var(--imp-ease);
+}
+body:not(.saha-sun-mode) .mode-rail-btn[data-workspace-mode="admin_home"].active {
+    background: rgba(37, 99, 235, 0.16);
+    border-color: rgba(59, 130, 246, 0.55);
+    color: #93c5fd;
+}
 body:not(.saha-sun-mode) .ah-tabs {
-    background: rgba(11, 16, 28, 0.92);
-    border-color: rgba(255, 255, 255, 0.09);
-    box-shadow: 0 6px 22px rgba(0, 0, 0, 0.42);
+    background: var(--imp-s1);
+    backdrop-filter: blur(18px) saturate(125%);
+    -webkit-backdrop-filter: blur(18px) saturate(125%);
+    border-color: var(--imp-line);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.38);
     gap: 4px;
-    padding: 5px 7px;
+    padding: 5px 8px;
 }
 body:not(.saha-sun-mode) .admin-home-drawer,
 body:not(.saha-sun-mode) .saha-side {
-    background: rgba(11, 16, 28, 0.88);
-    backdrop-filter: blur(18px) saturate(130%);
-    -webkit-backdrop-filter: blur(18px) saturate(130%);
-    border-color: rgba(255, 255, 255, 0.08);
-    box-shadow: 8px 0 28px rgba(0, 0, 0, 0.45);
+    background: var(--imp-s1);
+    backdrop-filter: blur(18px) saturate(125%);
+    -webkit-backdrop-filter: blur(18px) saturate(125%);
+    border-color: var(--imp-line);
+    box-shadow: 10px 0 30px rgba(0, 0, 0, 0.42);
+}
+body:not(.saha-sun-mode) .saha-side-top,
+body:not(.saha-sun-mode) .saha-picker-box {
+    background: rgba(9, 14, 24, 0.45);
+    border-bottom: 1px solid var(--imp-line);
 }
 
-/* 2) HOME Tab düymələri: neon parıltısız, ciddi və dəqiq kontrast */
+/* 2) HOME Top Tabs: restrained authority, zero neon glow */
 body:not(.saha-sun-mode) .ah-tab {
     height: 32px;
     padding: 0 11px;
     border-radius: 7px;
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    background: rgba(255, 255, 255, 0.045);
-    color: #cbd5e1;
+    border: 1px solid var(--imp-line);
+    background: rgba(255, 255, 255, 0.035);
+    color: var(--imp-ink1);
     font-weight: 600;
     letter-spacing: -0.01em;
     box-shadow: none;
+    transition: background 140ms var(--imp-ease), border-color 140ms var(--imp-ease), color 140ms var(--imp-ease);
 }
 body:not(.saha-sun-mode) .ah-tab:hover:not(.active) {
-    background: rgba(255, 255, 255, 0.1);
-    border-color: rgba(255, 255, 255, 0.16);
-    color: #f8fafc;
+    background: rgba(255, 255, 255, 0.09);
+    border-color: var(--imp-line-hi);
+    color: #ffffff;
 }
 body:not(.saha-sun-mode) .ah-tab.active {
-    background: #2563eb;
-    border-color: #3b82f6;
+    background: var(--imp-accent);
+    border-color: var(--imp-accent-hi);
     color: #ffffff;
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
 }
 body:not(.saha-sun-mode) .ah-tab[data-ahtab="surveys"].active {
     background: #0e7490;
     border-color: #06b6d4;
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
 }
 body:not(.saha-sun-mode) .ah-tab[data-ahtab="daily"].active {
     background: #b91c1c;
     border-color: #ef4444;
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
 }
 body:not(.saha-sun-mode) .ah-tab .ah-cnt {
     background: rgba(255, 255, 255, 0.14);
@@ -2125,103 +2177,146 @@ body:not(.saha-sun-mode) .ah-tab .ah-cnt {
     padding: 1px 6px;
 }
 
-/* 3) Ağac sətirləri, kartlar və düymələr: təmiz xətlər, artıq rəng səs-küyü olmadan */
+/* 3) Flattened Tree Rows & Status-Accented Cards (Anti-Nested-Card Rule) */
 body:not(.saha-sun-mode) .saha-node {
     border-radius: 7px;
     border: 1px solid transparent;
-    transition: background 0.12s ease, border-color 0.12s ease;
+    transition: background 130ms var(--imp-ease), border-color 130ms var(--imp-ease);
 }
 body:not(.saha-sun-mode) .saha-node:hover {
-    background: rgba(255, 255, 255, 0.06);
-    border-color: rgba(255, 255, 255, 0.07);
+    background: rgba(255, 255, 255, 0.055);
+    border-color: var(--imp-line);
 }
 body:not(.saha-sun-mode) .saha-node-proj {
-    background: rgba(255, 255, 255, 0.035);
-    border: 1px solid rgba(255, 255, 255, 0.07);
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid var(--imp-line);
 }
 body:not(.saha-sun-mode) .ah-card,
 body:not(.saha-sun-mode) .bcg-task-card,
 body:not(.saha-sun-mode) .bcg-permit-card {
-    background: rgba(18, 25, 42, 0.9);
-    border: 1px solid rgba(255, 255, 255, 0.09);
-    border-radius: 9px;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
+    background: var(--imp-s2);
+    border: 1px solid var(--imp-line);
+    border-left-width: 3px;
+    border-left-color: var(--imp-line-hi);
+    border-radius: 8px;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.22);
+    transition: border-color 140ms var(--imp-ease), background 140ms var(--imp-ease);
 }
+body:not(.saha-sun-mode) .ah-card:hover,
+body:not(.saha-sun-mode) .bcg-task-card:hover,
+body:not(.saha-sun-mode) .bcg-permit-card:hover {
+    border-color: var(--imp-line-hi);
+    background: var(--imp-s3);
+}
+body:not(.saha-sun-mode) .bcg-task-card.urgent,
+body:not(.saha-sun-mode) .bcg-permit-card.expired { border-left-color: #ef4444; }
+body:not(.saha-sun-mode) .bcg-permit-card.warn { border-left-color: #f59e0b; }
+body:not(.saha-sun-mode) .bcg-task-card.done,
+body:not(.saha-sun-mode) .bcg-permit-card.ok,
+body:not(.saha-sun-mode) .ah-card.resolved-flt { border-left-color: #22c55e; }
+
+/* 4) Controls, Inputs & Buttons: tactile, quiet secondary, clear primary */
 body:not(.saha-sun-mode) .saha-sel {
-    background: rgba(15, 23, 42, 0.92);
-    border-color: rgba(255, 255, 255, 0.12);
+    background: #0d1526;
+    border: 1px solid var(--imp-line-hi);
     border-radius: 7px;
+    color: var(--imp-ink1);
     font-weight: 500;
+    transition: border-color 140ms var(--imp-ease), box-shadow 140ms var(--imp-ease);
 }
 body:not(.saha-sun-mode) .saha-sel:focus {
-    border-color: #3b82f6;
+    border-color: var(--imp-accent-hi);
     box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.22);
+    background: #0f182c;
 }
-body:not(.saha-sun-mode) .saha-foot-btn {
+body:not(.saha-sun-mode) .saha-foot-btn,
+body:not(.saha-sun-mode) .saha-top-btn {
     border-radius: 7px;
-    border-color: rgba(255, 255, 255, 0.12);
-    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--imp-line-hi);
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--imp-ink1);
     font-weight: 600;
     box-shadow: none;
+    transition: background 140ms var(--imp-ease), border-color 140ms var(--imp-ease);
 }
-body:not(.saha-sun-mode) .saha-foot-btn:hover {
-    background: rgba(255, 255, 255, 0.12);
+body:not(.saha-sun-mode) .saha-foot-btn:hover,
+body:not(.saha-sun-mode) .saha-top-btn:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.11);
+    border-color: rgba(226, 232, 240, 0.26);
 }
 body:not(.saha-sun-mode) .saha-foot-btn.primary {
-    background: #2563eb;
-    border-color: #3b82f6;
-    color: #fff;
+    background: var(--imp-accent);
+    border-color: var(--imp-accent-hi);
+    color: #ffffff;
 }
 body:not(.saha-sun-mode) .saha-foot-btn.primary:hover {
     background: #1d4ed8;
 }
 
-/* 4) Modallar və Material Seçicilər: kəskin korporativ pəncərə estetikası */
-body:not(.saha-sun-mode) .saha-modal-bg {
-    background: rgba(2, 6, 23, 0.74);
-    backdrop-filter: blur(6px);
+/* 5) Modals, Spotlight Search & 51-Material Accordion */
+body:not(.saha-sun-mode) .saha-modal-bg,
+body:not(.saha-sun-mode) .bcg-search-bg {
+    background: rgba(5, 8, 16, 0.72);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
 }
-body:not(.saha-sun-mode) .saha-modal-card {
-    background: #0d1424;
-    border: 1px solid rgba(255, 255, 255, 0.12);
+body:not(.saha-sun-mode) .saha-modal-card,
+body:not(.saha-sun-mode) .bcg-search-card {
+    background: var(--imp-s2);
+    border: 1px solid var(--imp-line-hi);
     border-radius: 12px;
-    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 body:not(.saha-sun-mode) .saha-modal-head {
-    background: rgba(255, 255, 255, 0.025);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-    padding: 12px 14px;
+    background: rgba(255, 255, 255, 0.02);
+    border-bottom: 1px solid var(--imp-line);
+    padding: 12px 16px;
+    letter-spacing: -0.01em;
 }
 body:not(.saha-sun-mode) .sv-lp-group,
 body:not(.saha-sun-mode) .sv-mat-acc {
-    background: rgba(255, 255, 255, 0.03);
-    border-color: rgba(255, 255, 255, 0.09);
+    background: rgba(255, 255, 255, 0.025);
+    border: 1px solid var(--imp-line);
     border-radius: 8px;
 }
 body:not(.saha-sun-mode) .sv-mat-row {
-    background: rgba(255, 255, 255, 0.03);
-    border: 1px solid transparent;
+    background: transparent;
+    border-bottom: 1px solid rgba(226, 232, 240, 0.05);
+    border-radius: 6px;
+    padding: 5px 6px;
 }
+body:not(.saha-sun-mode) .sv-mat-row:last-child { border-bottom: none; }
 body:not(.saha-sun-mode) .sv-mat-row.auto-filled {
-    background: rgba(22, 101, 52, 0.28);
-    border-color: rgba(74, 222, 128, 0.35);
+    background: rgba(22, 163, 74, 0.16);
+    border: 1px solid rgba(74, 222, 128, 0.32);
 }
 body:not(.saha-sun-mode) .sv-step-btn {
-    background: rgba(255, 255, 255, 0.07);
-    border-color: rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--imp-line-hi);
+    border-radius: 6px;
+    transition: background 120ms var(--imp-ease), border-color 120ms var(--imp-ease);
 }
 body:not(.saha-sun-mode) .sv-step-btn:hover {
-    background: #2563eb;
-    border-color: #3b82f6;
+    background: var(--imp-accent);
+    border-color: var(--imp-accent-hi);
+    color: #fff;
 }
 
-/* 5) Sol Mode-Rail: sakit və dəqiq vurğu */
-body:not(.saha-sun-mode) .mode-rail {
-    background: #0a101d;
-    border-right: 1px solid rgba(255, 255, 255, 0.08);
+/* 6) Daylight / Sun Mode Impeccable Parity */
+body.saha-sun-mode .ah-card,
+body.saha-sun-mode .bcg-task-card,
+body.saha-sun-mode .bcg-permit-card {
+    border-left-width: 3px !important;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08) !important;
 }
-body:not(.saha-sun-mode) .mode-rail-btn[data-workspace-mode="admin_home"].active {
-    background: rgba(37, 99, 235, 0.18);
-    border-color: rgba(59, 130, 246, 0.6);
-    color: #93c5fd;
+body.saha-sun-mode .saha-modal-card {
+    box-shadow: 0 20px 50px rgba(15, 23, 42, 0.24) !important;
+    border-radius: 12px !important;
+}
+
+/* 7) Reduced Motion Accessibility */
+@media (prefers-reduced-motion: reduce) {
+    .ah-tab, .saha-node, .ah-card, .saha-foot-btn, .saha-sel, .sv-step-btn {
+        transition: none !important;
+    }
 }
