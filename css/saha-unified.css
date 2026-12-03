@@ -1866,3 +1866,173 @@ body.saha-sun-mode .saha-submode-btn:not(.active) {
     font-weight: 700;
     text-decoration: none;
 }
+
+/* ============================================================================
+   📏 NÖQTƏ TƏYİNİ — XƏTT BİTƏNDƏ SEÇİM PƏNCƏRƏSİ + 5 QRUPLU 51 MATERİAL FORMU
+   ============================================================================ */
+.sv-lp-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    max-height: 54vh;
+    overflow-y: auto;
+    padding-right: 2px;
+}
+.sv-lp-group {
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    border-radius: 10px;
+    padding: 8px 10px;
+    background: rgba(15, 23, 42, 0.62);
+}
+.sv-lp-gtitle {
+    font-size: 11.5px;
+    font-weight: 800;
+    color: #7dd3fc;
+    margin-bottom: 6px;
+}
+.sv-lp-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.sv-lp-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 9px;
+    border-radius: 8px;
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    background: rgba(30, 41, 59, 0.78);
+    color: #e2e8f0;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    user-select: none;
+    transition: all 0.14s ease;
+}
+.sv-lp-chip input { margin: 0; accent-color: #22d3ee; }
+.sv-lp-chip small { color: #94a3b8; font-weight: 500; }
+.sv-lp-chip.checked {
+    background: rgba(8, 145, 178, 0.34);
+    border-color: #22d3ee;
+    color: #ffffff;
+    box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.45);
+}
+.sv-lp-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.sv-mat-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 40vh;
+    overflow-y: auto;
+    padding-right: 2px;
+}
+.sv-mat-acc {
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    border-radius: 10px;
+    background: rgba(15, 23, 42, 0.62);
+    overflow: hidden;
+}
+.sv-mat-sum {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 10px;
+    font-size: 12px;
+    font-weight: 700;
+    color: #f1f5f9;
+    cursor: pointer;
+    list-style: none;
+    background: rgba(30, 41, 59, 0.65);
+}
+.sv-mat-sum::-webkit-details-marker { display: none; }
+.sv-mat-cnt {
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-weight: 700;
+    background: rgba(148, 163, 184, 0.18);
+    color: #cbd5e1;
+}
+.sv-mat-cnt.has {
+    background: rgba(34, 197, 94, 0.24);
+    color: #4ade80;
+    border: 1px solid rgba(74, 222, 128, 0.4);
+}
+.sv-mat-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 7px 9px;
+}
+.sv-mat-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 4px 6px;
+    border-radius: 7px;
+    background: rgba(30, 41, 59, 0.42);
+}
+.sv-mat-row.auto-filled {
+    background: rgba(20, 83, 45, 0.36);
+    border: 1px solid rgba(74, 222, 128, 0.32);
+}
+.sv-mat-lbl {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    font-size: 11.5px;
+    color: #e2e8f0;
+    flex: 1;
+    min-width: 0;
+}
+.sv-auto-tag {
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: rgba(34, 197, 94, 0.24);
+    color: #86efac;
+    font-size: 9.5px;
+    font-weight: 800;
+    white-space: nowrap;
+}
+.sv-mat-inp-wrap {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 0;
+}
+.sv-mat-inp {
+    width: 74px !important;
+    height: 28px !important;
+    text-align: right;
+    font-weight: 700;
+    padding: 2px 6px !important;
+}
+.sv-mat-inp-wrap small {
+    width: 30px;
+    font-size: 10.5px;
+    color: #94a3b8;
+}
+body.saha-sun-mode .sv-lp-group,
+body.saha-sun-mode .sv-mat-acc {
+    background: #f8fafc !important;
+    border-color: #cbd5e1 !important;
+}
+body.saha-sun-mode .sv-mat-sum,
+body.saha-sun-mode .sv-lp-gtitle,
+body.saha-sun-mode .sv-mat-lbl {
+    color: #0f172a !important;
+}
+body.saha-sun-mode .sv-lp-chip:not(.checked) {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    border-color: #94a3b8 !important;
+}

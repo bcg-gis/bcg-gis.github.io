@@ -2264,6 +2264,12 @@
             const snapped = snapPoint(rawPt);
             const pts = rt.draftPts.length >= 2 ? rt.draftPts.slice() : [...rt.draftPts, snapped];
             if (pts.length < 2) return notify("Ən azı 2 nöqtə qoyun (+ düyməsi ilə)", "warning");
+            // Nöqtə Təyini rejimində xətt bitəndə təmiz material seçim pəncərəsi açılsın (xəritədə yer tutmadan!)
+            if (isSurveyTarget && window.BCG_SURVEY_CATALOG) {
+                exitPlacement();
+                openSurveyLineTypePicker(pts, targetList, author, ptLbl);
+                return;
+            }
             const ot = getObjMeta(rt.placeObjType)?.kind === "line" ? rt.placeObjType : "cable24";
             const nm = isSurveyTarget ? nextDraftName(ot, "bcg") : nextItemName(prj.id, ot, "bcg");
             item = { id: uid("ln"), projectId: prj?.id || "survey", type: "line", objType: ot, owner: "bcg", name: nm, pointLabel: ptLbl, coords: pts, visible: true, verified: false, createdBy: author, createdAt: new Date().toISOString() };
@@ -2965,6 +2971,89 @@
         });
     }
 
+    function mapExcelKeyToLineObjType(key) {
+        if (key === "fo48_bron") return "cable48";
+        if (key === "fo24_bron" || key === "fo24_tros") return "cable24";
+        if (key === "fo12_bron" || key === "fo12_tros") return "cable12";
+        if (key === "el_kabel_2x4" || key === "sip_2x25") return "electric";
+        if (key === "gizli_kecid" || key === "korpu_kecid" || key === "demiryol_kecid") return "hdd";
+        if (/^qaz_|asfalt|uzluk|qazon|qaya|kanal|boru_/.test(key)) return "trench";
+        return "cable24";
+    }
+
+    function openSurveyLineTypePicker(pts, targetList, author, ptLbl) {
+        const cat = window.BCG_SURVEY_CATALOG;
+        if (!cat) return;
+        const lenM = Math.round(lineMeters(pts));
+        const meterGroups = [
+            { id: "fo",       title: "🧵 FO Kabel (metr)" },
+            { id: "elektrik", title: "⚡ Elektrik & SİP (metr)" },
+            { id: "boru",     title: "🕳️ Borular (metr)" },
+            { id: "qazinti",  title: "🚜 Qazıntı, Bərpa & Keçidlər (metr / pm)" }
+        ];
+        const groupsHtml = meterGroups.map(g => {
+            const items = cat.METER_ITEMS.filter(x => x.group === g.id);
+            return `<div class="sv-lp-group">
+                <div class="sv-lp-gtitle">${esc(g.title)}</div>
+                <div class="sv-lp-chips">${items.map(it => `
+                    <label class="sv-lp-chip">
+                        <input type="checkbox" class="sv-lp-cb" value="${esc(it.key)}">
+                        <span class="sv-lp-dot" style="background:${it.color || "#38bdf8"}"></span>
+                        <span>${esc(it.label)} <small>(${it.unit})</small></span>
+                    </label>`).join("")}
+                </div>
+            </div>`;
+        }).join("");
+
+        openModal(`📏 Bu Xətt Nədir? (${lenM} m)`, `
+            <div style="font-size:11.5px;color:#67e8f9;background:rgba(8,145,178,0.16);border:1px solid rgba(34,211,238,0.35);padding:7px 9px;border-radius:8px">
+                Çəkilən uzunluq: <b>${lenM} m</b>. Eyni xətt üçün <b>1 və ya bir neçə</b> iş/material seçə bilərsiniz (məs. <i>Qazıntı + PE boru F50 + FO-24 bronlu</i>).
+            </div>
+            <div class="sv-lp-wrap">${groupsHtml}</div>
+            <div class="saha-btn-row" style="margin-top:4px">
+                <button class="saha-foot-btn" id="svLpCancelBtn" type="button">Ləğv et</button>
+                <button class="saha-foot-btn primary" id="svLpConfirmBtn" type="button" style="background:#0891b2;border-color:#22d3ee"><i class="fa-solid fa-check"></i> ✓ Xətti Əlavə Et (${lenM} m)</button>
+            </div>`, body => {
+            body.querySelectorAll(".sv-lp-cb").forEach(cb => {
+                cb.onchange = () => cb.closest(".sv-lp-chip")?.classList.toggle("checked", cb.checked);
+            });
+            body.querySelector("#svLpCancelBtn").onclick = () => {
+                document.getElementById("sahaKmzModal").hidden = true;
+            };
+            body.querySelector("#svLpConfirmBtn").onclick = () => {
+                const picked = Array.from(body.querySelectorAll(".sv-lp-cb:checked")).map(c => c.value);
+                if (!picked.length) return notify("Ən azı 1 material / iş növü seçin", "warning");
+                const names = picked.map(k => cat.BY_KEY.get(k)?.label || k);
+                const shortName = names.length === 1 ? names[0] : `${names[0]} (+${names.length - 1})`;
+                const ot = mapExcelKeyToLineObjType(picked[0]);
+                const item = {
+                    id: uid("ln"),
+                    projectId: "survey",
+                    type: "line",
+                    objType: ot,
+                    owner: "bcg",
+                    name: shortName,
+                    excelKeys: picked,
+                    pointLabel: ptLbl || "",
+                    coords: pts,
+                    visible: true,
+                    verified: false,
+                    createdBy: author,
+                    createdAt: new Date().toISOString()
+                };
+                pushUndo();
+                targetList.push(item);
+                saveStore();
+                document.getElementById("sahaKmzModal").hidden = true;
+                if (rt.mode === "admin_home" && rt.editingSurveyId) renderAdminHome();
+                renderLeftTree();
+                refreshMap();
+                selectItem(item.id, false, 5000, false);
+                notify(`✓ Əlavə edildi: ${shortName} (${lenM} m)`, "success");
+            };
+        }, { wide: true });
+    }
+
     function openSurveySubmitModal() {
         if (!rbac().can("submitSurvey")) return notify("Bu rolda Nöqtə Təyini göndərmək icazəsi yoxdur", "warning");
         const draft = store.surveyDraftItems || [];
@@ -2979,17 +3068,50 @@
         const defPt = manualPt || sub?.label || "";
         const summaryText = summarizeSurveyItems(draft).map(([k, v]) => `${k}: ${v.val} ${v.unit}`).join(" · ") || "Hələ obyekt çəkilməyib";
 
-        openModal("📍 Nöqtə Təyinini Bazaya Göndər (İlkin Baxış)", `
+        const cat = window.BCG_SURVEY_CATALOG;
+        const autoMats = cat ? cat.computeAutoMaterials(draft, lineMeters) : {};
+        const matGroupsHtml = cat ? cat.GROUPS.map(g => {
+            const gItems = cat.ITEMS.filter(x => x.group === g.id);
+            const filledCnt = gItems.filter(x => (autoMats[x.key] || 0) > 0).length;
+            return `<details class="sv-mat-acc" ${filledCnt > 0 ? "open" : ""}>
+                <summary class="sv-mat-sum">
+                    <span>${esc(g.title)}</span>
+                    <span class="sv-mat-cnt ${filledCnt > 0 ? "has" : ""}">${filledCnt > 0 ? `⚡ ${filledCnt} dolub` : `${gItems.length} bənd`}</span>
+                </summary>
+                <div class="sv-mat-list">${gItems.map(it => {
+                    const autoVal = autoMats[it.key] || 0;
+                    return `<div class="sv-mat-row ${autoVal > 0 ? "auto-filled" : ""}">
+                        <div class="sv-mat-lbl">
+                            <span>${esc(it.label)}</span>
+                            ${autoVal > 0 ? `<span class="sv-auto-tag">⚡ Xəritədən</span>` : ""}
+                        </div>
+                        <div class="sv-mat-inp-wrap">
+                            <input class="saha-sel sv-mat-inp" type="number" min="0" step="any" data-smat-key="${esc(it.key)}" value="${autoVal > 0 ? autoVal : ""}" placeholder="0">
+                            <small>${esc(it.unit)}</small>
+                        </div>
+                    </div>`;
+                }).join("")}</div>
+            </details>`;
+        }).join("") : "";
+
+        openModal("📍 Nöqtə Təyinini Bazaya Göndər (Excel + KMZ)", `
             <div style="font-size:11.5px;color:#67e8f9;background:rgba(8,145,178,0.16);border:1px solid rgba(34,211,238,0.35);padding:7px 9px;border-radius:8px">
-                <b>Çəkilən materiallar (${draft.length} obyekt):</b><br>${esc(summaryText)}
+                <b>Xəritədən çəkilən (${draft.length} obyekt):</b><br>${esc(summaryText)}
             </div>
-            <div class="saha-field"><span>Layihə adı *</span><input class="saha-sel" id="svProjTitle" value="${esc(defProj)}" placeholder="Məs. 93 Radar və ya Gəncə 2027"></div>
-            <div class="saha-field"><span>Nöqtə adı / TŞ *</span><input class="saha-sel" id="svPtName" value="${esc(defPt)}" placeholder="Məs. 34TŞ-002 — Nizami küç."></div>
-            <div class="saha-field"><span>Optik mənbə (haradan və nədən?)</span><input class="saha-sel" id="svOptSrc" placeholder="Məs. Mövcud mufta M24 / KKS quyu / dirək"></div>
-            <div class="saha-field"><span>Elektrik mənbəyi (haradan?)</span><input class="saha-sel" id="svElSrc" placeholder="Məs. TM-14 / yaxın dirək / bina şiti"></div>
-            <div class="saha-field"><span>Ərazidən fotolar</span><input type="file" id="svPhotos" accept="image/*" multiple style="font-size:11.5px;color:#cbd5e1"></div>
-            <div class="saha-field"><span>Qeyd</span><input class="saha-sel" id="svNote" placeholder="Qiymət təklifi / ərazi qeydləri"></div>
-            <button class="saha-foot-btn primary" id="svSendNowBtn" style="width:100%;background:#0891b2;border-color:#22d3ee"><i class="fa-solid fa-cloud-arrow-up"></i> Nöqtə Təyinini Göndər</button>`, body => {
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+                <div class="saha-field"><span>Layihə adı *</span><input class="saha-sel" id="svProjTitle" value="${esc(defProj)}" placeholder="Məs. 93 Radar"></div>
+                <div class="saha-field"><span>Nöqtə adı / TŞ *</span><input class="saha-sel" id="svPtName" value="${esc(defPt)}" placeholder="Məs. 34TŞ-002"></div>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+                <div class="saha-field"><span>Optik mənbə</span><input class="saha-sel" id="svOptSrc" placeholder="Məs. Mufta M24 / KKS"></div>
+                <div class="saha-field"><span>Elektrik mənbəyi</span><input class="saha-sel" id="svElSrc" placeholder="Məs. TM-14 / şit"></div>
+            </div>
+            ${matGroupsHtml ? `<div style="font-size:11.5px;font-weight:700;color:#fde68a;margin-top:2px">📋 Excel Material Cədvəli (51 bənd — xəritədən çəkilənlər hazır dolub):</div><div class="sv-mat-wrap">${matGroupsHtml}</div>` : ""}
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+                <div class="saha-field"><span>Ərazidən fotolar</span><input type="file" id="svPhotos" accept="image/*" multiple style="font-size:11.5px;color:#cbd5e1"></div>
+                <div class="saha-field"><span>Qeyd</span><input class="saha-sel" id="svNote" placeholder="Qiymət təklifi / ərazi qeydi"></div>
+            </div>
+            <button class="saha-foot-btn primary" id="svSendNowBtn" style="width:100%;height:40px;background:#0891b2;border-color:#22d3ee"><i class="fa-solid fa-cloud-arrow-up"></i> Nöqtə Təyinini Göndər (Excel + KMZ)</button>`, body => {
             body.querySelector("#svSendNowBtn").onclick = async () => {
                 const projectTitle = body.querySelector("#svProjTitle").value.trim();
                 const pointName = body.querySelector("#svPtName").value.trim();
@@ -3010,15 +3132,23 @@
                 }
                 // QIZIL QAYDA (Baza kilidi): Nöqtə Təyini sərhəddən kənarda ola bilməz!
                 if (anchor && !assertInsideAzerbaijan("point", anchor).ok) {
-                    btn.disabled = false; btn.textContent = "Nöqtə Təyinini Göndər";
+                    btn.disabled = false; btn.textContent = "Nöqtə Təyinini Göndər (Excel + KMZ)";
                     return;
                 }
                 for (const it of draft) {
                     if (!assertInsideAzerbaijan(it.type, it.coords).ok) {
-                        btn.disabled = false; btn.textContent = "Nöqtə Təyinini Göndər";
+                        btn.disabled = false; btn.textContent = "Nöqtə Təyinini Göndər (Excel + KMZ)";
                         return;
                     }
                 }
+                const collectedMats = {};
+                body.querySelectorAll("[data-smat-key]").forEach(inp => {
+                    const v = Number(inp.value);
+                    if (Number.isFinite(v) && v > 0) collectedMats[inp.dataset.smatKey] = v;
+                });
+                const rawNote = body.querySelector("#svNote").value.trim();
+                const packedNote = cat ? cat.packNoteWithMaterials(rawNote, collectedMats) : rawNote;
+
                 const payload = {
                     id: uid("sv"),
                     project_id: pmoProj ? String(pmoProj.id) : "",
@@ -3029,11 +3159,12 @@
                     lng: anchor ? Number(anchor[0]) : null,
                     optic_source: body.querySelector("#svOptSrc").value.trim(),
                     electric_source: body.querySelector("#svElSrc").value.trim(),
-                    note: body.querySelector("#svNote").value.trim(),
+                    note: packedNote,
                     photo_urls: photoUrls,
                     items: draft.map(it => ({
                         id: it.id, type: it.type, objType: it.objType, owner: it.owner || "bcg",
-                        name: it.name, coords: it.coords, visible: true
+                        name: it.name, excelKeys: Array.isArray(it.excelKeys) ? it.excelKeys : undefined,
+                        coords: it.coords, visible: true
                     })),
                     created_by: rbac().getUserEmail(),
                     created_by_name: rbac().getUserName(),
@@ -3061,7 +3192,7 @@
                 refreshMap();
                 notify(ok ? `✅ Nöqtə təyini bazaya yazıldı: ${pointName}` : `⏳ Nöqtə təyini növbəyə saxlandı${errMsg ? " (" + errMsg + ")" : ""}`, ok ? "success" : "warning");
             };
-        });
+        }, { wide: true });
     }
 
     function flyToSurvey(sv) {
@@ -3857,17 +3988,42 @@
     }
 
     function exportSurveyCsv(surveyList, fileTitle = "Noqte_Teyini") {
-        const rows = [["Layihə", "Nöqtə / TŞ", "Optik Mənbə", "Elektrik Mənbəyi", "Material / Alt-qovluq", "Miqdar", "Vahid", "Qeyd", "Baxış Edən", "Tarix"]];
-        (surveyList || []).forEach(sv => {
-            const mats = summarizeSurveyItems(sv.items);
-            if (!mats.length) {
-                rows.push([sv.project_title || "", sv.point_name || "", sv.optic_source || "", sv.electric_source || "", "—", 0, "", sv.note || "", sv.created_by_name || sv.created_by || "", fmtTs(sv.created_at)]);
-            } else {
-                mats.forEach(([mat, info]) => {
-                    rows.push([sv.project_title || "", sv.point_name || "", sv.optic_source || "", sv.electric_source || "", mat, info.val, info.unit, sv.note || "", sv.created_by_name || sv.created_by || "", fmtTs(sv.created_at)]);
-                });
-            }
-        });
+        const cat = window.BCG_SURVEY_CATALOG;
+        const rows = [];
+        if (cat && Array.isArray(cat.ITEMS)) {
+            // Dəqiq Excel Sheet2 formatı: S/s | Ünvan | Koordinat | [51 material sütunu] | Layihə | Optik | Elektrik | Qeyd | Baxış edən | Tarix
+            rows.push([
+                "S/s", "Ünvan", "Koordinat",
+                ...cat.ITEMS.map(x => x.label),
+                "Layihə", "Optik Mənbə", "Elektrik Mənbəyi", "Qeyd", "Baxış Edən", "Tarix"
+            ]);
+            (surveyList || []).forEach((sv, idx) => {
+                const { text: cleanNote, materials: savedMats } = cat.unpackNoteMaterials(sv.note);
+                const autoMats = cat.computeAutoMaterials(sv.items, lineMeters);
+                const merged = { ...autoMats, ...savedMats };
+                const coordStr = (Number.isFinite(Number(sv.lat)) && Number.isFinite(Number(sv.lng)))
+                    ? `${Number(sv.lat).toFixed(6)}, ${Number(sv.lng).toFixed(6)}` : "";
+                rows.push([
+                    idx + 1,
+                    sv.point_name || "",
+                    coordStr,
+                    ...cat.ITEMS.map(x => merged[x.key] ? merged[x.key] : ""),
+                    sv.project_title || "",
+                    sv.optic_source || "",
+                    sv.electric_source || "",
+                    cleanNote || "",
+                    sv.created_by_name || sv.created_by || "",
+                    fmtTs(sv.created_at)
+                ]);
+            });
+        } else {
+            rows.push(["Layihə", "Nöqtə / TŞ", "Optik Mənbə", "Elektrik Mənbəyi", "Material / Alt-qovluq", "Miqdar", "Vahid", "Qeyd", "Baxış Edən", "Tarix"]);
+            (surveyList || []).forEach(sv => {
+                const mats = summarizeSurveyItems(sv.items);
+                if (!mats.length) rows.push([sv.project_title || "", sv.point_name || "", sv.optic_source || "", sv.electric_source || "", "—", 0, "", sv.note || "", sv.created_by_name || sv.created_by || "", fmtTs(sv.created_at)]);
+                else mats.forEach(([mat, info]) => rows.push([sv.project_title || "", sv.point_name || "", sv.optic_source || "", sv.electric_source || "", mat, info.val, info.unit, sv.note || "", sv.created_by_name || sv.created_by || "", fmtTs(sv.created_at)]));
+            });
+        }
         const csv = "\uFEFF" + rows.map(r => r.map(c => `"${String(c ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
         const a = document.createElement("a");
         a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
@@ -3876,7 +4032,7 @@
         a.click();
         a.remove();
         setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-        notify("Qiymət təklifi material siyahısı (CSV/Excel) endirildi ✓", "success");
+        notify("Nöqtə Təyini Excel (Sheet2 formatlı CSV) endirildi ✓", "success");
     }
 
     async function exportSurveyKmz(surveyList, fileTitle = "Noqte_Teyini") {
