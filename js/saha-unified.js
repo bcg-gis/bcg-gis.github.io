@@ -1033,10 +1033,12 @@
                 <div class="ah-tabs" id="ahTabs">
                     <button class="ah-tab" id="ahDrawerToggle" title="Siyahını aç/bağla"><i class="fa-solid fa-bars"></i></button>
                     <button class="ah-tab" id="ahBackFieldBtn" hidden style="border-color:rgba(56,189,248,0.5);color:#67e8f9"><i class="fa-solid fa-arrow-left"></i> Sahə</button>
-                    <button class="ah-tab active" data-ahtab="projects"><i class="fa-solid fa-boxes-stacked"></i> İnventar <span class="ah-cnt" id="ahCntProj">0</span></button>
+                    <button class="ah-tab active" data-ahtab="projects"><i class="fa-solid fa-database"></i> Baza <span class="ah-cnt" id="ahCntProj">0</span></button>
                     <button class="ah-tab" data-ahtab="pending"><i class="fa-solid fa-clipboard-check" style="color:#fbbf24"></i> Təsdiq <span class="ah-cnt" id="ahCntPend">0</span></button>
                     <button class="ah-tab" data-ahtab="daily"><i class="fa-solid fa-triangle-exclamation" style="color:#fca5a5"></i> Qəza / Gündəlik <span class="ah-cnt" id="ahCntFault">0</span></button>
                     <button class="ah-tab" data-ahtab="surveys" id="ahTabSurveys"><i class="fa-solid fa-compass-drafting" style="color:#38bdf8"></i> Nöqtə Təyini <span class="ah-cnt" id="ahCntSurvey">0</span></button>
+                    <button class="ah-tab" id="ahOpenTasksBtn" title="Sahə və Optikçi iş tapşırıqları"><i class="fa-solid fa-list-check" style="color:#c084fc"></i> Tapşırıq <span class="ah-cnt" id="ahTasksDot" hidden>0</span></button>
+                    <button class="ah-tab" id="ahOpenPermitsBtn" title="Qazıntı / Bələdiyyə / Azərişıq icazələri"><i class="fa-solid fa-road-barrier" style="color:#fbbf24"></i> İcazə <span class="ah-cnt" id="ahPermitsDot" hidden>0</span></button>
                     <button class="ah-tab gps-vehicles-btn" id="ahGpsVehiclesBtn" hidden title="Maşınların canlı GPS mövqeyini xəritədə göstər/gizlət"><i class="fa-solid fa-car-side"></i> <span>Maşınlar</span> <span class="ah-cnt" id="gpsVehiclesCount" hidden>0</span></button>
                     <button class="ah-tab" id="ahSearchBtn" title="Qlobal axtarış (Ctrl+K)"><i class="fa-solid fa-magnifying-glass"></i></button>
                     <button class="ah-tab" id="ahSunModeBtn" title="Günəş / Tünd tema keçidi"><i class="fa-solid fa-sun"></i></button>
@@ -1046,10 +1048,6 @@
             </div>
 
             <aside class="admin-home-drawer" id="adminHomeDrawer">
-                <div class="ah-tools-bar" id="ahToolsBar">
-                    <button class="ah-tool-pill" id="ahOpenTasksBtn" title="Sahə və Optikçi iş tapşırıqları"><i class="fa-solid fa-list-check" style="color:#a855f7"></i> Tapşırıq <span class="ah-pill-dot info" id="ahTasksDot" hidden>0</span></button>
-                    <button class="ah-tool-pill" id="ahOpenPermitsBtn" title="Qazıntı / Bələdiyyə / Azərişıq icazələri"><i class="fa-solid fa-road-barrier" style="color:#fbbf24"></i> İcazə <span class="ah-pill-dot info" id="ahPermitsDot" hidden>0</span></button>
-                </div>
                 <div class="ah-body" id="ahBody"></div>
             </aside>
             <input type="file" id="sahaKmzFileInp" accept=".kmz,.kml" hidden>
@@ -4460,7 +4458,7 @@
         document.getElementById("adminHomeDrawer")?.classList.add("collapsed");
         const bar = document.getElementById("ahSurveyEditBar");
         const lbl = document.getElementById("ahSurveyEditLbl");
-        if (lbl) lbl.textContent = `✏️ İnventar Redaktə: ${prj.name}`;
+        if (lbl) lbl.textContent = `✏️ Baza Redaktə: ${prj.name}`;
         if (bar) bar.hidden = false;
         flyToItemsList(store.items.filter(it => it.projectId === prj.id));
         refreshMap();
@@ -4841,7 +4839,7 @@
                 saveStore();
                 for (const it of its) { if (it.fromDb) syncDbUpdate(it.id, { approval_status: "map_ok" }); }
                 renderAdminHome(); renderLeftTree(); refreshMap();
-                notify(`"${prj?.name}" təsdiqləndi və İnventara keçirildi ✓`, "success");
+                notify(`"${prj?.name}" təsdiqləndi və Baza-ya keçirildi ✓`, "success");
             });
             body.querySelectorAll("[data-ah-kmz]").forEach(b => b.onclick = () => exportToKmz(b.dataset.ahKmz));
         } else if (activeAdminHomeTab === "surveys" && rbac().can("viewSurvey")) {
@@ -5843,10 +5841,14 @@
         if (pDot) {
             pDot.hidden = activePermits.length === 0;
             pDot.textContent = String(activePermits.length);
-            pDot.className = `ah-pill-dot ${hasExpired ? "" : (hasSoon ? "warn" : "info")}`.trim();
+            pDot.style.background = hasExpired ? "#dc2626" : (hasSoon ? "#d97706" : "");
+            pDot.style.color = (hasExpired || hasSoon) ? "#fff" : "";
         }
-        const toolsBar = document.getElementById("ahToolsBar");
-        if (toolsBar) toolsBar.hidden = !rbac().can("viewHome");
+        const canHome = rbac().can("viewHome");
+        const tkBtn = document.getElementById("ahOpenTasksBtn");
+        const pmBtn = document.getElementById("ahOpenPermitsBtn");
+        if (tkBtn) tkBtn.hidden = !canHome;
+        if (pmBtn) pmBtn.hidden = !canHome;
     }
 
     /* --- #8 QLOBAL AXTARIŞ (SPOTLIGHT) --- */
@@ -6243,12 +6245,34 @@
 
     function openTasksModal() {
         const canCreate = rbac().can("verifyMap");
+        let showForm = false;
         const drawTasks = body => {
             const tasks = (store.tasks || []).slice().sort((a, b) => (a.status === "done" ? 1 : 0) - (b.status === "done" ? 1 : 0));
             body.innerHTML = `
+                <div style="display:flex;flex-direction:column;gap:7px;max-height:54vh;overflow-y:auto">
+                    ${tasks.length ? tasks.map(t => {
+                        const isDone = t.status === "done";
+                        return `<div class="bcg-task-card ${isDone ? "done" : (t.priority === "urgent" ? "urgent" : "")}">
+                            <div class="ah-card-top">
+                                <strong>${isDone ? "✅" : (t.priority === "urgent" ? "🔴" : "📋")} ${esc(t.title)}</strong>
+                                <span class="ah-badge ${isDone ? "ok" : (t.priority === "urgent" ? "red" : "pend")}">${isDone ? "İcra olundu" : (t.target_role === "optic" ? "Optikçi" : "Sahə")}</span>
+                            </div>
+                            <small style="color:#94a3b8">${t.project_title ? `📁 ${esc(t.project_title)} · ` : ""}${t.due_date ? `📅 Son: ${esc(t.due_date)} · ` : ""}🕒 ${fmtTs(t.created_at)}</small>
+                            ${t.description ? `<div style="font-size:11.5px">${esc(t.description)}</div>` : ""}
+                            ${isDone ? `<small style="color:#86efac">✓ ${esc(t.completed_by || "İcraçı")} · ${fmtTs(t.completed_at)}${t.complete_note ? ` — ${esc(t.complete_note)}` : ""}</small>` : ""}
+                            <div class="ah-actions">
+                                ${Number.isFinite(Number(t.lat)) ? `<button class="saha-foot-btn" data-tk-fly="${t.id}"><i class="fa-solid fa-location-dot"></i> Göstər</button>` : ""}
+                                ${canCreate ? `<button class="saha-foot-btn danger-btn" data-tk-del="${t.id}"><i class="fa-solid fa-trash"></i></button>` : ""}
+                            </div>
+                        </div>`;
+                    }).join("") : `<div style="text-align:center;color:#94a3b8;padding:18px">Hələ iş tapşırığı yoxdur.</div>`}
+                </div>
                 ${canCreate ? `
-                <div style="border:1px solid rgba(168,85,247,0.35);background:rgba(88,28,135,0.18);border-radius:11px;padding:10px;display:flex;flex-direction:column;gap:7px">
-                    <b style="font-size:12px;color:#d8b4fe">➕ Yeni İş Tapşırığı Ver</b>
+                <div id="ntCreateWrap" ${showForm ? "" : "hidden"} style="border:1px solid rgba(168,85,247,0.4);background:rgba(88,28,135,0.2);border-radius:11px;padding:10px;display:flex;flex-direction:column;gap:7px">
+                    <div style="display:flex;align-items:center;justify-content:space-between">
+                        <b style="font-size:12px;color:#d8b4fe">➕ Yeni İş Tapşırığı Ver</b>
+                        <button type="button" class="saha-foot-btn" id="ntCloseFormBtn" style="padding:3px 9px;font-size:11px">✕</button>
+                    </div>
                     <input class="saha-sel" id="ntTitle" placeholder="Tapşırıq başlığı * (məs. 34TŞ-004-də 2 dirək dəyiş)">
                     <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px">
                         <select class="saha-sel" id="ntRole">
@@ -6267,26 +6291,11 @@
                     </div>
                     <input class="saha-sel" id="ntDesc" placeholder="Ətraflı izah / qeyd">
                     <button class="saha-foot-btn primary" id="ntSaveBtn" style="width:100%"><i class="fa-solid fa-paper-plane"></i> Tapşırığı Göndər (Push ilə)</button>
-                </div>` : ""}
-                <div style="display:flex;flex-direction:column;gap:7px;max-height:46vh;overflow-y:auto">
-                    ${tasks.length ? tasks.map(t => {
-                        const isDone = t.status === "done";
-                        return `<div class="bcg-task-card ${isDone ? "done" : (t.priority === "urgent" ? "urgent" : "")}">
-                            <div class="ah-card-top">
-                                <strong>${isDone ? "✅" : (t.priority === "urgent" ? "🔴" : "📋")} ${esc(t.title)}</strong>
-                                <span class="ah-badge ${isDone ? "ok" : (t.priority === "urgent" ? "red" : "pend")}">${isDone ? "İcra olundu" : (t.target_role === "optic" ? "Optikçi" : "Sahə")}</span>
-                            </div>
-                            <small style="color:#94a3b8">${t.project_title ? `📁 ${esc(t.project_title)} · ` : ""}${t.due_date ? `📅 Son: ${esc(t.due_date)} · ` : ""}🕒 ${fmtTs(t.created_at)}</small>
-                            ${t.description ? `<div style="font-size:11.5px">${esc(t.description)}</div>` : ""}
-                            ${isDone ? `<small style="color:#86efac">✓ ${esc(t.completed_by || "İcraçı")} · ${fmtTs(t.completed_at)}${t.complete_note ? ` — ${esc(t.complete_note)}` : ""}</small>` : ""}
-                            <div class="ah-actions">
-                                ${Number.isFinite(Number(t.lat)) ? `<button class="saha-foot-btn" data-tk-fly="${t.id}"><i class="fa-solid fa-location-dot"></i> Göstər</button>` : ""}
-                                ${canCreate ? `<button class="saha-foot-btn danger-btn" data-tk-del="${t.id}"><i class="fa-solid fa-trash"></i></button>` : ""}
-                            </div>
-                        </div>`;
-                    }).join("") : `<div style="text-align:center;color:#94a3b8;padding:16px">Hələ iş tapşırığı yoxdur.</div>`}
-                </div>`;
+                </div>
+                ${!showForm ? `<button class="saha-foot-btn primary" id="ntOpenFormBtn" style="width:100%;height:38px;background:#7c3aed;border-color:#a855f7;font-size:13px"><i class="fa-solid fa-plus"></i> Yeni Tapşırıq</button>` : ""}` : ""}`;
 
+            body.querySelector("#ntOpenFormBtn")?.addEventListener("click", () => { showForm = true; drawTasks(body); body.querySelector("#ntTitle")?.focus(); });
+            body.querySelector("#ntCloseFormBtn")?.addEventListener("click", () => { showForm = false; drawTasks(body); });
             body.querySelector("#ntSaveBtn")?.addEventListener("click", async () => {
                 const title = body.querySelector("#ntTitle").value.trim();
                 if (!title) return notify("Tapşırıq başlığını daxil edin", "warning");
@@ -6323,6 +6332,7 @@
                 logAudit("task_create", "task", row.id, `Yeni tapşırıq (${target_role}): ${title}`);
                 saveStore(); updateHomeToolDots(); renderLeftTree();
                 notify("📋 Tapşırıq göndərildi!", "success");
+                showForm = false;
                 drawTasks(body);
             });
             body.querySelectorAll("[data-tk-fly]").forEach(b => b.onclick = () => {
@@ -6346,13 +6356,41 @@
     /* --- #17 İCAZƏ & QAZINTI MÜDDƏTİ İZLƏMƏSİ --- */
     function openPermitsModal() {
         const canEdit = rbac().can("verifyMap");
+        let showForm = false;
         const drawPermits = body => {
             const nowMs = Date.now();
             const permits = (store.permits || []).slice().sort((a, b) => String(a.expiry_date || "9999").localeCompare(String(b.expiry_date || "9999")));
             body.innerHTML = `
+                <div style="display:flex;flex-direction:column;gap:7px;max-height:54vh;overflow-y:auto">
+                    ${permits.length ? permits.map(p => {
+                        const diffDays = p.expiry_date ? Math.ceil((new Date(p.expiry_date).getTime() - nowMs) / 86400000) : null;
+                        const isClosed = p.status === "closed";
+                        const isExpired = !isClosed && diffDays !== null && diffDays < 0;
+                        const isSoon = !isClosed && diffDays !== null && diffDays >= 0 && diffDays <= 3;
+                        const cls = isExpired ? "expired" : (isSoon ? "warn" : (p.status === "approved" ? "ok" : ""));
+                        const expLbl = isExpired ? `🔴 Müddəti bitib (${Math.abs(diffDays)} gün əvvəl)` : (isSoon ? `🟠 ${diffDays} gün qalıb!` : (p.expiry_date ? `📅 Bitmə: ${p.expiry_date}` : "Müddət göstərilməyib"));
+                        return `<div class="bcg-permit-card ${cls}">
+                            <div class="ah-card-top">
+                                <strong>🚧 ${esc(p.project_title)}${p.point_name ? ` · ${esc(p.point_name)}` : ""}</strong>
+                                <span class="ah-badge ${isExpired ? "red" : (isSoon || p.status === "waiting" ? "pend" : "ok")}">${esc(p.authority)} · ${esc(p.permit_type)}</span>
+                            </div>
+                            <small style="color:${isExpired ? "#fca5a5" : (isSoon ? "#fde68a" : "#94a3b8")}">${expLbl}${p.permit_no ? ` · № ${esc(p.permit_no)}` : ""}</small>
+                            ${p.note ? `<div style="font-size:11.5px">${esc(p.note)}</div>` : ""}
+                            <div class="ah-actions">
+                                ${Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lng)) ? `<button class="saha-foot-btn" data-pm-fly="${p.id}"><i class="fa-solid fa-location-dot"></i> Göstər</button>` : ""}
+                                ${canEdit && p.status !== "approved" ? `<button class="saha-foot-btn primary" data-pm-st="${p.id}||approved">✅ Alındı</button>` : ""}
+                                ${canEdit && p.status !== "closed" ? `<button class="saha-foot-btn" data-pm-st="${p.id}||closed">🔒 Bağla</button>` : ""}
+                                ${canEdit ? `<button class="saha-foot-btn danger-btn" data-pm-del="${p.id}"><i class="fa-solid fa-trash"></i></button>` : ""}
+                            </div>
+                        </div>`;
+                    }).join("") : `<div style="text-align:center;color:#94a3b8;padding:18px">Hələ icazə qeydi yoxdur.</div>`}
+                </div>
                 ${canEdit ? `
-                <div style="border:1px solid rgba(251,191,36,0.35);background:rgba(120,53,15,0.18);border-radius:11px;padding:10px;display:flex;flex-direction:column;gap:7px">
-                    <b style="font-size:12px;color:#fde68a">➕ Yeni İcazə / Razılaşma Qeydi</b>
+                <div id="pmCreateWrap" ${showForm ? "" : "hidden"} style="border:1px solid rgba(251,191,36,0.4);background:rgba(120,53,15,0.2);border-radius:11px;padding:10px;display:flex;flex-direction:column;gap:7px">
+                    <div style="display:flex;align-items:center;justify-content:space-between">
+                        <b style="font-size:12px;color:#fde68a">➕ Yeni İcazə / Razılaşma Qeydi</b>
+                        <button type="button" class="saha-foot-btn" id="pmCloseFormBtn" style="padding:3px 9px;font-size:11px">✕</button>
+                    </div>
                     <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
                         <input class="saha-sel" id="pmProj" placeholder="Layihə adı *">
                         <input class="saha-sel" id="pmPt" placeholder="Nöqtə / Küçə / TŞ">
@@ -6383,32 +6421,11 @@
                     </div>
                     <input class="saha-sel" id="pmNote" placeholder="Qeyd">
                     <button class="saha-foot-btn primary" id="pmSaveBtn" style="width:100%"><i class="fa-solid fa-floppy-disk"></i> İcazəni Yadda Saxla</button>
-                </div>` : ""}
-                <div style="display:flex;flex-direction:column;gap:7px;max-height:46vh;overflow-y:auto">
-                    ${permits.length ? permits.map(p => {
-                        const diffDays = p.expiry_date ? Math.ceil((new Date(p.expiry_date).getTime() - nowMs) / 86400000) : null;
-                        const isClosed = p.status === "closed";
-                        const isExpired = !isClosed && diffDays !== null && diffDays < 0;
-                        const isSoon = !isClosed && diffDays !== null && diffDays >= 0 && diffDays <= 3;
-                        const cls = isExpired ? "expired" : (isSoon ? "warn" : (p.status === "approved" ? "ok" : ""));
-                        const expLbl = isExpired ? `🔴 Müddəti bitib (${Math.abs(diffDays)} gün əvvəl)` : (isSoon ? `🟠 ${diffDays} gün qalıb!` : (p.expiry_date ? `📅 Bitmə: ${p.expiry_date}` : "Müddət göstərilməyib"));
-                        return `<div class="bcg-permit-card ${cls}">
-                            <div class="ah-card-top">
-                                <strong>🚧 ${esc(p.project_title)}${p.point_name ? ` · ${esc(p.point_name)}` : ""}</strong>
-                                <span class="ah-badge ${isExpired ? "red" : (isSoon || p.status === "waiting" ? "pend" : "ok")}">${esc(p.authority)} · ${esc(p.permit_type)}</span>
-                            </div>
-                            <small style="color:${isExpired ? "#fca5a5" : (isSoon ? "#fde68a" : "#94a3b8")}">${expLbl}${p.permit_no ? ` · № ${esc(p.permit_no)}` : ""}</small>
-                            ${p.note ? `<div style="font-size:11.5px">${esc(p.note)}</div>` : ""}
-                            <div class="ah-actions">
-                                ${Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lng)) ? `<button class="saha-foot-btn" data-pm-fly="${p.id}"><i class="fa-solid fa-location-dot"></i> Göstər</button>` : ""}
-                                ${canEdit && p.status !== "approved" ? `<button class="saha-foot-btn primary" data-pm-st="${p.id}||approved">✅ Alındı</button>` : ""}
-                                ${canEdit && p.status !== "closed" ? `<button class="saha-foot-btn" data-pm-st="${p.id}||closed">🔒 Bağla</button>` : ""}
-                                ${canEdit ? `<button class="saha-foot-btn danger-btn" data-pm-del="${p.id}"><i class="fa-solid fa-trash"></i></button>` : ""}
-                            </div>
-                        </div>`;
-                    }).join("") : `<div style="text-align:center;color:#94a3b8;padding:16px">Hələ icazə qeydi yoxdur.</div>`}
-                </div>`;
+                </div>
+                ${!showForm ? `<button class="saha-foot-btn primary" id="pmOpenFormBtn" style="width:100%;height:38px;background:#b45309;border-color:#fbbf24;font-size:13px"><i class="fa-solid fa-plus"></i> Yeni İcazə</button>` : ""}` : ""}`;
 
+            body.querySelector("#pmOpenFormBtn")?.addEventListener("click", () => { showForm = true; drawPermits(body); body.querySelector("#pmProj")?.focus(); });
+            body.querySelector("#pmCloseFormBtn")?.addEventListener("click", () => { showForm = false; drawPermits(body); });
             body.querySelector("#pmSaveBtn")?.addEventListener("click", () => {
                 const project_title = body.querySelector("#pmProj").value.trim();
                 if (!project_title) return notify("Layihə adını daxil edin", "warning");
@@ -6431,6 +6448,7 @@
                 logAudit("permit_add", "permit", row.id, `İcazə əlavə edildi: ${project_title} (${row.authority})`);
                 saveStore(); updateHomeToolDots();
                 notify("🚧 İcazə qeydi saxlandı!", "success");
+                showForm = false;
                 drawPermits(body);
             });
             body.querySelectorAll("[data-pm-st]").forEach(b => b.onclick = () => {
