@@ -1,11 +1,6 @@
-// BCG GIS — Supabase Edge Function: gps-vehicles
+// BCG GIS — Supabase Edge Function: gps-vehicles (v2)
 // GPS.AZ (GLONASSSoft API v3 — https://baku.gps.az) canlı maşın mövqeləri
 // Login və parol YALNIZ Supabase Secrets-də saxlanılır (frontend-ə heç vaxt düşmür!).
-//
-// Lazımi Supabase Secrets (Project Settings → Edge Functions → Secrets):
-//   GPS_AZ_LOGIN     = BuildingsAPİ
-//   GPS_AZ_PASSWORD  = <şifrəniz>
-//   GPS_AZ_BASE_URL  = https://baku.gps.az   (istəyə bağlı, default budur)
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -24,6 +19,20 @@ let cachedResponse: { ts: number; payload: Record<string, unknown> } | null = nu
 const lastKnownPos = new Map<string, { lat: number; lng: number; speed: number; deviceTime: string | null }>();
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const toIsoSec = (d: Date) => d.toISOString().replace(/\.\d{3}Z$/, "Z");
+
+function pickCI(obj: Record<string, unknown>, keys: string[]): unknown {
+  for (const k of keys) {
+    if (obj[k] !== undefined && obj[k] !== null && obj[k] !== "") return obj[k];
+  }
+  const lowerMap = new Map<string, unknown>();
+  for (const [k, v] of Object.entries(obj)) lowerMap.set(k.toLowerCase(), v);
+  for (const k of keys) {
+    const v = lowerMap.get(k.toLowerCase());
+    if (v !== undefined && v !== null && v !== "") return v;
+  }
+  return undefined;
+}
 
 function isValidCoord(lat: number, lng: number): boolean {
   return (
@@ -33,6 +42,21 @@ function isValidCoord(lat: number, lng: number): boolean {
     Math.abs(lat) <= 90 &&
     Math.abs(lng) <= 180
   );
+}
+
+function extractArray(raw: unknown): Record<string, unknown>[] {
+  if (Array.isArray(raw)) return raw as Record<string, unknown>[];
+  if (raw && typeof raw === "object") {
+    const o = raw as Record<string, unknown>;
+    for (const k of ["vehicles", "Vehicles", "messages", "Messages", "items", "Items", "data", "Data", "list", "List", "result", "Result", "rows", "objects"]) {
+      if (Array.isArray(o[k])) return o[k] as Record<string, unknown>[];
+    }
+    // İstənilən ilk massiv sahəsini götür
+    for (const v of Object.values(o)) {
+      if (Array.isArray(v)) return v as Record<string, unknown>[];
+    }
+  }
+  return [];
 }
 
 async function gpsLogin(force = false): Promise<string> {
@@ -63,7 +87,7 @@ async function gpsLogin(force = false): Promise<string> {
   }
 
   const token = String(
-    json?.AuthId ?? json?.authId ?? json?.token ?? json?.Token ?? ""
+    (json && pickCI(json, ["AuthId", "authId", "token", "sessionId", "id"])) || ""
   ).trim();
   if (!token) {
     throw new Error(`GPS.az AuthId qaytarmadı: ${txt.slice(0, 140)}`);
@@ -119,12 +143,13 @@ function pickLatestValidMessage(messages: unknown[]): {
   for (const raw of messages) {
     if (!raw || typeof raw !== "object") continue;
     const m = raw as Record<string, unknown>;
-    const lat = Number(m.latitude ?? m.lat);
-    const lng = Number(m.longitude ?? m.lng ?? m.lon);
+    const lat = Number(pickCI(m, ["latitude", "lat", "y"]));
+    const lng = Number(pickCI(m, ["longitude", "lng", "lon", "x"]));
     if (!isValidCoord(lat, lng)) continue;
-    const dtStr = String(m.deviceTime ?? m.recordTime ?? m.serverTime ?? "");
+    const dtVal = pickCI(m, ["deviceTime", "recordTime", "serverTime", "time", "date"]);
+    const dtStr = dtVal ? String(dtVal) : "";
     const ts = dtStr ? new Date(dtStr).getTime() : 0;
-    const speed = Number(m.speed ?? 0) || 0;
+    const speed = Number(pickCI(m, ["speed", "spd"]) ?? 0) || 0;
     if (!best || (Number.isFinite(ts) && ts >= best.ts)) {
       best = { lat, lng, speed, deviceTime: dtStr || null, ts: Number.isFinite(ts) ? ts : 0 };
     }
@@ -132,98 +157,101 @@ function pickLatestValidMessage(messages: unknown[]): {
   return best ? { lat: best.lat, lng: best.lng, speed: best.speed, deviceTime: best.deviceTime } : null;
 }
 
-function extractArray(raw: unknown): Record<string, unknown>[] {
-  if (Array.isArray(raw)) return raw as Record<string, unknown>[];
-  if (raw && typeof raw === "object") {
-    const o = raw as Record<string, unknown>;
-    for (const k of ["vehicles", "items", "data", "messages", "result"]) {
-      if (Array.isArray(o[k])) return o[k] as Record<string, unknown>[];
-    }
-  }
-  return [];
-}
-
 async function fetchVehiclesPayload(): Promise<Record<string, unknown>> {
   if (cachedResponse && Date.now() - cachedResponse.ts < CACHE_TTL_MS) {
     return cachedResponse.payload;
   }
 
+  const debug: Record<string, unknown> = {};
+
   // 1) Avtomobillərin siyahısını al
   const rawVehs = await gpsPost("/api/v3/vehicles/find", {});
   const vehList = extractArray(rawVehs);
+  debug.vehListLen = vehList.length;
+  if (vehList.length === 0 && rawVehs && typeof rawVehs === "object") {
+    debug.rawVehKeys = Object.keys(rawVehs as Record<string, unknown>).slice(0, 10);
+  }
+
   const vehIds: number[] = [];
   const vehMap = new Map<string, { vehicleId: string | number; name: string }>();
 
   for (const v of vehList) {
-    const vid = v.vehicleId ?? v.id ?? v.Id;
+    const vid = pickCI(v, ["vehicleId", "id", "vehicle_id", "objectId"]);
     if (vid === undefined || vid === null || vid === "") continue;
     const key = String(vid);
-    const name = String(v.name ?? v.Name ?? v.number ?? v.plate ?? `Maşın #${key}`).trim();
+    const name = String(pickCI(v, ["name", "gosNumber", "number", "plate", "title"]) ?? `Maşın #${key}`).trim();
     vehMap.set(key, { vehicleId: vid as string | number, name });
     if (Number.isFinite(Number(vid))) vehIds.push(Number(vid));
 
-    // Əgər vehicles/find cavabında koordinat artıq gəlibsə ehtiyat kimi saxla
-    const lat = Number(v.latitude ?? v.lat);
-    const lng = Number(v.longitude ?? v.lng ?? v.lon);
+    const lat = Number(pickCI(v, ["latitude", "lat"]));
+    const lng = Number(pickCI(v, ["longitude", "lng", "lon"]));
     if (isValidCoord(lat, lng)) {
       lastKnownPos.set(key, {
         lat,
         lng,
-        speed: Number(v.speed ?? 0) || 0,
-        deviceTime: String(v.deviceTime ?? v.recordTime ?? v.serverTime ?? "") || null,
+        speed: Number(pickCI(v, ["speed"]) ?? 0) || 0,
+        deviceTime: String(pickCI(v, ["deviceTime", "recordTime", "serverTime"]) ?? "") || null,
       });
     }
   }
 
-  // 2) Sürətli toplu metod: /api/v3/vehicles/getlastdata (1 sorğuda bütün maşınlar!)
+  // 2) Toplu son koordinat sorğusu (getlastdata)
   const posByVehId = new Map<string, { lat: number; lng: number; speed: number; deviceTime: string | null }>();
   if (vehIds.length > 0) {
     try {
       const batchRaw = await gpsPost("/api/v3/vehicles/getlastdata", vehIds);
       const batchArr = extractArray(batchRaw);
+      debug.batchLen = batchArr.length;
       for (const item of batchArr) {
-        const key = String(item.vehicleId ?? item.id ?? "");
+        const key = String(pickCI(item, ["vehicleId", "id"]) ?? "");
         if (!key) continue;
-        const lat = Number(item.latitude ?? item.lat);
-        const lng = Number(item.longitude ?? item.lng ?? item.lon);
+        const lat = Number(pickCI(item, ["latitude", "lat"]));
+        const lng = Number(pickCI(item, ["longitude", "lng", "lon"]));
         if (!isValidCoord(lat, lng)) continue;
         const pos = {
           lat,
           lng,
-          speed: Number(item.speed ?? 0) || 0,
-          deviceTime: String(item.recordTime ?? item.deviceTime ?? item.serverTime ?? "") || null,
+          speed: Number(pickCI(item, ["speed"]) ?? 0) || 0,
+          deviceTime: String(pickCI(item, ["deviceTime", "recordTime", "serverTime"]) ?? "") || null,
         };
         posByVehId.set(key, pos);
         lastKnownPos.set(key, pos);
       }
-    } catch {
-      // getlastdata icazəsi yoxdursa aşağıdakı terminalMessages fallback işləyəcək
+    } catch (e) {
+      debug.batchErr = e instanceof Error ? e.message : String(e);
     }
   }
 
-  // 3) Fallback: sənədləşdirilmiş /api/v3/terminalMessages (yalnız koordinatı çatmayan maşınlar üçün)
+  // 3) Sənədləşdirilmiş /api/v3/terminalMessages (son 24 saat, millisaniyəsiz UTC!)
   const missingEntries = Array.from(vehMap.entries()).filter(([k]) => !posByVehId.has(k));
   if (missingEntries.length > 0) {
-    const toIso = new Date().toISOString();
-    const fromIso = new Date(Date.now() - 6 * 3600_000).toISOString(); // son 6 saat (UTC)
-    for (let i = 0; i < missingEntries.length; i++) {
-      const [key, info] = missingEntries[i];
-      if (i > 0) await sleep(350); // rate-limit qoruması
-      try {
-        const msgRaw = await gpsPost("/api/v3/terminalMessages", {
-          vehicleId: Number.isFinite(Number(info.vehicleId)) ? Number(info.vehicleId) : info.vehicleId,
-          from: fromIso,
-          to: toIso,
-        });
-        const msgs = extractArray(msgRaw);
-        const best = pickLatestValidMessage(msgs);
-        if (best) {
-          posByVehId.set(key, best);
-          lastKnownPos.set(key, best);
-        }
-      } catch {
-        // Tək maşın xətası digərlərini dayandırmasın
-      }
+    const toIso = toIsoSec(new Date());
+    const fromIso = toIsoSec(new Date(Date.now() - 24 * 3600_000));
+    // Paralel 4-lü paketlərlə sorğu (timeout olmasın, həm də sürətli gəlsin)
+    for (let i = 0; i < missingEntries.length; i += 4) {
+      if (i > 0) await sleep(250);
+      const chunk = missingEntries.slice(i, i + 4);
+      await Promise.all(
+        chunk.map(async ([key, info]) => {
+          try {
+            const msgRaw = await gpsPost("/api/v3/terminalMessages", {
+              vehicleId: Number.isFinite(Number(info.vehicleId)) ? Number(info.vehicleId) : info.vehicleId,
+              from: fromIso,
+              to: toIso,
+            });
+            const msgs = extractArray(msgRaw);
+            const best = pickLatestValidMessage(msgs);
+            if (best) {
+              posByVehId.set(key, best);
+              lastKnownPos.set(key, best);
+            } else if (!debug.emptyMsgSample) {
+              debug.emptyMsgSample = { vid: info.vehicleId, msgCount: msgs.length };
+            }
+          } catch (e) {
+            if (!debug.msgErr) debug.msgErr = e instanceof Error ? e.message : String(e);
+          }
+        })
+      );
     }
   }
 
@@ -246,13 +274,16 @@ async function fetchVehiclesPayload(): Promise<Record<string, unknown>> {
     });
   }
 
-  const payload = {
+  const payload: Record<string, unknown> = {
     ok: true,
     updatedAt: new Date().toISOString(),
     totalFound: vehMap.size,
     vehicles,
   };
-  cachedResponse = { ts: Date.now(), payload };
+  if (vehicles.length === 0) payload.debug = debug;
+  if (vehicles.length > 0) {
+    cachedResponse = { ts: Date.now(), payload };
+  }
   return payload;
 }
 

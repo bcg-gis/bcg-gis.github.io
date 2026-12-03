@@ -273,8 +273,9 @@
             state.lastUpdatedAt = resp.updatedAt || new Date().toISOString();
             const renderedCnt = renderVehiclesOnMap(list, isManualFirst);
             if (isManualFirst) {
-                const tf = resp.totalFound !== undefined ? ` (cəmi tapılan: ${resp.totalFound})` : "";
-                toast(renderedCnt ? `🚗 ${renderedCnt} maşın xəritədə canlı göstərilir` : `🚗 Koordinatlı maşın tapılmadı${tf}`, renderedCnt ? "info" : "warning");
+                const tf = resp.totalFound !== undefined ? ` (tapılan: ${resp.totalFound})` : "";
+                const dbg = (!renderedCnt && resp.debug) ? ` · ${JSON.stringify(resp.debug).slice(0, 140)}` : "";
+                toast(renderedCnt ? `🚗 ${renderedCnt} maşın xəritədə canlı göstərilir` : `🚗 Koordinatlı maşın tapılmadı${tf}${dbg}`, renderedCnt ? "info" : "warning");
             }
         } catch (err) {
             console.warn("gps-vehicles xətası:", err);
