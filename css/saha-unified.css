@@ -1721,48 +1721,97 @@ body.saha-sun-mode .saha-submode-btn:not(.active) {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 2px;
+    gap: 3px;
     user-select: none;
     transition: transform 0.15s ease;
 }
-.gps-veh-pin:hover { transform: scale(1.06); }
-.gps-veh-icon {
-    width: 30px;
-    height: 30px;
+.gps-veh-pin:hover { transform: scale(1.08); }
+.gps-veh-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 1px 6px;
+    border-radius: 6px;
+    background: rgba(15, 23, 42, 0.78);
+    color: #f8fafc;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    box-shadow: 0 2px 6px rgba(2, 6, 23, 0.45);
+}
+.gps-veh-spd-chip {
+    padding: 0 5px;
+    border-radius: 999px;
+    background: #16a34a;
+    color: #ffffff;
+    font-size: 10px;
+    font-weight: 800;
+}
+.gps-veh-circle {
+    width: 34px;
+    height: 34px;
     border-radius: 50%;
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 13px;
     color: #ffffff;
     border: 2.5px solid #ffffff;
     box-shadow: 0 4px 12px rgba(2, 6, 23, 0.55);
 }
-.gps-veh-pin.moving .gps-veh-icon {
+.gps-veh-pin.moving .gps-veh-circle {
     background: linear-gradient(135deg, #22c55e, #15803d);
-    box-shadow: 0 0 0 4px rgba(34, 197, 94, 0.3), 0 4px 12px rgba(2, 6, 23, 0.55);
+    box-shadow: 0 0 0 4px rgba(34, 197, 94, 0.34), 0 4px 12px rgba(2, 6, 23, 0.55);
 }
-.gps-veh-pin.stopped .gps-veh-icon {
-    background: linear-gradient(135deg, #475569, #1e3a5f);
-    border-color: #93c5fd;
+.gps-veh-pin.stopped .gps-veh-circle {
+    background: linear-gradient(135deg, #2563eb, #1d4ed8);
+    box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.25), 0 4px 12px rgba(2, 6, 23, 0.55);
 }
-.gps-veh-tag {
+
+/* GPS.az tipli Klaster Dairəsi (Ağ dairə + yaşıl/sarı say nişanı) */
+.gps-veh-cluster-wrap { z-index: 440; }
+.gps-veh-cluster {
+    position: relative;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 4px 14px rgba(2, 6, 23, 0.5);
+    transition: transform 0.16s ease;
+}
+.gps-veh-cluster:hover { transform: scale(1.1); }
+.gps-veh-cluster.medium {
+    border: 3px solid #4d7c0f;
+    color: #3f6212;
+}
+.gps-veh-cluster.large {
+    border: 3px solid #eab308;
+    color: #ca8a04;
+}
+.gps-veh-cl-badge {
+    position: absolute;
+    top: -7px;
+    right: -8px;
+    min-width: 22px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 800;
+    color: #ffffff;
     display: inline-flex;
     align-items: center;
-    gap: 5px;
-    padding: 2px 7px;
-    border-radius: 999px;
-    background: rgba(15, 23, 42, 0.9);
-    border: 1px solid rgba(148, 163, 184, 0.42);
-    color: #f8fafc;
-    font-size: 10.5px;
-    font-weight: 700;
-    white-space: nowrap;
-    box-shadow: 0 2px 8px rgba(2, 6, 23, 0.45);
+    justify-content: center;
+    border: 1.5px solid #ffffff;
+    box-shadow: 0 2px 6px rgba(2, 6, 23, 0.45);
 }
-.gps-veh-pin.moving .gps-veh-tag { border-color: rgba(74, 222, 128, 0.72); }
-.gps-veh-pin.moving .gps-veh-spd { color: #4ade80; }
-.gps-veh-pin.stopped .gps-veh-spd { color: #93c5fd; }
+.gps-veh-cluster.medium .gps-veh-cl-badge { background: #4d7c0f; }
+.gps-veh-cluster.large .gps-veh-cl-badge { background: #eab308; color: #1c1917; }
 
 .gps-veh-ml-popup .maplibregl-popup-content {
     background: rgba(15, 23, 42, 0.95) !important;
