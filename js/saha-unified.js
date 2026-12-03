@@ -3276,10 +3276,6 @@
                 <div class="saha-field"><span>Layihə adı *</span><input class="saha-sel" id="svProjTitle" value="${esc(defProj)}" placeholder="Məs. 93 Radar"></div>
                 <div class="saha-field"><span>Nöqtə adı / TŞ *</span><input class="saha-sel" id="svPtName" value="${esc(defPt)}" placeholder="Məs. 34TŞ-002"></div>
             </div>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
-                <div class="saha-field"><span>Optik mənbə</span><input class="saha-sel" id="svOptSrc" placeholder="Məs. Mufta M24 / KKS"></div>
-                <div class="saha-field"><span>Elektrik mənbəyi</span><input class="saha-sel" id="svElSrc" placeholder="Məs. TM-14 / şit"></div>
-            </div>
             ${matGroupsHtml ? `<div style="font-size:11.5px;font-weight:700;color:#fde68a;margin-top:2px">📋 Excel Material Cədvəli (51 bənd — xəritədən çəkilənlər hazır dolub):</div><div class="sv-mat-wrap">${matGroupsHtml}</div>` : ""}
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
                 <div class="saha-field"><span>Ərazidən fotolar</span><input type="file" id="svPhotos" accept="image/*" multiple style="font-size:11.5px;color:#cbd5e1"></div>
@@ -3360,8 +3356,8 @@
                     point_name: pointName,
                     lat: anchor ? Number(anchor[1]) : null,
                     lng: anchor ? Number(anchor[0]) : null,
-                    optic_source: body.querySelector("#svOptSrc").value.trim(),
-                    electric_source: body.querySelector("#svElSrc").value.trim(),
+                    optic_source: "",
+                    electric_source: "",
                     note: packedNote,
                     photo_urls: photoUrls,
                     items: draft.map(it => ({
@@ -4194,11 +4190,11 @@
         const cat = window.BCG_SURVEY_CATALOG;
         const rows = [];
         if (cat && Array.isArray(cat.ITEMS)) {
-            // Dəqiq Excel Sheet2 formatı: S/s | Ünvan | Koordinat | [51 material sütunu] | Layihə | Optik | Elektrik | Qeyd | Baxış edən | Tarix
+            // Dəqiq Excel Sheet2 formatı: S/s | Ünvan | Koordinat | [51 material sütunu] | Layihə | Qeyd | Baxış edən | Tarix
             rows.push([
                 "S/s", "Ünvan", "Koordinat",
                 ...cat.ITEMS.map(x => x.label),
-                "Layihə", "Optik Mənbə", "Elektrik Mənbəyi", "Qeyd", "Baxış Edən", "Tarix"
+                "Layihə", "Qeyd", "Baxış Edən", "Tarix"
             ]);
             (surveyList || []).forEach((sv, idx) => {
                 const { text: cleanNote, materials: savedMats } = cat.unpackNoteMaterials(sv.note);
@@ -4212,8 +4208,6 @@
                     coordStr,
                     ...cat.ITEMS.map(x => merged[x.key] ? merged[x.key] : ""),
                     sv.project_title || "",
-                    sv.optic_source || "",
-                    sv.electric_source || "",
                     cleanNote || "",
                     sv.created_by_name || sv.created_by || "",
                     fmtTs(sv.created_at)
@@ -4340,26 +4334,91 @@
         if (!rbac().can("editSurvey")) return;
         const sv = (store.surveys || []).find(s => s.id === surveyId);
         if (!sv) return;
+        const cat = window.BCG_SURVEY_CATALOG;
+        const unpacked = cat ? cat.unpackNoteMaterials(sv.note) : { text: sv.note || "", materials: {} };
+        const curMats = Object.keys(unpacked.materials || {}).length
+            ? unpacked.materials
+            : (cat ? cat.computeAutoMaterials(sv.items || [], lineMeters) : {});
+
+        const matGroupsHtml = cat ? cat.GROUPS.map(g => {
+            const gItems = cat.ITEMS.filter(x => x.group === g.id);
+            const filledCnt = gItems.filter(x => (curMats[x.key] || 0) > 0).length;
+            return `<details class="sv-mat-acc" ${filledCnt > 0 ? "open" : ""}>
+                <summary class="sv-mat-sum">
+                    <span>${esc(g.title)}</span>
+                    <span class="sv-mat-cnt ${filledCnt ? "has" : ""}">${filledCnt ? `⚡ ${filledCnt} dolub` : `${gItems.length} bənd`}</span>
+                </summary>
+                <div class="sv-mat-list">${gItems.map(it => {
+                    const val = curMats[it.key] || 0;
+                    return `<div class="sv-mat-row ${val > 0 ? "auto-filled" : ""}">
+                        <span class="sv-mat-lbl">${esc(it.label)}</span>
+                        <div class="sv-mat-inp-wrap">
+                            <button class="sv-step-btn" type="button" data-smat-step="-1" title="Azalt">−</button>
+                            <input class="saha-sel sv-mat-inp" type="number" min="0" step="any" data-smat-key="${esc(it.key)}" value="${val > 0 ? val : ""}" placeholder="0">
+                            <button class="sv-step-btn" type="button" data-smat-step="1" title="Artır">+</button>
+                            <small>${esc(it.unit)}</small>
+                        </div>
+                    </div>`;
+                }).join("")}</div>
+            </details>`;
+        }).join("") : "";
+
         openModal(`✏️ Nöqtə Təyini Redaktəsi — ${sv.point_name}`, `
-            <div class="saha-field"><span>Layihə adı</span><input class="saha-sel" id="esvProj" value="${esc(sv.project_title)}"></div>
-            <div class="saha-field"><span>Nöqtə adı / TŞ</span><input class="saha-sel" id="esvPt" value="${esc(sv.point_name)}"></div>
-            <div class="saha-field"><span>Optik mənbə</span><input class="saha-sel" id="esvOpt" value="${esc(sv.optic_source || "")}"></div>
-            <div class="saha-field"><span>Elektrik mənbəyi</span><input class="saha-sel" id="esvEl" value="${esc(sv.electric_source || "")}"></div>
-            <div class="saha-field"><span>Qeyd</span><input class="saha-sel" id="esvNote" value="${esc(sv.note || "")}"></div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+                <div class="saha-field"><span>Layihə adı</span><input class="saha-sel" id="esvProj" value="${esc(sv.project_title)}"></div>
+                <div class="saha-field"><span>Nöqtə adı / TŞ</span><input class="saha-sel" id="esvPt" value="${esc(sv.point_name)}"></div>
+            </div>
+            ${matGroupsHtml ? `<div style="font-size:11.5px;font-weight:700;color:#fde68a;margin-top:2px">📋 Excel Material Cədvəli (51 bənd):</div><div class="sv-mat-wrap">${matGroupsHtml}</div>` : ""}
+            <div class="saha-field"><span>Qeyd</span><input class="saha-sel" id="esvNote" value="${esc(unpacked.text || "")}"></div>
             <button class="saha-foot-btn primary" id="esvSaveBtn" style="width:100%"><i class="fa-solid fa-check"></i> Yadda saxla</button>`, body => {
+            const syncGroupBadge = accEl => {
+                if (!accEl) return;
+                const inps = Array.from(accEl.querySelectorAll("[data-smat-key]"));
+                const filled = inps.filter(i => Number(i.value) > 0).length;
+                const badge = accEl.querySelector(".sv-mat-cnt");
+                if (badge) {
+                    badge.classList.toggle("has", filled > 0);
+                    badge.textContent = filled > 0 ? `⚡ ${filled} dolub` : `${inps.length} bənd`;
+                }
+            };
+            body.querySelectorAll("[data-smat-step]").forEach(btn => {
+                btn.onclick = () => {
+                    const row = btn.closest(".sv-mat-row");
+                    const inp = row?.querySelector("[data-smat-key]");
+                    if (!inp) return;
+                    const delta = Number(btn.dataset.smatStep) || 0;
+                    const next = Math.max(0, Math.round(((Number(inp.value) || 0) + delta) * 100) / 100);
+                    inp.value = next > 0 ? String(next) : "";
+                    row.classList.toggle("auto-filled", next > 0);
+                    syncGroupBadge(btn.closest(".sv-mat-acc"));
+                };
+            });
+            body.querySelectorAll("[data-smat-key]").forEach(inp => {
+                inp.oninput = () => {
+                    const val = Number(inp.value) || 0;
+                    inp.closest(".sv-mat-row")?.classList.toggle("auto-filled", val > 0);
+                    syncGroupBadge(inp.closest(".sv-mat-acc"));
+                };
+            });
             body.querySelector("#esvSaveBtn").onclick = async () => {
                 sv.project_title = body.querySelector("#esvProj").value.trim() || sv.project_title;
                 sv.point_name = body.querySelector("#esvPt").value.trim() || sv.point_name;
-                sv.optic_source = body.querySelector("#esvOpt").value.trim();
-                sv.electric_source = body.querySelector("#esvEl").value.trim();
-                sv.note = body.querySelector("#esvNote").value.trim();
+                sv.optic_source = "";
+                sv.electric_source = "";
+                const collectedMats = {};
+                body.querySelectorAll("[data-smat-key]").forEach(inp => {
+                    const v = Number(inp.value);
+                    if (Number.isFinite(v) && v > 0) collectedMats[inp.dataset.smatKey] = v;
+                });
+                const rawNote = body.querySelector("#esvNote").value.trim();
+                sv.note = cat ? cat.packNoteWithMaterials(rawNote, collectedMats) : rawNote;
                 saveStore();
                 const ok = await syncSurveyToDb(sv);
                 document.getElementById("sahaKmzModal").hidden = true;
                 renderAdminHome(); refreshMap();
                 notify(ok ? "Nöqtə təyini yeniləndi ✓" : "Yadda saxlandı (oflayn növbə)", "success");
             };
-        });
+        }, { wide: true });
     }
 
     function flyToItemsList(list) {
@@ -4818,14 +4877,31 @@
                             return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
                         });
 
+                        const cat = window.BCG_SURVEY_CATALOG;
+                        const unpacked = cat ? cat.unpackNoteMaterials(sv.note) : { text: sv.note || "", materials: {} };
+                        const svMats = Object.keys(unpacked.materials || {}).length
+                            ? unpacked.materials
+                            : (cat ? cat.computeAutoMaterials(sv.items || [], lineMeters) : {});
+                        const matSummaryHtml = cat ? cat.GROUPS.map(g => {
+                            const filled = cat.ITEMS.filter(ci => ci.group === g.id && (Number(svMats[ci.key]) || 0) > 0);
+                            if (!filled.length) return "";
+                            return `<div style="margin-top:4px;padding-top:4px;border-top:1px dashed rgba(148,163,184,0.22)">
+                                <div style="font-size:10.5px;font-weight:700;color:#67e8f9;margin-bottom:2px">${esc(g.title)}</div>
+                                ${filled.map(ci => `<div style="display:flex;justify-content:space-between;gap:8px;font-size:11px;line-height:1.45;color:#e2e8f0">
+                                    <span style="overflow:hidden;text-overflow:ellipsis">${esc(ci.label)}</span>
+                                    <b style="color:#4ade80;white-space:nowrap">${svMats[ci.key]} ${esc(ci.unit)}</b>
+                                </div>`).join("")}
+                            </div>`;
+                        }).filter(Boolean).join("") : "";
+
                         const subsHtml = ptOpen ? `
-                            <div style="margin:4px 0 4px 16px;padding:6px 8px;border-radius:7px;background:rgba(8,25,42,0.55);border:1px solid rgba(34,211,238,0.22);font-size:11px;color:#cbd5e1">
-                                <div><b>Optik:</b> ${esc(sv.optic_source || "—")} · <b>Elektrik:</b> ${esc(sv.electric_source || "—")}</div>
-                                ${sv.note ? `<div style="color:#94a3b8"><b>Qeyd:</b> ${esc(sv.note)}</div>` : ""}
-                                <small style="color:#64748b">👤 ${esc(sv.created_by_name || sv.created_by || "—")} · 🕒 ${fmtTs(sv.created_at)}</small>
+                            <div style="margin:4px 0 4px 16px;padding:7px 9px;border-radius:8px;background:rgba(8,25,42,0.65);border:1px solid rgba(34,211,238,0.28);font-size:11px;color:#cbd5e1">
+                                ${matSummaryHtml ? `<div><b style="color:#fde68a">📋 Materiallar:</b>${matSummaryHtml}</div>` : `<div style="color:#94a3b8">Material qeyd olunmayıb</div>`}
+                                ${unpacked.text ? `<div style="color:#cbd5e1;margin-top:5px;padding-top:4px;border-top:1px solid rgba(148,163,184,0.2)"><b>Qeyd:</b> ${esc(unpacked.text)}</div>` : ""}
+                                <small style="display:block;margin-top:4px;color:#64748b">👤 ${esc(sv.created_by_name || sv.created_by || "—")} · 🕒 ${fmtTs(sv.created_at)}</small>
                                 ${renderPhotoStrip(sv.photo_urls)}
                                 ${canEditSv ? `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px">
-                                    <button class="saha-node-kmz" data-sv-meta="${sv.id}" title="Ad və mənbə redaktəsi">✏️ Məlumat</button>
+                                    <button class="saha-node-kmz" data-sv-meta="${sv.id}" title="Ad və materialların redaktəsi">✏️ Məlumat</button>
                                     <button class="saha-node-kmz" data-sv-maped="${sv.id}" style="color:#22d3ee;border-color:#22d3ee" title="Xəritədə sürüşdür / əlavə et / sil">📍 Xəritədə düzəlt</button>
                                     <button class="saha-node-kmz" data-sv-csv="${sv.id}" style="color:#4ade80;border-color:#4ade80">CSV</button>
                                     <button class="saha-node-kmz" data-sv-kmz="${sv.id}">KMZ</button>
