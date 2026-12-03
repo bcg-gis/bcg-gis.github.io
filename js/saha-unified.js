@@ -749,7 +749,14 @@
                     if (!projCoordsMap.has(it.projectId)) projCoordsMap.set(it.projectId, []);
                     if (it.type === "point" && Array.isArray(it.coords)) projCoordsMap.get(it.projectId).push(it.coords);
                     else if (Array.isArray(it.coords) && it.coords.length >= 2) projCoordsMap.get(it.projectId).push(it.coords[0]);
-                    if (isHome && activeAdminHomeTab === "projects" && it.type === "line" && store.homeVis?.allLines === false) return;
+                    if (isHome && activeAdminHomeTab === "projects" && it.type === "line") {
+                        const isFo = /^cable(12|24|48)$/i.test(it.objType || "") || (Array.isArray(it.excelKeys) && it.excelKeys.some(k => /^fo(12|24|48)/i.test(k)));
+                        if (isFo) {
+                            if (store.homeVis?.allLines === false) return;
+                            const fSub = resolveSubGroup(it.objType, it.owner);
+                            if (store.homeVis?.foSub && store.homeVis.foSub[fSub] === false) return;
+                        }
+                    }
                     pushObjToArrays(it, pts, lbls, lines, polys);
                 });
             }
@@ -4670,8 +4677,14 @@
         if (activeAdminHomeTab === "projects") {
             store.homeOpen = store.homeOpen || { mufta: true, allLines: false, prj: {}, pt: {}, sub: {} };
             store.homeOpen.pt = store.homeOpen.pt || {};
-            store.homeVis = store.homeVis || { allLines: true };
+            store.homeVis = store.homeVis || { allLines: true, foSub: {} };
+            store.homeVis.foSub = store.homeVis.foSub || {};
             store.config.bazaProjectOrder = Array.isArray(store.config.bazaProjectOrder) ? store.config.bazaProjectOrder : [];
+
+            const isFoLineItem = it => Boolean(it && it.type === "line" && (
+                /^cable(12|24|48)$/i.test(it.objType || "")
+                || (Array.isArray(it.excelKeys) && it.excelKeys.some(k => /^fo(12|24|48)/i.test(k)))
+            ));
 
             // Google Earth tipli yaddaş sırası ilə layihələri düz
             const orderArr = store.config.bazaProjectOrder;
@@ -4683,14 +4696,19 @@
                 return String(a.name || "").localeCompare(String(b.name || ""));
             });
 
-            // 1) ÜMUMİ MUFTALAR (⏳ İcrada olan | ✅ İcra olunan)
+            // 1) ÜMUMİ MUFTALAR (⏳ İcrada olan | ✅ İcra olunan — hər qovluqda yandırıb-söndürmə xanası)
             store.homeOpen.mftNodes = store.homeOpen.mftNodes || {};
             const waitMuftas = muftas.filter(isWaitingMufta);
             const doneMuftas = muftas.filter(m => !isWaitingMufta(m));
+            const waitVisCnt = waitMuftas.filter(m => m.visible !== false).length;
+            const doneVisCnt = doneMuftas.filter(m => m.visible !== false).length;
+            const waitIndet = waitVisCnt > 0 && waitVisCnt < waitMuftas.length;
+            const doneIndet = doneVisCnt > 0 && doneVisCnt < doneMuftas.length;
             const muftaFolderHtml = `
                 <div>
                     <div class="saha-node saha-node-proj" data-ah-mufta-toggle="waiting" style="border-left:3px solid #f59e0b">
                         <span class="saha-caret">${store.homeOpen.muftaWaiting !== false ? "▾" : "▸"}</span>
+                        <input type="checkbox" id="ahWaitMuftaCb" ${waitVisCnt > 0 ? "checked" : ""} ${waitIndet ? 'data-indet="1"' : ""} title="İcrada olan muftaları göstər/gizlət">
                         <i class="fa-solid fa-hourglass-half" style="color:#fbbf24"></i>
                         <span class="saha-node-lbl">İcrada olan muftalar</span>
                         <span class="saha-sub-metric">${waitMuftas.length}</span>
@@ -4700,6 +4718,7 @@
                 <div>
                     <div class="saha-node saha-node-proj" data-ah-mufta-toggle="done" style="border-left:3px solid #22c55e">
                         <span class="saha-caret">${store.homeOpen.mufta !== false ? "▾" : "▸"}</span>
+                        <input type="checkbox" id="ahDoneMuftaCb" ${doneVisCnt > 0 ? "checked" : ""} ${doneIndet ? 'data-indet="1"' : ""} title="İcra olunan muftaları göstər/gizlət">
                         <i class="fa-solid fa-circle-check" style="color:#4ade80"></i>
                         <span class="saha-node-lbl">İcra olunan muftalar</span>
                         <span class="saha-sub-metric">${doneMuftas.length}</span>
@@ -4707,39 +4726,41 @@
                     ${store.homeOpen.mufta !== false ? buildMuftaTreeHtml(doneMuftas, "done", store.homeOpen.mftNodes) : ""}
                 </div>`;
 
-            // 2) ÜMUMİ XƏTTLƏR (Bütün təsdiqlənmiş xətlər növ üzrə cəmlənmiş)
-            const allApprovedLines = store.items.filter(it => it && it.type === "line" && it.sourceRole !== "optic" && (it.approvalStatus === "map_ok" || it.verified));
-            const totalLinesM = Math.round(allApprovedLines.reduce((s, it) => s + lineMeters(it.coords), 0));
-            const totalLinesLbl = totalLinesM >= 1000 ? `${(totalLinesM / 1000).toFixed(2)} km` : `${totalLinesM} m`;
-            const lineByType = new Map();
-            allApprovedLines.forEach(it => {
+            // 2) ÜMUMİ FO XƏTTLƏR (Yalnız FO-12 / FO-24 / FO-48 fiber-optik kabellər — qazıntı/elektrik olmadan!)
+            const allFoLines = store.items.filter(it => it && it.sourceRole !== "optic" && (it.approvalStatus === "map_ok" || it.verified) && isFoLineItem(it));
+            const totalFoM = Math.round(allFoLines.reduce((s, it) => s + lineMeters(it.coords), 0));
+            const totalFoLbl = totalFoM >= 1000 ? `${(totalFoM / 1000).toFixed(2)} km` : `${totalFoM} m`;
+            const foByType = new Map();
+            allFoLines.forEach(it => {
                 const sub = resolveSubGroup(it.objType, it.owner);
-                if (!lineByType.has(sub)) lineByType.set(sub, []);
-                lineByType.get(sub).push(it);
+                if (!foByType.has(sub)) foByType.set(sub, []);
+                foByType.get(sub).push(it);
             });
             const allLinesOpen = Boolean(store.homeOpen.allLines);
-            const allLinesSubHtml = allLinesOpen ? `<div class="saha-node-sub">${Array.from(lineByType.entries()).map(([subName, list]) => {
+            const allLinesSubHtml = allLinesOpen ? `<div class="saha-node-sub">${Array.from(foByType.entries()).map(([subName, list]) => {
                 const mSum = Math.round(list.reduce((s, it) => s + lineMeters(it.coords), 0));
                 const mLbl = mSum >= 1000 ? `${(mSum / 1000).toFixed(2)} km` : `${mSum} m`;
-                return `<div class="saha-node saha-node-subrow" data-ah-fly-linetype="${esc(subName)}" title="Klik: Bu növ xətləri göstər">
+                const subChecked = store.homeVis.allLines !== false && store.homeVis.foSub[subName] !== false;
+                return `<div class="saha-node saha-node-subrow" data-ah-fly-linetype="${esc(subName)}" title="Klik: Bu FO kabelləri göstər">
+                    <input type="checkbox" data-ah-fosub-cb="${esc(subName)}" ${subChecked ? "checked" : ""}>
                     ${inlineIconSvg(list[0].objType, list[0].owner)}
                     <span class="saha-node-lbl">${esc(subName)}</span>
                     <span class="saha-sub-metric">${mLbl}</span>
                 </div>`;
-            }).join("") || `<div style="color:#64748b;font-size:11px;padding:4px 8px">Təsdiqlənmiş xətt yoxdur</div>`}</div>` : "";
+            }).join("") || `<div style="color:#64748b;font-size:11px;padding:4px 8px">Təsdiqlənmiş FO kabel xətti yoxdur</div>`}</div>` : "";
             const allLinesFolderHtml = `
                 <div>
                     <div class="saha-node saha-node-proj" data-ah-alllines-toggle="1" style="border-left:3px solid #38bdf8">
                         <span class="saha-caret">${allLinesOpen ? "▾" : "▸"}</span>
-                        <input type="checkbox" id="ahAllLinesCb" ${store.homeVis.allLines !== false ? "checked" : ""} title="Bütün xətləri xəritədə göstər/gizlət">
+                        <input type="checkbox" id="ahAllLinesCb" ${store.homeVis.allLines !== false ? "checked" : ""} title="Bütün FO kabelləri xəritədə göstər/gizlət">
                         <i class="fa-solid fa-route" style="color:#38bdf8"></i>
-                        <span class="saha-node-lbl">Ümumi Xətlər</span>
-                        <span class="saha-sub-metric">${totalLinesLbl}</span>
+                        <span class="saha-node-lbl">Ümumi FO Xətlər</span>
+                        <span class="saha-sub-metric">${totalFoLbl}</span>
                     </div>
                     ${allLinesSubHtml}
                 </div>`;
 
-            // 3) ƏRAZİDƏN GƏLƏN LAYİHƏLƏR (Google Earth tipli yuxarı/aşağı dartma + silmə + 3 səviyyə)
+            // 3) ƏRAZİDƏN GƏLƏN LAYİHƏLƏR (Google Earth tipli dartma + silmə + hər qovluqda checkbox!)
             const approvedTreeHtml = orderedApprovedProjs.map(prj => {
                 const its = store.items.filter(it => it.projectId === prj.id && it.sourceRole !== "optic" && (it.approvalStatus === "map_ok" || it.verified));
                 const isOpen = Boolean(store.homeOpen.prj[prj.id]);
@@ -4754,6 +4775,8 @@
                 const pointsHtml = isOpen ? `<div class="saha-node-sub">${Array.from(byPoint.entries()).map(([ptName, ptItems]) => {
                     const ptStateKey = `${prj.id}||pt||${ptName}`;
                     const ptOpen = Boolean(store.homeOpen.pt[ptStateKey]);
+                    const ptVisCnt = ptItems.filter(x => x.visible !== false).length;
+                    const ptIndet = ptVisCnt > 0 && ptVisCnt < ptItems.length;
                     const groups = new Map();
                     ptItems.forEach(it => {
                         const sub = resolveSubGroup(it.objType, it.owner);
@@ -4771,14 +4794,18 @@
                         const metric = isLineG ? `${Math.round(list.reduce((s, it) => s + lineMeters(it.coords), 0))} m` : `${list.length}`;
                         const subKey = `${prj.id}||${ptName}||${subName}`;
                         const subOpen = Boolean(store.homeOpen.sub[subKey]);
+                        const subVisCnt = list.filter(x => x.visible !== false).length;
+                        const subIndet = subVisCnt > 0 && subVisCnt < list.length;
                         const itemsHtml = subOpen ? `<div class="saha-node-items">${list.map(it => `
                             <div class="saha-node saha-node-itemrow" data-ah-fly-item="${it.id}">
+                                <input type="checkbox" data-item-cb="${it.id}" ${it.visible !== false ? "checked" : ""}>
                                 ${inlineIconSvg(it.objType, it.owner)}
                                 <span class="saha-node-lbl">${esc(it.name)}${it.type === "line" ? ` — ${Math.round(lineMeters(it.coords))} m` : ""}</span>
                             </div>`).join("")}</div>` : "";
                         return `<div>
                             <div class="saha-node saha-node-subrow" data-ah-sub-toggle="${esc(subKey)}">
                                 <span class="saha-caret">${subOpen ? "▾" : "▸"}</span>
+                                <input type="checkbox" data-ah-sub-cb="${esc(subKey)}" ${subVisCnt > 0 ? "checked" : ""} ${subIndet ? 'data-indet="1"' : ""}>
                                 ${inlineIconSvg(first.objType, first.owner)}
                                 <span class="saha-node-lbl">${esc(subName)}</span>
                                 <span class="saha-sub-metric">${metric}</span>
@@ -4790,6 +4817,7 @@
                     return `<div>
                         <div class="saha-node saha-node-subrow" data-ah-pt-toggle="${esc(ptStateKey)}" data-ah-pt-prj="${prj.id}" data-ah-pt-name="${esc(ptName)}" title="2x klik: Bu nöqtəni xəritədə göstər">
                             <span class="saha-caret">${ptOpen ? "▾" : "▸"}</span>
+                            <input type="checkbox" data-ah-pt-cb="${esc(ptStateKey)}" ${ptVisCnt > 0 ? "checked" : ""} ${ptIndet ? 'data-indet="1"' : ""}>
                             <i class="fa-solid fa-location-dot" style="color:#38bdf8;font-size:12px"></i>
                             <span class="saha-node-lbl">${esc(ptName)}</span>
                             <span class="saha-sub-metric">${ptItems.length}</span>
@@ -4816,14 +4844,26 @@
             }).join("");
 
             body.innerHTML = `
-                <div class="baza-sec-hdr"><span>🗄️ Ümumi Baza</span><small>Muftalar & Xətlər</small></div>
+                <div class="baza-sec-hdr"><span>🗄️ Ümumi Baza</span><small>Muftalar & FO Kabellər</small></div>
                 <div style="display:flex;flex-direction:column;gap:5px">${muftaFolderHtml}${allLinesFolderHtml}</div>
                 <div class="baza-sec-hdr" style="margin-top:10px"><span>📁 Ərazidən Gələn Layihələr</span><small>${orderedApprovedProjs.length} layihə · dartıb sırala</small></div>
                 <div id="bazaPrjList" style="display:flex;flex-direction:column;gap:5px">${approvedTreeHtml || `<div style="color:#64748b;font-size:11.5px;padding:10px 6px">Ərazidən təsdiqlənmiş layihə hələ yoxdur.</div>`}</div>`;
             body.querySelectorAll("[data-indet='1']").forEach(cb => { cb.indeterminate = true; });
             bindPhotoClicks(body);
 
-            // Ümumi Xətlər qovluğu + checkbox + növə uçuş
+            // Mufta master qovluq checkbox-ları
+            body.querySelector("#ahWaitMuftaCb")?.addEventListener("change", e => {
+                e.stopPropagation();
+                waitMuftas.forEach(m => { m.visible = e.target.checked; });
+                saveStore(); refreshMap(); renderAdminHome();
+            });
+            body.querySelector("#ahDoneMuftaCb")?.addEventListener("change", e => {
+                e.stopPropagation();
+                doneMuftas.forEach(m => { m.visible = e.target.checked; });
+                saveStore(); refreshMap(); renderAdminHome();
+            });
+
+            // Ümumi FO Xətlər qovluğu + alt-növ checkbox-ları + növə uçuş
             body.querySelector("[data-ah-alllines-toggle]")?.addEventListener("click", e => {
                 if (e.target.closest("input,button")) return;
                 store.homeOpen.allLines = !store.homeOpen.allLines;
@@ -4832,11 +4872,42 @@
             body.querySelector("#ahAllLinesCb")?.addEventListener("change", e => {
                 e.stopPropagation();
                 store.homeVis.allLines = e.target.checked;
-                saveStore(); refreshMap();
+                Array.from(foByType.keys()).forEach(k => { store.homeVis.foSub[k] = e.target.checked; });
+                saveStore(); refreshMap(); renderAdminHome();
             });
-            body.querySelectorAll("[data-ah-fly-linetype]").forEach(r => r.onclick = () => {
+            body.querySelectorAll("[data-ah-fosub-cb]").forEach(cb => cb.onchange = e => {
+                e.stopPropagation();
+                const sub = cb.dataset.ahFosubCb;
+                store.homeVis.foSub[sub] = cb.checked;
+                if (cb.checked) store.homeVis.allLines = true;
+                saveStore(); refreshMap(); renderAdminHome();
+            });
+            body.querySelectorAll("[data-ah-fly-linetype]").forEach(r => r.onclick = e => {
+                if (e.target.closest("input,button")) return;
                 const sub = r.dataset.ahFlyLinetype;
-                flyToItemsList(allApprovedLines.filter(it => resolveSubGroup(it.objType, it.owner) === sub));
+                flyToItemsList(allFoLines.filter(it => resolveSubGroup(it.objType, it.owner) === sub));
+            });
+
+            // Layihə → Nöqtə/TŞ və Alt-qovluq checkbox-ları
+            body.querySelectorAll("[data-ah-pt-cb]").forEach(cb => cb.onchange = e => {
+                e.stopPropagation();
+                const [pid, , ptName] = cb.dataset.ahPtCb.split("||");
+                store.items.forEach(it => {
+                    if (it.projectId === pid && it.sourceRole !== "optic" && ((it.pointLabel || "").trim() || "Ümumi Nöqtə") === ptName) {
+                        it.visible = cb.checked;
+                    }
+                });
+                saveStore(); refreshMap(); renderAdminHome();
+            });
+            body.querySelectorAll("[data-ah-sub-cb]").forEach(cb => cb.onchange = e => {
+                e.stopPropagation();
+                const [pid, ptName, subName] = cb.dataset.ahSubCb.split("||");
+                store.items.forEach(it => {
+                    if (it.projectId === pid && it.sourceRole !== "optic" && ((it.pointLabel || "").trim() || "Ümumi Nöqtə") === ptName && resolveSubGroup(it.objType, it.owner) === subName) {
+                        it.visible = cb.checked;
+                    }
+                });
+                saveStore(); refreshMap(); renderAdminHome();
             });
 
             // Google Earth tipli Drag & Drop sıralama (Layihələri yuxarı/aşağı dart)

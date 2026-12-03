@@ -1,5 +1,5 @@
-﻿/* BCG GIS — PWA Service Worker (v112) + Background Web Push */
-const CACHE_NAME = "bcg-gis-pwa-v112";
+﻿/* BCG GIS — PWA Service Worker (v113) + Background Web Push */
+const CACHE_NAME = "bcg-gis-pwa-v113";
 
 self.addEventListener("install", event => {
     self.skipWaiting();
