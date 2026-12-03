@@ -2699,9 +2699,10 @@
     }
 
     let pullInFlight = false;
-    async function pullSupabaseFieldData() {
+    let lastPullSig = "";
+    async function pullSupabaseFieldData(forceRender = false) {
         const db = getDbApi();
-        if (!db || !navigator.onLine || pullInFlight) return;
+        if (!db || !navigator.onLine || pullInFlight || rt.draggingVert) return;
         pullInFlight = true;
         try {
             const [invRows, faultRows, allFaultRows, surveyRows, taskRows, permitRows, auditRows] = await Promise.all([
@@ -2713,11 +2714,35 @@
                 (rbac().can("viewHome") && db.fetchWorkPermits) ? db.fetchWorkPermits().catch(() => null) : Promise.resolve(null),
                 (rbac().can("viewHome") && db.fetchAuditLogs) ? db.fetchAuditLogs(200).catch(() => null) : Promise.resolve(null)
             ]);
+            const sig = [
+                Array.isArray(invRows) ? invRows.map(r => `${r.id}:${r.approval_status}:${r.updated_at || r.created_at}:${JSON.stringify(r.coords)}`).join("|") : "n",
+                Array.isArray(faultRows) ? faultRows.map(f => `${f.id}:${f.status}:${f.updated_at || f.created_at}`).join("|") : "n",
+                Array.isArray(allFaultRows) ? allFaultRows.length : "n",
+                Array.isArray(surveyRows) ? surveyRows.map(s => `${s.id}:${s.updated_at || s.created_at}:${(s.items || []).length}`).join("|") : "n",
+                Array.isArray(taskRows) ? taskRows.map(t => `${t.id}:${t.status}`).join("|") : "n",
+                Array.isArray(permitRows) ? permitRows.map(p => `${p.id}:${p.status}`).join("|") : "n"
+            ].join("##");
+
+            const changed = forceRender || !lastPullSig || sig !== lastPullSig;
+            if (!changed) return;
+            lastPullSig = sig;
+
             if (Array.isArray(invRows)) {
                 const localUnsynced = store.items.filter(it => !it.fromDb);
+                const protectedEditItems = new Map();
+                store.items.forEach(it => {
+                    if (!it) return;
+                    if ((rt.editingInventoryProjId && it.projectId === rt.editingInventoryProjId) || (rt.editingId && it.id === rt.editingId)) {
+                        protectedEditItems.set(it.id, it);
+                    }
+                });
                 const dbItems = [];
                 invRows.forEach(row => {
                     if (!row || !row.id || !row.coords) return;
+                    if (protectedEditItems.has(row.id)) {
+                        dbItems.push(protectedEditItems.get(row.id));
+                        return;
+                    }
                     const prj = ensureFieldProject(row.project_id || "", row.project_title || "Ümumi Sahə");
                     if (row.approval_status === "map_ok") prj.verified = true;
                     dbItems.push({
@@ -2744,7 +2769,8 @@
                     });
                 });
                 const dbIds = new Set(dbItems.map(x => x.id));
-                store.items = [...dbItems, ...localUnsynced.filter(x => !dbIds.has(x.id))];
+                const extraProtected = Array.from(protectedEditItems.values()).filter(x => !dbIds.has(x.id));
+                store.items = [...dbItems, ...extraProtected, ...localUnsynced.filter(x => !dbIds.has(x.id) && !protectedEditItems.has(x.id))];
             }
             if (Array.isArray(faultRows)) {
                 if (alertSeeded && rbac().can("viewHome")) {
@@ -2774,14 +2800,18 @@
             }
             if (Array.isArray(surveyRows)) {
                 const prevVis = new Map((store.surveys || []).map(s => [s.id, s.visible !== false]));
+                const editingLocalSv = rt.editingSurveyId ? (store.surveys || []).find(s => s && s.id === rt.editingSurveyId) : null;
                 const localUnsyncedSv = (store.surveys || []).filter(s => s && !s.fromDb);
-                const dbSv = surveyRows.map(r => ({
-                    ...r,
-                    items: Array.isArray(r.items) ? r.items : [],
-                    photo_urls: normalizePhotoUrls(r.photo_urls),
-                    visible: prevVis.has(r.id) ? prevVis.get(r.id) : true,
-                    fromDb: true
-                }));
+                const dbSv = surveyRows.map(r => {
+                    if (editingLocalSv && r.id === editingLocalSv.id) return editingLocalSv;
+                    return {
+                        ...r,
+                        items: Array.isArray(r.items) ? r.items : [],
+                        photo_urls: normalizePhotoUrls(r.photo_urls),
+                        visible: prevVis.has(r.id) ? prevVis.get(r.id) : true,
+                        fromDb: true
+                    };
+                });
                 const dbSvIds = new Set(dbSv.map(x => x.id));
                 store.surveys = [...dbSv, ...localUnsyncedSv.filter(x => !dbSvIds.has(x.id))];
             }
@@ -2802,9 +2832,11 @@
             }
             saveStore();
             updateHomeToolDots();
-            renderPickerDropdowns();
+            const activeEl = document.activeElement;
+            const isTypingInPicker = activeEl && activeEl.closest && activeEl.closest("#sahaDrawer");
+            if (!isTypingInPicker) renderPickerDropdowns();
             renderLeftTree();
-            if (rt.mode === "admin_home") renderAdminHome();
+            if (rt.mode === "admin_home" && !rt.editingSurveyId && !rt.editingInventoryProjId) renderAdminHome();
             refreshMap();
         } catch (err) {
             console.warn("Supabase field pull xətası:", err);
@@ -5705,9 +5737,14 @@
     function attachMapListeners() {
         if (!window.map) { setTimeout(attachMapListeners, 250); return; }
         const m = window.map;
+        let styleTimer = null;
         const onReady = () => { ensureMapLayers(); refreshMap(); };
         if (m.isStyleLoaded?.()) onReady(); else m.once("load", onReady);
-        m.on("styledata", () => setTimeout(onReady, 80));
+        m.on("styledata", () => {
+            if (m.getLayer("saha-points") && m.getLayer("saha-lines")) return;
+            clearTimeout(styleTimer);
+            styleTimer = setTimeout(onReady, 120);
+        });
         m.on("move", () => { if (rt.placing) updateReticleCoords(); });
 
         // Xəritədə nöqtə və xətt təpələrini sürüşdürmə (Mouse + Touch — Sahə və Admin HOME Nöqtə Təyini)
@@ -5718,9 +5755,11 @@
             if (!hit.length) return;
             e.preventDefault();
             const idx = Number(hit[0].properties?.idx ?? 0);
+            const curEd = findEditableItem(rt.editingId);
+            const origCoords = curEd ? JSON.parse(JSON.stringify(curEd.coords)) : null;
             pushUndo();
             rt.editVertIdx = idx;
-            rt.draggingVert = { id: rt.editingId, idx };
+            rt.draggingVert = { id: rt.editingId, idx, origCoords };
             m.dragPan.disable();
             m.getCanvas().style.cursor = "grabbing";
         };
@@ -5742,11 +5781,17 @@
         };
         const endDrag = () => {
             if (!rt.draggingVert) return;
-            const id = rt.draggingVert.id;
+            const { id, origCoords } = rt.draggingVert;
             const ed = findEditableItem(id);
             rt.draggingVert = null;
             m.dragPan.enable();
             m.getCanvas().style.cursor = "";
+            // QIZIL QAYDA: Sürüşdürülən nöqtə/təpə RM/Azərbaycan sərhədindən kənara çıxa bilməz!
+            if (ed && !assertInsideAzerbaijan(ed.type, ed.coords).ok) {
+                if (origCoords) ed.coords = origCoords;
+                refreshMap();
+                return;
+            }
             if (ed && ed.fromDb && rt.mode === "field" && rt.sahaSubmode === "exec") {
                 if (rbac().getRole() === "optic") {
                     const cnt = incItemEditCount(ed);
