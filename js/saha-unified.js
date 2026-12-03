@@ -559,7 +559,7 @@
         const m = window.map;
         if (!m || !m.isStyleLoaded?.()) return false;
         const addSrc = id => { if (!m.getSource(id)) m.addSource(id, { type: "geojson", data: { type: "FeatureCollection", features: [] } }); };
-        ["saha-polys-src", "saha-lines-src", "saha-pts-src", "saha-lbls-src", "saha-mufta-pts-src", "saha-mufta-lbls-src", "saha-cluster-src", "saha-home-cluster-src", "saha-faults-src", "saha-faults-line-src", "saha-ref-polys-src", "saha-ref-lines-src", "saha-ref-pts-src", "saha-ref-lbls-src", "saha-draft-src", "saha-verts-src", "saha-target-src", "saha-myloc-src"].forEach(addSrc);
+        ["saha-polys-src", "saha-lines-src", "saha-pts-src", "saha-lbls-src", "saha-mufta-pts-src", "saha-mufta-lbls-src", "saha-cluster-src", "saha-home-cluster-src", "saha-faults-src", "saha-faults-line-src", "saha-repair-src", "saha-ref-polys-src", "saha-ref-lines-src", "saha-ref-pts-src", "saha-ref-lbls-src", "saha-draft-src", "saha-verts-src", "saha-target-src", "saha-myloc-src"].forEach(addSrc);
 
         const addLyr = def => { if (!m.getLayer(def.id)) m.addLayer(def); };
         const DETAIL_MIN_ZOOM = 14.2;
@@ -613,6 +613,11 @@
         addLyr({ id: "saha-faults-ring", type: "circle", source: "saha-faults-src", paint: { "circle-radius": 16, "circle-color": ["case", ["==", ["get", "stage"], "fo_pulled"], "rgba(245, 158, 11, 0.30)", "rgba(239, 68, 68, 0.28)"], "circle-stroke-width": 2.8, "circle-stroke-color": ["case", ["==", ["get", "stage"], "fo_pulled"], "#f59e0b", "#ef4444"] } });
         addLyr({ id: "saha-faults-dot", type: "circle", source: "saha-faults-src", paint: { "circle-radius": 7.5, "circle-color": ["case", ["==", ["get", "stage"], "fo_pulled"], "#f59e0b", "#ef4444"], "circle-stroke-width": 2.2, "circle-stroke-color": "#ffffff" } });
         addLyr({ id: "saha-faults-lbl", type: "symbol", source: "saha-faults-src", layout: { "icon-image": ["get", "lblImg"], "icon-offset": [0, -26], "icon-allow-overlap": true } });
+
+        // Təmir-Bərpa gündəlik nöqtələr — Qəza rəngindən tam fərqli: Bənövşəyi (Optik #a855f7) & Çəhrayı (Enerji #ec4899)
+        addLyr({ id: "saha-repair-ring", type: "circle", source: "saha-repair-src", paint: { "circle-radius": 14, "circle-color": ["case", ["==", ["get", "probType"], "Enerji"], "rgba(236, 72, 153, 0.24)", "rgba(168, 85, 247, 0.24)"], "circle-stroke-width": 2.4, "circle-stroke-color": ["case", ["==", ["get", "probType"], "Enerji"], "#ec4899", "#a855f7"] } });
+        addLyr({ id: "saha-repair-dot", type: "circle", source: "saha-repair-src", paint: { "circle-radius": 6.5, "circle-color": ["case", ["==", ["get", "probType"], "Enerji"], "#ec4899", "#a855f7"], "circle-stroke-width": 2.2, "circle-stroke-color": "#ffffff" } });
+        addLyr({ id: "saha-repair-lbl", type: "symbol", source: "saha-repair-src", minzoom: 10, layout: { "icon-image": ["get", "lblImg"], "icon-offset": [0, -24], "icon-allow-overlap": true } });
 
         // İlkin Sxem (Yalnız Baxış / Read-Only) — İcra xətlərindən vizual fərqlənən yarı-şəffaf firuzəyi qırıq-qırıq stil
         addLyr({ id: "saha-ref-polys-fill", type: "fill", source: "saha-ref-polys-src", paint: { "fill-color": "#22d3ee", "fill-opacity": 0.14 } });
@@ -940,6 +945,23 @@
         m.getSource("saha-faults-src")?.setData({ type: "FeatureCollection", features: faultFeats });
         m.getSource("saha-faults-line-src")?.setData({ type: "FeatureCollection", features: faultLineFeats });
 
+        // Təmir-Bərpa gündəlik nöqtələr (HOME xəritəsində bənövşəyi/çəhrayı rənglə — qəzadan tam fərqli!)
+        const showRepairs = isHome && store.homeVis?.repairs !== false;
+        const repairFeats = showRepairs ? (store.tasks || [])
+            .filter(t => t && t.target_role === "repair" && t.status !== "done" && Number.isFinite(Number(t.lat)) && Number.isFinite(Number(t.lng)))
+            .map(t => {
+                const meta = parseRepairMeta(t);
+                const isEn = meta.probType === "Enerji";
+                const col = isEn ? "#ec4899" : "#a855f7";
+                const lbl = `${isEn ? "⚡" : "🛠️"} ${t.title || "Təmir-Bərpa"}${meta.ptType ? ` (${meta.ptType})` : ""}`;
+                return {
+                    type: "Feature",
+                    geometry: { type: "Point", coordinates: [Number(t.lng), Number(t.lat)] },
+                    properties: { id: t.id, probType: meta.probType, lblImg: ensureLabelImg(`rep_${t.id}_${lbl}`, lbl, col) }
+                };
+            }) : [];
+        m.getSource("saha-repair-src")?.setData({ type: "FeatureCollection", features: repairFeats });
+
         // My GPS
         m.getSource("saha-myloc-src").setData({ type: "FeatureCollection", features: rt.myLoc ? [{ type: "Feature", geometry: { type: "Point", coordinates: [rt.myLoc.lng, rt.myLoc.lat] }, properties: {} }] : [] });
 
@@ -1122,6 +1144,7 @@
                     <button class="ah-tab" data-ahtab="surveys" id="ahTabSurveys"><i class="fa-solid fa-compass-drafting" style="color:#38bdf8"></i> Nöqtə Təyini <span class="ah-cnt" id="ahCntSurvey">0</span></button>
                     <button class="ah-tab" id="ahOpenTasksBtn" title="Sahə və Optikçi iş tapşırıqları"><i class="fa-solid fa-list-check" style="color:#c084fc"></i> Tapşırıq <span class="ah-cnt" id="ahTasksDot" hidden>0</span></button>
                     <button class="ah-tab" id="ahOpenPermitsBtn" title="Qazıntı / Bələdiyyə / Azərişıq icazələri"><i class="fa-solid fa-road-barrier" style="color:#fbbf24"></i> İcazə <span class="ah-cnt" id="ahPermitsDot" hidden>0</span></button>
+                    <button class="ah-tab" id="ahOpenRepairsBtn" title="Təmir-Bərpa gündəlik nöqtələr (Optik / Enerji)"><i class="fa-solid fa-screwdriver-wrench" style="color:#d946ef"></i> Təmir-Bərpa <span class="ah-cnt" id="ahRepairsDot" hidden>0</span></button>
                     <button class="ah-tab gps-vehicles-btn" id="ahGpsVehiclesBtn" hidden title="Maşınların canlı GPS mövqeyini xəritədə göstər/gizlət"><i class="fa-solid fa-car-side"></i> <span>Maşınlar</span> <span class="ah-cnt" id="gpsVehiclesCount" hidden>0</span></button>
                     <button class="ah-tab" id="ahSearchBtn" title="Qlobal axtarış (Ctrl+K)"><i class="fa-solid fa-magnifying-glass"></i></button>
                     <button class="ah-tab" id="ahSunModeBtn" title="Günəş / Tünd tema keçidi"><i class="fa-solid fa-sun"></i></button>
@@ -6004,6 +6027,9 @@
         });
         m.on("mouseenter", "saha-home-clusters", () => { m.getCanvas().style.cursor = "pointer"; });
         m.on("mouseleave", "saha-home-clusters", () => { if (!rt.draggingVert) m.getCanvas().style.cursor = ""; });
+        m.on("click", "saha-repair-dot", () => { if (rbac().can("viewHome")) openRepairsModal(); });
+        m.on("mouseenter", "saha-repair-dot", () => { m.getCanvas().style.cursor = "pointer"; });
+        m.on("mouseleave", "saha-repair-dot", () => { if (!rt.draggingVert) m.getCanvas().style.cursor = ""; });
 
         // Xəritədə nöqtə və xətt təpələrini sürüşdürmə (Mouse + Touch — Sahə və Admin HOME Nöqtə Təyini)
         const startDrag = e => {
@@ -6126,11 +6152,19 @@
     }
 
     function updateHomeToolDots() {
-        const openTasks = (store.tasks || []).filter(t => t && t.status !== "done").length;
+        const openTasks = (store.tasks || []).filter(t => t && t.target_role !== "repair" && t.status !== "done").length;
         const tDot = document.getElementById("ahTasksDot");
         if (tDot) {
             tDot.hidden = openTasks === 0;
             tDot.textContent = String(openTasks);
+        }
+        const openRepairs = (store.tasks || []).filter(t => t && t.target_role === "repair" && t.status !== "done").length;
+        const rDot = document.getElementById("ahRepairsDot");
+        if (rDot) {
+            rDot.hidden = openRepairs === 0;
+            rDot.textContent = String(openRepairs);
+            rDot.style.background = openRepairs > 0 ? "#a855f7" : "";
+            rDot.style.color = openRepairs > 0 ? "#fff" : "";
         }
         const nowMs = Date.now();
         const activePermits = (store.permits || []).filter(p => p && p.status !== "closed");
@@ -6150,8 +6184,10 @@
         const canHome = rbac().can("viewHome");
         const tkBtn = document.getElementById("ahOpenTasksBtn");
         const pmBtn = document.getElementById("ahOpenPermitsBtn");
+        const rpBtn = document.getElementById("ahOpenRepairsBtn");
         if (tkBtn) tkBtn.hidden = !canHome;
         if (pmBtn) pmBtn.hidden = !canHome;
+        if (rpBtn) rpBtn.hidden = !canHome;
     }
 
     /* --- #8 QLOBAL AXTARIŞ (SPOTLIGHT) --- */
@@ -6550,7 +6586,7 @@
         const canCreate = rbac().can("verifyMap");
         let showForm = false;
         const drawTasks = body => {
-            const tasks = (store.tasks || []).slice().sort((a, b) => (a.status === "done" ? 1 : 0) - (b.status === "done" ? 1 : 0));
+            const tasks = (store.tasks || []).filter(t => t && t.target_role !== "repair").sort((a, b) => (a.status === "done" ? 1 : 0) - (b.status === "done" ? 1 : 0));
             body.innerHTML = `
                 <div style="display:flex;flex-direction:column;gap:7px;max-height:54vh;overflow-y:auto">
                     ${tasks.length ? tasks.map(t => {
@@ -6868,6 +6904,210 @@
         });
     }
 
+    /* --- 🛠️ TƏMİR-BƏRPA GÜNDƏLİK NÖQTƏLƏR (Optik / Enerji — Qəzadan tam ayrı) --- */
+    function parseRepairMeta(row) {
+        const raw = String(row?.description || "");
+        const sep = " ||REP|| ";
+        const idx = raw.indexOf(sep);
+        let meta = {};
+        if (idx !== -1) {
+            try { meta = JSON.parse(raw.slice(idx + sep.length)) || {}; } catch (_) {}
+        }
+        return {
+            ptType: meta.ptType || row?.point_name || "",
+            probType: meta.probType || (row?.priority === "urgent" ? "Enerji" : "Optik"),
+            detectedDate: meta.detectedDate || row?.due_date || "",
+            reason: meta.reason || "",
+            note: idx !== -1 ? raw.slice(0, idx).trim() : raw.trim()
+        };
+    }
+
+    function exportRepairsCsv(list) {
+        const rows = [["Ünvan", "Nöqtə növü", "Problemin növü", "Problem aşkarlanma tarixi", "Səbəb", "Qeyd", "Status", "Koordinat", "Əlavə edən"]];
+        (list || []).forEach(r => {
+            const m = parseRepairMeta(r);
+            const coord = (Number.isFinite(Number(r.lat)) && Number.isFinite(Number(r.lng))) ? `${Number(r.lat).toFixed(6)}, ${Number(r.lng).toFixed(6)}` : "";
+            rows.push([
+                r.title || "",
+                m.ptType,
+                m.probType,
+                m.detectedDate,
+                m.reason,
+                m.note,
+                r.status === "done" ? "Həll olundu" : "Aktiv",
+                coord,
+                r.created_by_name || r.created_by || ""
+            ]);
+        });
+        const csv = "\uFEFF" + rows.map(r => r.map(c => `"${String(c ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+        a.download = `BCG_TemirBerpa_${new Date().toISOString().slice(0, 10)}.csv`;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+        notify("🛠️ Təmir-Bərpa Excel (CSV) endirildi ✓", "success");
+    }
+
+    function openRepairsModal() {
+        const canEdit = rbac().can("verifyMap");
+        let showForm = false;
+        let filterTab = "active"; // active | Optik | Enerji | done
+        store.homeVis = store.homeVis || {};
+
+        const drawRepairs = body => {
+            const allRepairs = (store.tasks || [])
+                .filter(t => t && t.target_role === "repair")
+                .sort((a, b) => (a.status === "done" ? 1 : 0) - (b.status === "done" ? 1 : 0) || String(b.created_at || "").localeCompare(String(a.created_at || "")));
+            const filtered = allRepairs.filter(r => {
+                const m = parseRepairMeta(r);
+                if (filterTab === "done") return r.status === "done";
+                if (filterTab === "Optik") return r.status !== "done" && m.probType === "Optik";
+                if (filterTab === "Enerji") return r.status !== "done" && m.probType === "Enerji";
+                return r.status !== "done";
+            });
+            const todayIso = new Date().toISOString().slice(0, 10);
+            const mapCtr = window.map ? window.map.getCenter() : null;
+            const defCoord = mapCtr ? `${mapCtr.lat.toFixed(6)}, ${mapCtr.lng.toFixed(6)}` : "";
+
+            body.innerHTML = `
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap">
+                    <div style="display:flex;gap:5px;flex-wrap:wrap">
+                        <button type="button" class="mm-place-chip ${filterTab === "active" ? "active" : ""}" data-rp-f="active">Aktiv (${allRepairs.filter(x => x.status !== "done").length})</button>
+                        <button type="button" class="mm-place-chip ${filterTab === "Optik" ? "active" : ""}" data-rp-f="Optik" style="border-color:rgba(168,85,247,0.5)">🧵 Optik</button>
+                        <button type="button" class="mm-place-chip ${filterTab === "Enerji" ? "active" : ""}" data-rp-f="Enerji" style="border-color:rgba(236,72,153,0.5)">⚡ Enerji</button>
+                        <button type="button" class="mm-place-chip ${filterTab === "done" ? "active" : ""}" data-rp-f="done">✅ Həll olunan (${allRepairs.filter(x => x.status === "done").length})</button>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:8px">
+                        <label style="display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:#cbd5e1;cursor:pointer">
+                            <input type="checkbox" id="rpShowOnMapCb" ${store.homeVis.repairs !== false ? "checked" : ""}> Xəritədə göstər
+                        </label>
+                        <button type="button" class="saha-node-kmz" id="rpExportCsvBtn" style="color:#4ade80;border-color:rgba(74,222,128,0.5)">📊 CSV</button>
+                    </div>
+                </div>
+                <div style="display:flex;flex-direction:column;gap:7px;max-height:50vh;overflow-y:auto">
+                    ${filtered.length ? filtered.map(r => {
+                        const m = parseRepairMeta(r);
+                        const isDone = r.status === "done";
+                        const isEn = m.probType === "Enerji";
+                        const leftCol = isDone ? "#22c55e" : (isEn ? "#ec4899" : "#a855f7");
+                        const badgeBg = isDone ? "rgba(34,197,94,0.2)" : (isEn ? "rgba(236,72,153,0.22)" : "rgba(168,85,247,0.22)");
+                        const badgeCol = isDone ? "#86efac" : (isEn ? "#f9a8d4" : "#d8b4fe");
+                        return `<div class="bcg-task-card ${isDone ? "done" : ""}" style="border-left:3px solid ${leftCol}">
+                            <div class="ah-card-top">
+                                <strong>${isDone ? "✅" : (isEn ? "⚡" : "🛠️")} ${esc(r.title || "Ünvan")}${m.ptType ? ` <small style="color:#94a3b8;font-weight:600">· ${esc(m.ptType)}</small>` : ""}</strong>
+                                <span class="ah-badge" style="background:${badgeBg};color:${badgeCol}">${esc(m.probType)}</span>
+                            </div>
+                            <small style="color:#94a3b8">📅 Aşkarlanma: <b>${esc(m.detectedDate || "—")}</b>${m.reason ? ` · Səbəb: <span style="color:#e2e8f0">${esc(m.reason)}</span>` : ""}</small>
+                            ${m.note ? `<div style="font-size:11.5px;color:#cbd5e1">${esc(m.note)}</div>` : ""}
+                            <div class="ah-actions">
+                                ${Number.isFinite(Number(r.lat)) && Number.isFinite(Number(r.lng)) ? `<button class="saha-foot-btn" data-rp-fly="${r.id}"><i class="fa-solid fa-location-dot"></i> Göstər</button>` : ""}
+                                ${canEdit && !isDone ? `<button class="saha-foot-btn primary" data-rp-done="${r.id}" style="background:#16a34a;border-color:#22c55e">✅ Həll olundu</button>` : ""}
+                                ${canEdit ? `<button class="saha-foot-btn danger-btn" data-rp-del="${r.id}"><i class="fa-solid fa-trash"></i></button>` : ""}
+                            </div>
+                        </div>`;
+                    }).join("") : `<div style="text-align:center;color:#94a3b8;padding:18px">Bu filtrdə Təmir-Bərpa qeydi yoxdur.</div>`}
+                </div>
+                ${canEdit ? `
+                <div id="rpCreateWrap" ${showForm ? "" : "hidden"} style="border:1px solid rgba(168,85,247,0.42);background:rgba(88,28,135,0.18);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:7px">
+                    <div style="display:flex;align-items:center;justify-content:space-between">
+                        <b style="font-size:12px;color:#e9d5ff">➕ Yeni Təmir-Bərpa Nöqtəsi</b>
+                        <button type="button" class="saha-foot-btn" id="rpCloseFormBtn" style="padding:3px 9px;font-size:11px">✕</button>
+                    </div>
+                    <div style="display:grid;grid-template-columns:1.3fr 1fr;gap:6px">
+                        <input class="saha-sel" id="rpAddr" placeholder="Ünvan *">
+                        <input class="saha-sel" id="rpPtType" list="rpPtTypeList" placeholder="Nöqtə növü (Kamera, Radar, TŞ...)">
+                        <datalist id="rpPtTypeList">
+                            <option value="Kamera"><option value="Radar"><option value="TŞ"><option value="Dirək"><option value="Quyu"><option value="Mufta"><option value="Şkaf">
+                        </datalist>
+                    </div>
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+                        <select class="saha-sel" id="rpProbType">
+                            <option value="Optik">🧵 Optik</option>
+                            <option value="Enerji">⚡ Enerji</option>
+                        </select>
+                        <input class="saha-sel" id="rpDate" type="date" value="${todayIso}" title="Problem aşkarlanma tarixi">
+                    </div>
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+                        <input class="saha-sel" id="rpReason" placeholder="Səbəb (məs. Kabel qırılması / Avtomat atıb)">
+                        <input class="saha-sel" id="rpCoord" value="${esc(defCoord)}" placeholder="Koordinat (Lat, Lng)">
+                    </div>
+                    <input class="saha-sel" id="rpNote" placeholder="Qeyd">
+                    <button class="saha-foot-btn primary" id="rpSaveBtn" style="width:100%;background:#9333ea;border-color:#c084fc"><i class="fa-solid fa-floppy-disk"></i> Təmir-Bərpa Nöqtəsini Əlavə Et</button>
+                </div>
+                ${!showForm ? `<button class="saha-foot-btn primary" id="rpOpenFormBtn" style="width:100%;height:38px;background:#9333ea;border-color:#c084fc;font-size:13px"><i class="fa-solid fa-plus"></i> Yeni Təmir-Bərpa Nöqtəsi</button>` : ""}` : ""}`;
+
+            body.querySelectorAll("[data-rp-f]").forEach(b => b.onclick = () => { filterTab = b.dataset.rpF; drawRepairs(body); });
+            body.querySelector("#rpShowOnMapCb")?.addEventListener("change", e => {
+                store.homeVis.repairs = e.target.checked;
+                saveStore(); refreshMap();
+            });
+            body.querySelector("#rpExportCsvBtn")?.addEventListener("click", () => exportRepairsCsv(allRepairs));
+            body.querySelector("#rpOpenFormBtn")?.addEventListener("click", () => { showForm = true; drawRepairs(body); body.querySelector("#rpAddr")?.focus(); });
+            body.querySelector("#rpCloseFormBtn")?.addEventListener("click", () => { showForm = false; drawRepairs(body); });
+            body.querySelector("#rpSaveBtn")?.addEventListener("click", () => {
+                const addr = body.querySelector("#rpAddr").value.trim();
+                if (!addr) return notify("Ünvanı daxil edin", "warning");
+                const ptType = body.querySelector("#rpPtType").value.trim();
+                const probType = body.querySelector("#rpProbType").value;
+                const detectedDate = body.querySelector("#rpDate").value || todayIso;
+                const reason = body.querySelector("#rpReason").value.trim();
+                const note = body.querySelector("#rpNote").value.trim();
+                const parsedCoord = parseCoordInput(body.querySelector("#rpCoord").value.trim());
+                if (parsedCoord && !assertInsideAzerbaijan("point", parsedCoord).ok) return;
+
+                const metaJson = JSON.stringify({ ptType, probType, detectedDate, reason });
+                const row = {
+                    id: uid("rep"),
+                    title: addr,
+                    description: `${note} ||REP|| ${metaJson}`.trim(),
+                    target_role: "repair",
+                    priority: probType === "Enerji" ? "urgent" : "normal",
+                    due_date: detectedDate,
+                    project_title: "Təmir-Bərpa",
+                    point_name: ptType,
+                    lat: parsedCoord ? Number(parsedCoord[1]) : null,
+                    lng: parsedCoord ? Number(parsedCoord[0]) : null,
+                    status: "open",
+                    created_by: rbac().getUserEmail(),
+                    created_by_name: rbac().getUserName(),
+                    created_at: new Date().toISOString()
+                };
+                store.tasks = [row, ...(store.tasks || [])];
+                getDbApi()?.upsertFieldTask?.(row).then(() => { row.fromDb = true; }).catch(() => {});
+                logAudit("repair_add", "repair", row.id, `Təmir-Bərpa (${probType}): ${addr}`);
+                saveStore(); updateHomeToolDots(); refreshMap();
+                notify(`🛠️ Təmir-Bərpa əlavə edildi: ${addr}`, "success");
+                showForm = false;
+                drawRepairs(body);
+            });
+            body.querySelectorAll("[data-rp-fly]").forEach(b => b.onclick = () => {
+                const r = (store.tasks || []).find(x => x.id === b.dataset.rpFly);
+                if (!r || !window.map) return;
+                document.getElementById("sahaKmzModal").hidden = true;
+                document.getElementById("adminHomeDrawer")?.classList.add("collapsed");
+                window.map.flyTo({ center: [Number(r.lng), Number(r.lat)], zoom: 17.5, duration: 650 });
+            });
+            body.querySelectorAll("[data-rp-done]").forEach(b => b.onclick = () => {
+                const r = (store.tasks || []).find(x => x.id === b.dataset.rpDone);
+                if (!r) return;
+                r.status = "done";
+                r.completed_at = new Date().toISOString();
+                r.completed_by = rbac().getUserName();
+                getDbApi()?.upsertFieldTask?.(r).catch(() => {});
+                saveStore(); updateHomeToolDots(); refreshMap(); drawRepairs(body);
+                notify("✅ Təmir-Bərpa həll olundu kimi qeyd edildi", "success");
+            });
+            body.querySelectorAll("[data-rp-del]").forEach(b => b.onclick = () => {
+                const id = b.dataset.rpDel;
+                if (!confirm("Təmir-Bərpa qeydi silinsin?")) return;
+                store.tasks = (store.tasks || []).filter(x => x.id !== id);
+                getDbApi()?.deleteFieldTask?.(id).catch(() => {});
+                saveStore(); updateHomeToolDots(); refreshMap(); drawRepairs(body);
+            });
+        };
+        openModal("🛠️ Təmir-Bərpa (Gündəlik Nöqtələr)", "", drawRepairs, { wide: true });
+    }
+
     function bindPremiumToolsUI() {
         applySunMode(localStorage.getItem("bcg_sun_mode") === "1");
         document.getElementById("sahaSunModeBtn")?.addEventListener("click", toggleSunMode);
@@ -6896,6 +7136,7 @@
         });
         document.getElementById("ahOpenTasksBtn")?.addEventListener("click", openTasksModal);
         document.getElementById("ahOpenPermitsBtn")?.addEventListener("click", openPermitsModal);
+        document.getElementById("ahOpenRepairsBtn")?.addEventListener("click", openRepairsModal);
         document.getElementById("sahaPermitReqBtn")?.addEventListener("click", openFieldPermitRequestModal);
         updateHomeToolDots();
     }
