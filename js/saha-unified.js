@@ -539,15 +539,15 @@
         addLyr({ id: "saha-lines-solid", type: "line", source: "saha-lines-src", filter: ["!=", ["get", "dash"], true], paint: { "line-color": ["get", "color"], "line-width": ["coalesce", ["get", "width"], 3.5] }, layout: { "line-cap": "round", "line-join": "round" } });
         addLyr({ id: "saha-lines-dash", type: "line", source: "saha-lines-src", filter: ["==", ["get", "dash"], true], paint: { "line-color": ["get", "color"], "line-width": 4, "line-dasharray": [2.2, 1.5] }, layout: { "line-cap": "round" } });
         addLyr({
-            id: "saha-line-labels", type: "symbol", source: "saha-lines-src", minzoom: DETAIL_MIN_ZOOM,
+            id: "saha-line-labels", type: "symbol", source: "saha-lines-src", minzoom: 11.5,
             layout: {
                 "symbol-placement": "line-center",
                 "icon-image": ["get", "lineLblImg"],
                 "icon-rotation-alignment": "map",
                 "icon-pitch-alignment": "viewport",
                 "icon-keep-upright": true,
-                "icon-allow-overlap": false,
-                "icon-padding": 10,
+                "icon-allow-overlap": true,
+                "icon-padding": 4,
                 "icon-offset": [0, -10]
             }
         });
@@ -626,15 +626,21 @@
                 targetPts.push({ type: "Feature", geometry: { type: "Point", coordinates: it.coords }, properties: { id: it.id, icon: ensureMapIcon(meta.shape || "square", it.owner || "bcg", meta.bcgColor || "#FFFFFF"), selected: sel } });
                 targetLbls.push({ type: "Feature", geometry: { type: "Point", coordinates: it.coords }, properties: { id: it.id, lblImg: ensureLabelImg(`pt_${labelPrefix}${subName}`, `${labelPrefix}${subName}`) } });
             } else if (it.type === "line" && Array.isArray(it.coords) && it.coords.length >= 2) {
+                const cat = window.BCG_SURVEY_CATALOG;
+                const firstEx = (cat && Array.isArray(it.excelKeys) && it.excelKeys.length) ? cat.BY_KEY.get(it.excelKeys[0]) : null;
+                const lnColor = firstEx?.color || meta.color || "#3b82f6";
+                const lnDash = firstEx ? Boolean(firstEx.dash) : Boolean(meta.dash);
+                const lnMeters = Math.round(lineMeters(it.coords));
+                const lnLabel = firstEx ? `${labelPrefix}${it.name} (${lnMeters} m)` : `${labelPrefix}${subName} (${lnMeters} m)`;
                 targetLines.push({
                     type: "Feature",
                     geometry: { type: "LineString", coordinates: it.coords },
                     properties: {
                         id: it.id,
-                        color: meta.color || "#3b82f6",
-                        width: meta.width || 3.5,
-                        dash: Boolean(meta.dash),
-                        lineLblImg: ensureLabelImg(`ln_${labelPrefix}${subName}`, `${labelPrefix}${subName}`)
+                        color: lnColor,
+                        width: meta.width || 4,
+                        dash: lnDash,
+                        lineLblImg: ensureLabelImg(`ln_${it.id}_${lnLabel}`, lnLabel, lnColor)
                     }
                 });
             } else if (it.type === "polygon" && Array.isArray(it.coords) && it.coords.length >= 3) {
@@ -2136,16 +2142,23 @@
                 + `<button class="mm-place-chip ${rt.placeOwner === "bcg" ? "active" : ""}" data-own="1">${rt.placeOwner === "bcg" ? "□ BCG" : "■ Başqa"}</button>`
                 + `<button class="mm-place-chip add-custom" data-new-type="point">+ Yeni</button>`;
         } else if (rt.placeTool === "line") {
-            const lns = [
-                ["cable12", "FO 12"], ["cable24", "FO 24"], ["cable48", "FO 48"],
-                ["trench", "Qazıntı"], ["hidden_pass", "Gizli keçid"],
-                ["electric", "Elektrik"], ["copper", "Mis"],
-                ...custEntries.filter(([, m]) => m.kind === "line").map(([k, m]) => [k, m.label])
-            ];
-            if (getObjMeta(rt.placeObjType)?.kind !== "line") rt.placeObjType = "cable24";
-            sub.innerHTML = lns.map(([k, l]) => `<button class="mm-place-chip ${rt.placeObjType === k ? "active" : ""}" data-ot="${k}">${esc(l)}</button>`).join("")
-                + `<button class="mm-place-chip ${rt.placeSnap ? "active" : ""}" data-snap="1">🧲 Snap</button>`
-                + `<button class="mm-place-chip add-custom" data-new-type="line">+ Yeni</button>`;
+            const isSurveyLineMode = (rt.mode === "field" && rt.sahaSubmode === "survey") || (rt.mode === "admin_home" && Boolean(rt.editingSurveyId));
+            if (isSurveyLineMode && window.BCG_SURVEY_CATALOG) {
+                const segInfo = rt.draftPts.length >= 2 ? ` · ${Math.round(lineMeters(rt.draftPts))} m (${rt.draftPts.length} nöqtə)` : "";
+                sub.innerHTML = `<span class="mm-place-chip active" style="background:#0891b2;color:#fff;border-color:#22d3ee">📏 Xətti + ilə çəkin, OK basanda material seçin${segInfo}</span>`
+                    + `<button class="mm-place-chip ${rt.placeSnap ? "active" : ""}" data-snap="1">🧲 Snap</button>`;
+            } else {
+                const lns = [
+                    ["cable12", "FO 12"], ["cable24", "FO 24"], ["cable48", "FO 48"],
+                    ["trench", "Qazıntı"], ["hidden_pass", "Gizli keçid"],
+                    ["electric", "Elektrik"], ["copper", "Mis"],
+                    ...custEntries.filter(([, m]) => m.kind === "line").map(([k, m]) => [k, m.label])
+                ];
+                if (getObjMeta(rt.placeObjType)?.kind !== "line") rt.placeObjType = "cable24";
+                sub.innerHTML = lns.map(([k, l]) => `<button class="mm-place-chip ${rt.placeObjType === k ? "active" : ""}" data-ot="${k}">${esc(l)}</button>`).join("")
+                    + `<button class="mm-place-chip ${rt.placeSnap ? "active" : ""}" data-snap="1">🧲 Snap</button>`
+                    + `<button class="mm-place-chip add-custom" data-new-type="line">+ Yeni</button>`;
+            }
         } else {
             sub.innerHTML = `<span class="mm-place-chip active">⬟ Poliqon · ${rt.draftPts.length} nöqtə (${Math.round(polyAreaM2(rt.draftPts))} m²)</span>`
                 + `<button class="mm-place-chip ${rt.placeSnap ? "active" : ""}" data-snap="1">🧲 Snap</button>`;
@@ -2955,6 +2968,15 @@
     }
 
     function summarizeSurveyItems(items) {
+        const cat = window.BCG_SURVEY_CATALOG;
+        if (cat && (items || []).some(it => Array.isArray(it?.excelKeys) && it.excelKeys.length)) {
+            const auto = cat.computeAutoMaterials(items, lineMeters);
+            const entries = [];
+            cat.ITEMS.forEach(ci => {
+                if (auto[ci.key] > 0) entries.push([ci.label, { val: auto[ci.key], unit: ci.unit }]);
+            });
+            if (entries.length) return entries;
+        }
         const groups = new Map();
         (items || []).forEach(it => {
             if (!it) return;
@@ -3086,7 +3108,9 @@
                             ${autoVal > 0 ? `<span class="sv-auto-tag">⚡ Xəritədən</span>` : ""}
                         </div>
                         <div class="sv-mat-inp-wrap">
+                            <button class="sv-step-btn" type="button" data-smat-step="-1" title="Azalt">−</button>
                             <input class="saha-sel sv-mat-inp" type="number" min="0" step="any" data-smat-key="${esc(it.key)}" value="${autoVal > 0 ? autoVal : ""}" placeholder="0">
+                            <button class="sv-step-btn" type="button" data-smat-step="1" title="Artır">+</button>
                             <small>${esc(it.unit)}</small>
                         </div>
                     </div>`;
@@ -3112,6 +3136,35 @@
                 <div class="saha-field"><span>Qeyd</span><input class="saha-sel" id="svNote" placeholder="Qiymət təklifi / ərazi qeydi"></div>
             </div>
             <button class="saha-foot-btn primary" id="svSendNowBtn" style="width:100%;height:40px;background:#0891b2;border-color:#22d3ee"><i class="fa-solid fa-cloud-arrow-up"></i> Nöqtə Təyinini Göndər (Excel + KMZ)</button>`, body => {
+            const syncGroupBadge = accEl => {
+                if (!accEl) return;
+                const inps = Array.from(accEl.querySelectorAll("[data-smat-key]"));
+                const filled = inps.filter(i => Number(i.value) > 0).length;
+                const badge = accEl.querySelector(".sv-mat-cnt");
+                if (badge) {
+                    badge.classList.toggle("has", filled > 0);
+                    badge.textContent = filled > 0 ? `⚡ ${filled} dolub` : `${inps.length} bənd`;
+                }
+            };
+            body.querySelectorAll("[data-smat-step]").forEach(btn => {
+                btn.onclick = () => {
+                    const row = btn.closest(".sv-mat-row");
+                    const inp = row?.querySelector("[data-smat-key]");
+                    if (!inp) return;
+                    const delta = Number(btn.dataset.smatStep) || 0;
+                    const next = Math.max(0, Math.round(((Number(inp.value) || 0) + delta) * 100) / 100);
+                    inp.value = next > 0 ? String(next) : "";
+                    row.classList.toggle("auto-filled", next > 0);
+                    syncGroupBadge(btn.closest(".sv-mat-acc"));
+                };
+            });
+            body.querySelectorAll("[data-smat-key]").forEach(inp => {
+                inp.oninput = () => {
+                    const val = Number(inp.value) || 0;
+                    inp.closest(".sv-mat-row")?.classList.toggle("auto-filled", val > 0);
+                    syncGroupBadge(inp.closest(".sv-mat-acc"));
+                };
+            });
             body.querySelector("#svSendNowBtn").onclick = async () => {
                 const projectTitle = body.querySelector("#svProjTitle").value.trim();
                 const pointName = body.querySelector("#svPtName").value.trim();

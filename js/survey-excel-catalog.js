@@ -63,16 +63,16 @@
         { key: "nisan_direyi",    label: "Nişan ölçü dirəyi", unit: "ədəd", group: "boru", isMeter: false },
 
         // 5) Qazıntı, Bərpa & Keçidlər
-        { key: "qaz_ekskavator",  label: "Xəndəyin ekskavator ilə qazılması", unit: "metr", group: "qazinti", isMeter: true, color: "#d97706" },
-        { key: "qaz_el",          label: "Xəndəyin əl ilə qazılması", unit: "metr", group: "qazinti", isMeter: true, color: "#f59e0b" },
-        { key: "asfalt_kesim",    label: "Asfalt qatın kəsilməsi", unit: "pm", group: "qazinti", isMeter: true, color: "#ef4444" },
-        { key: "uzluk_das",       label: "Üzlük daşların sökülməsi və yenidən bərpa olunması", unit: "pm", group: "qazinti", isMeter: true, color: "#ec4899" },
-        { key: "qazon",           label: "Qazon örtüyün kəsilməsi və yenidən bərpa olunması", unit: "metr", group: "qazinti", isMeter: true, color: "#84cc16" },
-        { key: "qaya_skala",      label: "Torpağın qaya qatının qazılması (Skala)", unit: "metr", group: "qazinti", isMeter: true, color: "#a855f7" },
-        { key: "kanal_demir",     label: "Kanal üzərində dəmir boruların quraşdırılması", unit: "metr", group: "qazinti", isMeter: true, color: "#64748b" },
-        { key: "korpu_kecid",     label: "Körpü boyunca üfüqi üsulla keçid,kanalın quraşdırılması", unit: "metr", group: "qazinti", isMeter: true, color: "#14b8a6" },
-        { key: "demiryol_kecid",  label: "Dəmiryol altı üfüqi üsulla keçid,kanalın quraşdırılması", unit: "metr", group: "qazinti", isMeter: true, color: "#e11d48" },
-        { key: "gizli_kecid",     label: "Gizli keçid (asfalt qatı zədələmədən xüsusi avadanlıqla yeraltı keçid)", unit: "metr", group: "qazinti", isMeter: true, color: "#c084fc" },
+        { key: "qaz_ekskavator",  label: "Xəndəyin ekskavator ilə qazılması", unit: "metr", group: "qazinti", isMeter: true, color: "#d97706", dash: true },
+        { key: "qaz_el",          label: "Xəndəyin əl ilə qazılması", unit: "metr", group: "qazinti", isMeter: true, color: "#f59e0b", dash: true },
+        { key: "asfalt_kesim",    label: "Asfalt qatın kəsilməsi", unit: "pm", group: "qazinti", isMeter: true, color: "#ef4444", dash: true },
+        { key: "uzluk_das",       label: "Üzlük daşların sökülməsi və yenidən bərpa olunması", unit: "pm", group: "qazinti", isMeter: true, color: "#ec4899", dash: true },
+        { key: "qazon",           label: "Qazon örtüyün kəsilməsi və yenidən bərpa olunması", unit: "metr", group: "qazinti", isMeter: true, color: "#84cc16", dash: true },
+        { key: "qaya_skala",      label: "Torpağın qaya qatının qazılması (Skala)", unit: "metr", group: "qazinti", isMeter: true, color: "#a855f7", dash: true },
+        { key: "kanal_demir",     label: "Kanal üzərində dəmir boruların quraşdırılması", unit: "metr", group: "qazinti", isMeter: true, color: "#cbd5e1", dash: false },
+        { key: "korpu_kecid",     label: "Körpü boyunca üfüqi üsulla keçid,kanalın quraşdırılması", unit: "metr", group: "qazinti", isMeter: true, color: "#14b8a6", dash: true },
+        { key: "demiryol_kecid",  label: "Dəmiryol altı üfüqi üsulla keçid,kanalın quraşdırılması", unit: "metr", group: "qazinti", isMeter: true, color: "#e11d48", dash: true },
+        { key: "gizli_kecid",     label: "Gizli keçid (asfalt qatı zədələmədən xüsusi avadanlıqla yeraltı keçid)", unit: "metr", group: "qazinti", isMeter: true, color: "#c084fc", dash: true },
         { key: "divar_desik",     label: "Divarda deşiklərin perferatorla açılması ∅ 50 mm", unit: "ədəd", group: "qazinti", isMeter: false }
     ];
 

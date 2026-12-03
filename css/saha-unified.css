@@ -1928,16 +1928,12 @@ body.saha-sun-mode .saha-submode-btn:not(.active) {
 .sv-mat-wrap {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    max-height: 40vh;
-    overflow-y: auto;
-    padding-right: 2px;
+    gap: 7px;
 }
 .sv-mat-acc {
-    border: 1px solid rgba(148, 163, 184, 0.22);
+    border: 1px solid rgba(148, 163, 184, 0.24);
     border-radius: 10px;
-    background: rgba(15, 23, 42, 0.62);
-    overflow: hidden;
+    background: rgba(15, 23, 42, 0.65);
 }
 .sv-mat-sum {
     display: flex;
@@ -2006,20 +2002,45 @@ body.saha-sun-mode .saha-submode-btn:not(.active) {
 .sv-mat-inp-wrap {
     display: flex;
     align-items: center;
-    gap: 5px;
+    gap: 4px;
     flex-shrink: 0;
 }
-.sv-mat-inp {
-    width: 74px !important;
-    height: 28px !important;
-    text-align: right;
-    font-weight: 700;
-    padding: 2px 6px !important;
+.sv-step-btn {
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+    border: 1px solid rgba(148, 163, 184, 0.34);
+    background: rgba(30, 41, 59, 0.92);
+    color: #f8fafc;
+    font-size: 15px;
+    font-weight: 800;
+    line-height: 1;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.12s ease;
 }
+.sv-step-btn:hover { background: #0891b2; border-color: #22d3ee; color: #fff; }
+.sv-step-btn:active { transform: scale(0.94); }
+.sv-mat-inp {
+    width: 58px !important;
+    height: 28px !important;
+    text-align: center;
+    font-weight: 800;
+    padding: 2px 4px !important;
+}
+.sv-mat-inp::-webkit-outer-spin-button,
+.sv-mat-inp::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 .sv-mat-inp-wrap small {
     width: 30px;
     font-size: 10.5px;
     color: #94a3b8;
+}
+body.saha-sun-mode .sv-step-btn {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    border-color: #64748b !important;
 }
 body.saha-sun-mode .sv-lp-group,
 body.saha-sun-mode .sv-mat-acc {
