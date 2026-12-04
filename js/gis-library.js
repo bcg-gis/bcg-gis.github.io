@@ -215,14 +215,18 @@
         };
         if (!sys) { sys = mk("Ərazidən gələnlər", null, { sys: "field" }); sys.open = true; sys.sort_order = 0; }
         const has = fn => items.some(it => isLink(it) && fn(it.style.link));
-        // Bütün muftalar BİR qovluqda: "Muftalar" → ⏳ İcrada olan / ✅ İcra olunan → növ (Mufta 12/24/48)
-        const oldM = items.filter(it => isLink(it) && it.style.link.type === "muftas" && it.style.link.status !== "all");
-        if (!has(l => l.type === "muftas" && l.status === "all")) {
-            const n = mk("Muftalar", oldM[0]?.parent_id || sys.id, { link: { type: "muftas", status: "all" } });
-            n.sort_order = oldM.length ? Math.min(...oldM.map(o => Number(o.sort_order) || 0)) : 0;
+        // Bütün muftalar BİR yerdə: "Muftalar" qovluğu → 2 ayrı CANLI qovluq: "İcrada olan muftalar" və "Bitmiş muftalar"
+        const allLink = items.find(it => isLink(it) && it.style.link.type === "muftas" && it.style.link.status === "all");
+        let mf = items.find(it => scopeOf(it) === "mine" && it.kind === "folder" && it.style?.sys === "muftas");
+        if (!mf) {
+            mf = mk("Muftalar", allLink?.parent_id || sys.id, { sys: "muftas" });
+            mf.sort_order = allLink ? Number(allLink.sort_order) || 0 : 0;
+            mf.open = true;
         }
-        // "FO xətlər" canlı qovluğu və köhnə 2 ayrı mufta qovluğu silinir
-        const foOld = items.filter(it => isLink(it) && (it.style.link.type === "folines" || (it.style.link.type === "muftas" && it.style.link.status !== "all"))).map(it => it.id);
+        if (!has(l => l.type === "muftas" && l.status === "waiting")) { const n = mk("İcrada olan muftalar", mf.id, { link: { type: "muftas", status: "waiting" } }); n.sort_order = 1; }
+        if (!has(l => l.type === "muftas" && l.status === "done")) { const n = mk("Bitmiş muftalar", mf.id, { link: { type: "muftas", status: "done" } }); n.sort_order = 2; }
+        // "FO xətlər" və köhnə "hamısı bir yerdə" mufta qovluğu silinir
+        const foOld = items.filter(it => isLink(it) && (it.style.link.type === "folines" || (it.style.link.type === "muftas" && it.style.link.status === "all"))).map(it => it.id);
         if (foOld.length) {
             items = items.filter(it => !foOld.includes(it.id)); rebuildIndex();
             if (canEdit()) persist([], foOld); else saveCache();
@@ -312,7 +316,7 @@
         if (!m.__glBound) {
             m.__glBound = true;
             [LYR.pts, LYR.line, LYR.fill].forEach(l => {
-                m.on("click", l, e => { const id = e.features?.[0]?.properties?.id; if (id) showPopup(id, e.lngLat); });
+                m.on("click", l, e => { const id = e.features?.[0]?.properties?.id; if (id && !draw) { showPopup(id, e.lngLat); revealInTree(id, true); } });
                 m.on("mouseenter", l, () => { m.getCanvas().style.cursor = "pointer"; });
                 m.on("mouseleave", l, () => { m.getCanvas().style.cursor = ""; });
             });
@@ -399,19 +403,56 @@
     }
 
     /* ---------------------------------------------------------------- tree UI */
-    function revealInTree(id) {
+    function blinkRows(sel) {
+        sel.forEach(q => hostEl?.querySelectorAll(q).forEach(el => { el.classList.remove("gl-blink"); void el.offsetWidth; el.classList.add("gl-blink"); setTimeout(() => el.classList.remove("gl-blink"), 2700); }));
+    }
+    function revealInTree(id, blink = false) {
         let cur = byId.get(id);
-        while (cur && cur.parent_id) { const p = byId.get(cur.parent_id); if (p) p.open = true; cur = p; }
+        const parents = [];
+        while (cur && cur.parent_id) { const p = byId.get(cur.parent_id); if (p) { p.open = true; parents.push(p.id); } cur = p; }
         selected = new Set([id]);
         document.getElementById("adminHomeDrawer")?.classList.remove("collapsed");
         renderTree();
-        setTimeout(() => hostEl?.querySelector(`[data-gl-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" }), 60);
+        setTimeout(() => {
+            hostEl?.querySelector(`[data-gl-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+            if (blink && parents[0]) blinkRows([`[data-gl-id="${CSS.escape(parents[0])}"]`]);
+        }, 60);
+    }
+    // Xəritədə sahə obyektinə klik → onun daxil olduğu canlı qovluq və alt qovluq açılır və YANIB-SÖNÜR
+    function revealField(fid) {
+        if (!hostEl || !hostEl.isConnected) return false;
+        for (const l of items.filter(isLink)) {
+            const list = linkItems(l);
+            const o = list.find(x => x.id === fid);
+            if (!o) continue;
+            const t = o.typeLabel || (o.type === "line" ? "Xətlər" : o.type === "polygon" ? "Poliqonlar" : "Nöqtələr");
+            const groups = new Set(list.map(x => x.group || ""));
+            const multi = groups.size > 1 || l.style.link.status === "all";
+            const gKey = `${l.id}|${o.group || ""}`;
+            const tKey = multi ? `${gKey}|t:${t}` : `${l.id}|t:${t}`;
+            if (multi) vOpen.add(gKey);
+            vOpen.add(tKey);
+            l.open = true;
+            let cur = l;
+            while (cur && cur.parent_id) { const p = byId.get(cur.parent_id); if (p) p.open = true; cur = p; }
+            document.getElementById("adminHomeDrawer")?.classList.remove("collapsed");
+            renderTree();
+            setTimeout(() => {
+                const row = hostEl.querySelector(`[data-gl-v="${CSS.escape(fid)}"]`);
+                hostEl.querySelectorAll(".gl-vrow.hit").forEach(r => r.classList.remove("hit"));
+                row?.classList.add("hit");
+                row?.scrollIntoView({ block: "center", behavior: "smooth" });
+                blinkRows([`[data-gl-id="${CSS.escape(l.id)}"]`, `[data-gl-vg="${CSS.escape(tKey)}"]`, ...(multi ? [`[data-gl-vg="${CSS.escape(gKey)}"]`] : [])]);
+            }, 60);
+            return true;
+        }
+        return false;
     }
 
     // Google Earth / klassik Windows tipli qovluq ikonu (açıq / bağlı)
     const FOLDER_SVG = open => open
-        ? `<svg class="gl-fsvg" viewBox="0 0 18 16" aria-hidden="true"><path d="M1.5 13.5V3.2h4.6l1.3 1.5h7v2.4" fill="#e8edf3" stroke="#6b7a8a" stroke-linejoin="round"/><path d="M1.5 13.5l2.6-6.4h12.4l-2.6 6.4z" fill="#f8fafc" stroke="#6b7a8a" stroke-linejoin="round"/></svg>`
-        : `<svg class="gl-fsvg" viewBox="0 0 18 16" aria-hidden="true"><path d="M1.5 3.2h4.6l1.3 1.5h8.9v8.8H1.5z" fill="#e8edf3" stroke="#6b7a8a" stroke-linejoin="round"/><path d="M1.5 6.2h14.8" stroke="#9aa7b4"/></svg>`;
+        ? `<svg class="gl-fsvg" viewBox="0 0 18 16" aria-hidden="true"><path d="M1.5 13.5V3.2h4.6l1.3 1.5h7v2.4" fill="#9fb0c2" stroke="#3f4f61" stroke-linejoin="round"/><path d="M1.5 13.5l2.6-6.4h12.4l-2.6 6.4z" fill="#c9d4df" stroke="#3f4f61" stroke-linejoin="round"/></svg>`
+        : `<svg class="gl-fsvg" viewBox="0 0 18 16" aria-hidden="true"><path d="M1.5 3.2h4.6l1.3 1.5h8.9v8.8H1.5z" fill="#a9b8c8" stroke="#3f4f61" stroke-linejoin="round"/><path d="M1.5 6.2h14.8" stroke="#3f4f61" stroke-opacity=".55"/></svg>`;
     function nodeIcon(it) {
         const st = it.style || {};
         if (isLink(it)) {
@@ -480,8 +521,8 @@
                     ${isF ? `<span class="gl-caret" data-gl-toggle="${esc(it.id)}">${open ? "▼" : "▶"}</span>` : `<span class="gl-caret"></span>`}
                     <input type="checkbox" data-gl-vis="${esc(it.id)}" ${it.visible !== false ? "checked" : ""} title="Xəritədə göstər / gizlət">
                     ${nodeIcon(it)}
+                    ${link ? `<span class="gl-live-dot" title="Canlı qovluq — sahə bazasından avtomatik gəlir"></span>` : ""}
                     <span class="gl-name">${esc(it.name || "Adsız")}</span>
-                    ${link ? `<span class="gl-live" title="Canlı (sahə bazası)">●</span>` : ""}
                     ${isF ? `<span class="gl-cnt">${kids}</span>` : ""}
                 </div>
                 ${open ? `<div class="gl-kids" style="--pd:${depth}">${link ? renderLinkKids(it, depth + 1) : renderNodes(it.id, depth + 1, scope)}</div>` : ""}
@@ -497,70 +538,66 @@
             ? `<div class="gl-warn">Bazada <b>gis_library</b> cədvəli hələ yoxdur — Mənim Xəritəm yalnız bu brauzerdə saxlanır. <code>docs/gis-library.sql</code>-i işə salın.</div>`
             : (dbState === "offline" && getDirty().up.length + getDirty().del.length ? `<div class="gl-warn">Bazaya yazıla bilmədi — internet gələndə avtomatik göndəriləcək.</div>` : "");
         const hasTemp = items.some(i => scopeOf(i) === "temp");
-        hostEl.innerHTML = `
-            <div class="gl-search"><i class="fa-solid fa-magnifying-glass"></i><input id="glFilter" placeholder="Yer, koordinat və ya obyekt axtar…" value="${esc(filterText)}" autocomplete="off" enterkeyhint="search">${filterText ? `<button type="button" class="gl-search-x" data-gl-act="clearsearch" title="Təmizlə"><i class="fa-solid fa-xmark"></i></button>` : ""}</div>
-            <div class="gl-sres" id="glSearchRes" hidden></div>
-            <div class="gl-drawbar" role="toolbar" aria-label="Çəkmə alətləri">
-                ${edit ? `<button type="button" class="gl-db ${draw?.mode === "point" ? "on" : ""}" data-gl-draw="point" title="Yer nişanı əlavə et"><i class="fa-solid fa-location-dot"></i><span>Nişan</span></button>
-                <button type="button" class="gl-db ${draw?.mode === "line" ? "on" : ""}" data-gl-draw="line" title="Xətt çək"><i class="fa-solid fa-route"></i><span>Xətt</span></button>
-                <button type="button" class="gl-db ${draw?.mode === "polygon" ? "on" : ""}" data-gl-draw="polygon" title="Poliqon çək"><i class="fa-solid fa-draw-polygon"></i><span>Poliqon</span></button>` : ""}
-                <button type="button" class="gl-db ${draw?.mode === "ruler" ? "on" : ""}" data-gl-draw="ruler" title="Xətkeş: məsafə və sahə ölç"><i class="fa-solid fa-ruler"></i><span>Xətkeş</span></button>
-            </div>
-            <div class="gl-toolbar">
-                ${edit ? `<button type="button" class="gl-tb" data-gl-act="import" title="KMZ / KML idxal et (Müvəqqəti Yerlərə düşür)"><i class="fa-solid fa-file-import"></i> İdxal</button>
-                <button type="button" class="gl-tb" data-gl-act="newfolder" title="Yeni qovluq"><i class="fa-solid fa-folder-plus"></i></button>` : ""}
-                <button type="button" class="gl-tb" data-gl-act="exportall" title="Mənim Xəritəmi KMZ ixrac et"><i class="fa-solid fa-file-export"></i> İxrac</button>
-                ${edit && clipboard ? `<button type="button" class="gl-tb" data-gl-act="paste" title="Yapışdır (Ctrl+V)"><i class="fa-solid fa-paste"></i> Yapışdır</button>` : ""}
-                <input type="file" id="glImportFile" accept=".kmz,.kml" multiple hidden>
-            </div>
+        if (!hostEl.querySelector("#glHead")) {
+            hostEl.innerHTML = `<div id="glHead">
+                <div class="gl-search"><i class="fa-solid fa-magnifying-glass"></i><input id="glFilter" placeholder="Yer, koordinat və ya obyekt axtar…" value="${esc(filterText)}" autocomplete="off" enterkeyhint="search"><button type="button" class="gl-search-x" id="glSearchX" title="Təmizlə" ${filterText ? "" : "hidden"}><i class="fa-solid fa-xmark"></i></button></div>
+                <div class="gl-sres" id="glSearchRes" hidden></div>
+            </div><div id="glBody"></div>
+            <input type="file" id="glImportFile" accept=".kmz,.kml" multiple hidden>`;
+            bindHead();
+        }
+        const tb = (act, icon, title) => `<button type="button" class="gl-hb" data-gl-act="${act}" title="${title}"><i class="fa-solid ${icon}"></i></button>`;
+        $("#glBody", hostEl).innerHTML = `
             ${warn}
             <div class="gl-sec">
-                <div class="gl-sec-h"><i class="fa-solid fa-earth-americas"></i><span>Mənim Xəritəm</span><small>${mineCount}</small></div>
+                <div class="gl-sec-h"><i class="fa-solid fa-earth-americas"></i><span>Mənim Xəritəm</span><small>${mineCount}</small>
+                    <span class="gl-sec-act">${edit ? tb("newfolder", "fa-folder-plus", "Yeni qovluq") : ""}${edit && clipboard ? tb("paste", "fa-paste", "Yapışdır (Ctrl+V)") : ""}${tb("exportall", "fa-file-export", "Mənim Xəritəmi KMZ ixrac et")}</span></div>
                 <div class="gl-tree" data-gl-root="mine" tabindex="0">${renderNodes(null, 0, "mine") || `<div class="gl-empty">Boşdur</div>`}</div>
             </div>
             <div class="gl-sec">
-                <div class="gl-sec-h"><i class="fa-solid fa-clock-rotate-left"></i><span>Müvəqqəti Yerlər</span><small>${tempCount}</small></div>
-                <div class="gl-tree temp" data-gl-root="temp" tabindex="0">${hasTemp ? renderNodes(null, 0, "temp") : `<div class="gl-empty">${edit ? "KMZ idxal edin — fayl bura düşür. Lazım olanı <b>Mənim Xəritəm</b>ə sürüşdürün." : "Boşdur"}</div>`}</div>
+                <div class="gl-sec-h"><i class="fa-solid fa-clock-rotate-left"></i><span>Müvəqqəti Yerlər</span><small>${tempCount}</small>
+                    <span class="gl-sec-act">${edit ? tb("import", "fa-file-import", "KMZ / KML idxal et (bura düşür)") : ""}${hasTemp ? tb("exporttemp", "fa-file-export", "Müvəqqəti Yerləri KMZ ixrac et") : ""}</span></div>
+                <div class="gl-tree temp" data-gl-root="temp" tabindex="0">${hasTemp ? renderNodes(null, 0, "temp") : `<div class="gl-empty">${edit ? "KMZ idxal edin (yuxarıdakı <i class='fa-solid fa-file-import'></i>) — fayl bura düşür. Lazım olanı <b>Mənim Xəritəm</b>ə sürüşdürün." : "Boşdur"}</div>`}</div>
             </div>
-            <div class="gl-hint">${edit ? "Sağ klik / uzun bas → menyu · Dartıb at · Ctrl+C / X / V · Del · F2" : "Sağ klik → Xəritədə bax / KMZ ixrac"}</div>`;
+            <div class="gl-hint">${edit ? "Qovluğa klik — aç/bağla · Sağ klik / uzun bas → menyu · Dartıb at · Ctrl+C / X / V · Del · F2" : "Sağ klik → Xəritədə bax / KMZ ixrac"}</div>`;
         bindTree();
+        renderMapTools();
         renderSearch();
     }
 
     let lastFocusScope = "mine";
-    function bindTree() {
-        $("#glFilter", hostEl)?.addEventListener("input", e => {
+    function bindHead() {
+        const inp = $("#glFilter", hostEl), x = $("#glSearchX", hostEl);
+        // QEYD: axtarış qutusu yenidən yaradılmır (planşet klaviaturası / Azərbaycan hərfləri qırılmasın)
+        inp?.addEventListener("input", e => {
             filterText = e.target.value.trim();
-            const pos = e.target.selectionStart;
-            search.q = filterText; // ağac dərhal süzülür, yer axtarışı bir az sonra
-            runSearchSilent(filterText);
+            if (x) x.hidden = !filterText;
+            runSearch(filterText);
             renderTree();
-            const f = $("#glFilter", hostEl); f?.focus(); try { f?.setSelectionRange(pos, pos); } catch (_) {}
         });
-        $("#glFilter", hostEl)?.addEventListener("keydown", e => {
+        inp?.addEventListener("keydown", e => {
             if (e.key === "Enter") { e.preventDefault(); runSearch(e.target.value, true); const first = $("#glSearchRes .gl-sr", hostEl); if (first && search.coord) first.click(); }
-            if (e.key === "Escape") { filterText = ""; runSearch(""); renderTree(); }
+            if (e.key === "Escape") { e.target.value = ""; filterText = ""; if (x) x.hidden = true; runSearch(""); renderTree(); }
         });
+        x?.addEventListener("click", () => { if (inp) inp.value = ""; filterText = ""; x.hidden = true; runSearch(""); try { searchMarker?.remove(); } catch (_) {} renderTree(); inp?.focus(); });
         $("#glSearchRes", hostEl)?.addEventListener("click", e => {
             const b = e.target.closest("[data-gl-sr]");
             if (b) goSearchResult(b.dataset.glSr, Number(b.dataset.i));
-        });
-        hostEl.querySelectorAll("[data-gl-draw]").forEach(b => b.onclick = () => {
-            const mode = b.dataset.glDraw;
-            if (draw && draw.mode === mode) drawStop(); else drawStart(mode);
-        });
-        hostEl.querySelectorAll("[data-gl-act]").forEach(b => b.onclick = () => {
-            const a = b.dataset.glAct;
-            if (a === "import") $("#glImportFile", hostEl)?.click();
-            if (a === "newfolder") newFolder(firstSelectedFolder(), selScope());
-            if (a === "exportall") exportKmz(null);
-            if (a === "paste") paste(firstSelectedFolder(), selScope());
-            if (a === "clearsearch") { filterText = ""; runSearch(""); try { searchMarker?.remove(); } catch (_) {} renderTree(); }
         });
         $("#glImportFile", hostEl)?.addEventListener("change", async e => {
             const files = [...(e.target.files || [])];
             e.target.value = "";
             for (const f of files) await importFile(f, null, "temp"); // Google Earth kimi: idxal → Müvəqqəti Yerlər
+        });
+    }
+    function bindTree() {
+        hostEl.querySelectorAll("#glBody [data-gl-act]").forEach(b => b.onclick = () => {
+            const a = b.dataset.glAct;
+            if (a === "import") $("#glImportFile", hostEl)?.click();
+            if (a === "newfolder") newFolder(firstSelectedFolder(), "mine");
+            if (a === "exportall") exportKmz(null);
+            if (a === "exporttemp") exportKmz(childrenOf(null, "temp").map(t => t.id));
+            if (a === "paste") paste(firstSelectedFolder(), selScope());
         });
         hostEl.querySelectorAll("[data-gl-root]").forEach(tree => bindOneTree(tree));
     }
@@ -584,7 +621,11 @@
             if (!row) { selected.clear(); renderTree(); return; }
             const id = row.dataset.glId;
             if (e.ctrlKey || e.metaKey) { selected.has(id) ? selected.delete(id) : selected.add(id); }
-            else selected = new Set([id]);
+            else {
+                selected = new Set([id]);
+                const it = byId.get(id);
+                if (it?.kind === "folder") { toggleOpen(id); return; } // Google Earth kimi: qovluğa klik → alt qovluqlar açılır / bağlanır
+            }
             renderTree();
             hostEl.querySelector(`[data-gl-root="${rootScope}"]`)?.focus({ preventScroll: true });
         });
@@ -594,8 +635,7 @@
             const row = e.target.closest("[data-gl-id]");
             if (!row) return;
             const it = byId.get(row.dataset.glId);
-            if (isLink(it)) flyTo(it.id);
-            else if (it?.kind === "folder") toggleOpen(it.id); else flyTo(row.dataset.glId);
+            if (it?.kind === "folder") flyTo(it.id); else flyTo(row.dataset.glId);
         });
         tree.addEventListener("change", e => {
             const cb = e.target.closest("input[data-gl-vis]");
@@ -721,7 +761,7 @@
     function removeSelected() {
         if (!canEdit() || !selected.size) return;
         const sel = [...selected].map(id => byId.get(id)).filter(Boolean);
-        if (sel.some(it => isLink(it) && it.style.link.type !== "project")) return toast("Muftalar və FO xətlər canlı sistem qovluğudur — silinmir (gizlətmək üçün ☑-i söndürün)", "warning");
+        if (sel.some(it => (isLink(it) && it.style.link.type !== "project") || it.style?.sys)) return toast("Bu canlı sistem qovluğudur — silinmir (gizlətmək üçün ☑-i söndürün)", "warning");
         const ids = new Set();
         sel.forEach(it => { ids.add(it.id); descendants(it.id).forEach(d => ids.add(d.id)); });
         if ([...ids].some(id => { const x = byId.get(id); return isLink(x) && x.style.link.type !== "project"; })) return toast("Bu qovluğun içində canlı sistem qovluğu var (muftalar / FO) — əvvəl onu başqa yerə köçürün", "warning");
@@ -1012,7 +1052,7 @@
             "-",
             { icon: "fa-i-cursor", label: "Adını dəyiş", disabled: !ed, fn: () => askText("Adını dəyiş", "Ad", info.name, v => { B.updateItem(vid, { name: v }); renderTree(); }) },
             { icon: "fa-palette", label: "Rəngi dəyiş…", disabled: !ed, fn: () => openFieldProps(vid) },
-            { icon: "fa-draw-polygon", label: "Xəritədə redaktə et", disabled: !ed, fn: () => B.editItemOnMap(vid) },
+            { icon: "fa-bezier-curve", label: info.type === "point" ? "Yerini dəyiş (xəritədə sürüşdür)" : "Təpələri redaktə et", disabled: !ed, fn: () => startEditField(vid) },
             ...(info.isMufta ? [{ icon: "fa-diagram-project", label: "Svarka sxemi…", fn: () => B.openSplice(vid) }] : []),
             ...(info.type === "point" && Array.isArray(info.coords) ? [{ icon: "fa-crosshairs", label: "Koordinatı kopyala", fn: () => { navigator.clipboard?.writeText(`${info.coords[1].toFixed(6)}, ${info.coords[0].toFixed(6)}`); toast("📋 Koordinat kopyalandı", "success"); } }] : []),
             ...(info.type === "line" ? [{ icon: "fa-ruler", label: `Uzunluq: ${Math.round(lineLen(info.coords)).toLocaleString("az")} m`, disabled: true }] : []),
@@ -1374,7 +1414,7 @@
         line: { t: "Xətt çək", i: "fa-route" },
         polygon: { t: "Poliqon çək", i: "fa-draw-polygon" },
         ruler: { t: "Xətkeş", i: "fa-ruler" },
-        edit: { t: "Həndəsəni redaktə et", i: "fa-bezier-curve" }
+        edit: { t: "Yerini / təpələri redaktə et", i: "fa-bezier-curve" }
     };
     const isBusy = () => Boolean(draw);
     const ptInside = p => insideAz("point", p);
@@ -1409,7 +1449,7 @@
             const segs = P.length - 1 + (closed ? 1 : 0);
             for (let i = 0; i < segs; i++) { const a = P[i], b = P[(i + 1) % P.length]; f.push(drawFeat("Point", [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], "m", { i })); }
         }
-        P.forEach((p, i) => f.push(drawFeat("Point", p, "v", { i })));
+        if (draw.mode !== "point") P.forEach((p, i) => f.push(drawFeat("Point", p, "v", { i })));
         m.getSource(DRAW_SRC)?.setData({ type: "FeatureCollection", features: f });
         drawHud();
     }
@@ -1462,7 +1502,13 @@
             return;
         }
         if (!ptInside(p)) return toast("⛔ Azərbaycan sərhədindən kənara nöqtə qoyulmur", "warning");
-        if (draw.kind === "point") { draw.coords = [p]; drawFinish(); return; }
+        if (draw.mode === "point") {
+            draw.coords = [p];
+            draw.marker?.setLngLat(p);
+            if (draw.marker && !draw.marker._map) draw.marker.addTo(m);
+            drawHud();
+            return;
+        }
         const last = draw.coords[draw.coords.length - 1];
         if (last) { const a = m.project(last), b = m.project(p); if (Math.hypot(a.x - b.x, a.y - b.y) < 5) return; }
         pushHist();
@@ -1538,7 +1584,7 @@
         if (parentId && byId.get(parentId)) scope = scopeOf(byId.get(parentId));
         const kind = mode === "ruler" ? "line" : mode === "edit" ? opts.kind : mode;
         draw = {
-            mode, kind, coords: (opts.coords || []).map(p => [...p]), editId: opts.id || null, parentId, scope,
+            mode, kind, coords: (opts.coords || []).map(p => [...p]), editId: opts.id || null, fieldId: opts.fieldId || null, parentId, scope,
             color: opts.color || (mode === "ruler" ? "#f59e0b" : kind === "point" ? "#facc15" : kind === "polygon" ? "#22c55e" : "#ef4444"),
             cursor: null, drag: null, hist: [], done: false
         };
@@ -1550,8 +1596,25 @@
         document.addEventListener("keydown", drawKey, true);
         window.addEventListener("resize", drawHud);
         if (mode === "edit") refreshMapData(); // orijinal obyekt redaktə zamanı gizlənir
+        if (mode === "point") {
+            // Google Earth kimi: nişan dərhal ekranın ortasında çıxır → sürüşdür → ad yaz → OK
+            const c = m.getCenter(), p0 = [c.lng, c.lat];
+            if (ptInside(p0)) draw.coords = [p0];
+            const el = document.createElement("div");
+            el.className = "gl-place-pin";
+            el.innerHTML = `<svg viewBox="0 0 24 34" width="30" height="42"><path d="M12 33s11-11.6 11-20A11 11 0 0 0 1 13c0 8.4 11 20 11 20z" fill="#facc15" stroke="#1f2933" stroke-width="1.4"/><circle cx="12" cy="12.5" r="4.2" fill="#1f2933"/></svg>`;
+            draw.marker = new maplibregl.Marker({ element: el, anchor: "bottom", draggable: true });
+            if (draw.coords.length) draw.marker.setLngLat(draw.coords[0]).addTo(m);
+            draw.marker.on("dragend", () => {
+                if (!draw) return;
+                const ll = draw.marker.getLngLat(), p = [ll.lng, ll.lat];
+                if (!ptInside(p)) { toast("⛔ Azərbaycan sərhədindən kənara qoyulmur", "warning"); if (draw.coords[0]) draw.marker.setLngLat(draw.coords[0]); return; }
+                draw.coords = [p]; drawHud();
+            });
+        }
         renderTree();
         drawRender();
+        if (mode === "point") setTimeout(() => { const i = document.getElementById("glHudName"); i?.focus(); i?.select(); }, 60);
         if (mode === "edit" && draw.coords.length) {
             if (draw.coords.length === 1) m.easeTo({ center: draw.coords[0], zoom: Math.max(m.getZoom(), 16), duration: 500 });
             else { const b = new maplibregl.LngLatBounds(); draw.coords.forEach(p => b.extend(p)); m.fitBounds(b, { padding: 120, maxZoom: 18, duration: 500 }); }
@@ -1560,6 +1623,7 @@
     function drawStop(silent) {
         if (!draw) return;
         const m = window.map;
+        try { draw.marker?.remove(); } catch (_) {}
         draw = null;
         window.__bcgGlBusy = false;
         try { m?.getSource(DRAW_SRC)?.setData(EMPTY_FC); } catch (_) {}
@@ -1568,7 +1632,7 @@
         document.removeEventListener("keydown", drawKey, true);
         window.removeEventListener("resize", drawHud);
         document.getElementById("glDrawHud")?.remove();
-        if (!silent) { refreshMapData(); renderTree(); }
+        if (!silent) { refreshMapData(); renderTree(); } else renderMapTools();
     }
     const DEF_NAME = { point: "Adsız yer nişanı", line: "Adsız xətt", polygon: "Adsız poliqon" };
     function drawFinish() {
@@ -1582,6 +1646,14 @@
         if (P.length < min) return toast(d.kind === "polygon" ? "Poliqon üçün ən azı 3 nöqtə lazımdır" : d.kind === "line" ? "Xətt üçün ən azı 2 nöqtə lazımdır" : "Xəritəyə klikləyin", "warning");
         const coords = d.kind === "point" ? P[0] : P.map(p => [+p[0].toFixed(7), +p[1].toFixed(7)]);
         if (!insideAz(d.kind, coords)) return toast("⛔ Obyekt Azərbaycan sərhədindən kənara çıxır", "warning");
+        if (d.mode === "edit" && d.fieldId) {
+            const fid = d.fieldId;
+            drawStop(true);
+            const ok = bridge()?.updateItem?.(fid, { coords });
+            refreshMapData(); renderTree();
+            toast(ok ? "✅ Sahə obyektinin yeri yadda saxlanıldı" : "Yadda saxlanmadı (icazə yoxdur)", ok ? "success" : "warning");
+            return;
+        }
         if (d.mode === "edit") {
             const it = byId.get(d.editId);
             drawStop(true);
@@ -1592,14 +1664,16 @@
         }
         const style = d.kind === "point" ? { icon: "pin", color: "#facc15", scale: 1 }
             : d.kind === "line" ? { color: d.color, width: 3 } : { color: d.color, width: 2, fillOpacity: 0.25 };
-        const it = { id: uid("glo"), parent_id: d.parentId || null, kind: d.kind, name: DEF_NAME[d.kind], description: "", style, coords, visible: true, open: false, sort_order: nextSort(d.parentId || null, d.scope), created_by: me(), scope: d.scope };
+        const typed = d.mode === "point" ? (document.getElementById("glHudName")?.value || "").trim() : "";
+        const it = { id: uid("glo"), parent_id: d.parentId || null, kind: d.kind, name: typed || DEF_NAME[d.kind], description: "", style, coords, visible: true, open: false, sort_order: nextSort(d.parentId || null, d.scope), created_by: me(), scope: d.scope };
         items.push(it); rebuildIndex();
         if (it.parent_id && byId.get(it.parent_id)) byId.get(it.parent_id).open = true;
         selected = new Set([it.id]);
         drawStop(true);
         refreshMapData(); renderTree();
         persist([it.id, ...(it.parent_id ? [it.parent_id] : [])]);
-        openProperties(it.id); // Google Earth kimi: yarananda Xüsusiyyətlər açılır (ad, rəng, ikon)
+        if (it.kind === "point") toast(`📍 "${it.name}" əlavə olundu`, "success");
+        else openProperties(it.id); // xətt / poliqon: Xüsusiyyətlər açılır (ad, rəng)
     }
     function rulerToLine() {
         if (!draw || draw.mode !== "ruler" || draw.coords.length < 2) return;
@@ -1619,6 +1693,48 @@
         if (!canEdit()) return toast("Yalnız admin redaktə edə bilər", "warning");
         if (it.visible === false) { it.visible = true; }
         drawStart("edit", { id, kind: it.kind, coords: it.kind === "point" ? [it.coords] : it.coords, color: it.style?.color || (it.kind === "point" ? "#facc15" : "#38bdf8") });
+    }
+    function startEditField(vid) {
+        const B = bridge(), info = B?.itemInfo?.(vid);
+        if (!info || !Array.isArray(info.coords)) return;
+        if (!info.canEdit) return toast("Yalnız admin redaktə edə bilər", "warning");
+        drawStart("edit", { fieldId: vid, kind: info.type, coords: info.type === "point" ? [info.coords] : info.coords, color: info.type === "point" ? "#f59e0b" : (info.color || "#f59e0b") });
+    }
+    // Xəritənin SOL kənarında (paneldən sağda) şaquli alət zolağı: Nişan · Xətt · Poliqon
+    function renderMapTools() {
+        let bar = document.getElementById("glMapTools");
+        const show = mapActive && canEdit() && hostEl && hostEl.isConnected;
+        if (!show) { bar?.remove(); return; }
+        if (!bar) {
+            bar = document.createElement("div");
+            bar.id = "glMapTools";
+            bar.className = "gl-maptools";
+            bar.setAttribute("role", "toolbar");
+            document.body.appendChild(bar);
+            bar.addEventListener("click", e => {
+                const b = e.target.closest("[data-gl-draw]");
+                if (!b) return;
+                const mode = b.dataset.glDraw;
+                if (draw && draw.mode === mode) drawStop(); else drawStart(mode);
+            });
+            const dr = document.getElementById("adminHomeDrawer");
+            if (dr && "MutationObserver" in window) new MutationObserver(placeMapTools).observe(dr, { attributes: true, attributeFilter: ["class", "style"] });
+            window.addEventListener("resize", placeMapTools);
+        }
+        const B = (mode, ic, t) => `<button type="button" class="gl-mt ${draw?.mode === mode ? "on" : ""}" data-gl-draw="${mode}" title="${t}"><i class="fa-solid ${ic}"></i><span>${t.split(" ")[0]}</span></button>`;
+        bar.innerHTML = B("point", "fa-location-dot", "Nişan əlavə et") + B("line", "fa-route", "Xətt çək") + B("polygon", "fa-draw-polygon", "Poliqon çək");
+        placeMapTools();
+    }
+    function placeMapTools() {
+        const bar = document.getElementById("glMapTools");
+        if (!bar) return;
+        const mr = document.getElementById("map")?.getBoundingClientRect();
+        if (!mr) return;
+        const dr = document.getElementById("adminHomeDrawer");
+        const drR = dr && !dr.classList.contains("collapsed") && dr.offsetParent ? dr.getBoundingClientRect() : null;
+        const top = document.querySelector(".admin-home-top")?.getBoundingClientRect();
+        bar.style.left = `${Math.max(mr.left, drR ? drR.right : mr.left) + 10}px`;
+        bar.style.top = `${Math.max(mr.top, top ? top.bottom : mr.top) + 10}px`;
     }
     function hudMeasure() {
         const d = draw, P = d.coords;
@@ -1657,7 +1773,10 @@
             h.dataset.key = key;
             const B = (a, ic, lbl, dis, cls = "") => `<button type="button" class="gl-hud-btn ${cls}" data-gl-hud="${a}" ${dis ? "disabled" : ""}><i class="fa-solid ${ic}"></i><span>${lbl}</span></button>`;
             let btns = "", hint = "";
-            if (d.mode === "point") { hint = "Xəritədə yerə klikləyin · Esc — ləğv"; btns = B("cancel", "fa-xmark", "Ləğv"); }
+            if (d.mode === "point") {
+                hint = "Sarı nişanı dartıb istədiyiniz yerə aparın (və ya xəritəyə klikləyin) · ad yazın · OK";
+                btns = `<input class="gl-hud-name" id="glHudName" value="${esc(DEF_NAME.point)}" placeholder="Ad" autocomplete="off">` + B("finish", "fa-check", "OK", !n, "primary") + B("cancel", "fa-xmark", "Ləğv");
+            }
             else if (d.mode === "edit") {
                 hint = d.kind === "point" ? "Ağ dairəni dartıb yeni yerə aparın · Enter — saxla · Esc — ləğv" : "Ağ təpələri dartın · ara nöqtəni dartıb yeni təpə yaradın · təpəyə sağ klik — sil · Ctrl+Z — geri";
                 btns = B("undo", "fa-rotate-left", "Geri", !d.hist.length) + B("finish", "fa-check", "Yadda saxla", false, "primary") + B("cancel", "fa-xmark", "Ləğv");
@@ -1670,10 +1789,16 @@
                 btns = B("undo", "fa-rotate-left", "Geri", !n) + B("finish", "fa-check", "Bitir", n < (d.kind === "polygon" ? 3 : 2), "primary") + B("cancel", "fa-xmark", "Ləğv");
             }
             const where = (d.mode === "point" || d.mode === "line" || d.mode === "polygon") ? `<span class="gl-hud-where"><i class="fa-regular fa-folder"></i> ${esc(d.parentId ? byId.get(d.parentId)?.name || "" : d.scope === "temp" ? "Müvəqqəti Yerlər" : "Mənim Xəritəm")}</span>` : "";
+            const prevName = h.querySelector("#glHudName")?.value;
             h.innerHTML = `<div class="gl-hud-top"><i class="fa-solid ${M.i}"></i><b>${M.t}</b>${where}</div>
                 <div class="gl-hud-m" id="glHudMeas"></div>
                 <div class="gl-hud-row">${btns}</div>
                 <div class="gl-hud-hint">${hint}</div>`;
+            const ni = h.querySelector("#glHudName");
+            if (ni) {
+                if (prevName != null) ni.value = prevName;
+                ni.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); drawFinish(); } if (e.key === "Escape") { e.preventDefault(); drawStop(); } });
+            }
         }
         const mEl = h.querySelector("#glHudMeas");
         if (mEl) mEl.innerHTML = hudMeasure();
@@ -1684,7 +1809,7 @@
         const dr = document.getElementById("adminHomeDrawer");
         const drR = dr && !dr.classList.contains("collapsed") && dr.offsetParent ? dr.getBoundingClientRect() : null;
         const top = document.querySelector(".admin-home-top")?.getBoundingClientRect();
-        const left = Math.max(mr.left, drR ? drR.right : mr.left) + 12;
+        const left = Math.max(mr.left, drR ? drR.right : mr.left) + (document.getElementById("glMapTools") ? 78 : 12); // soldakı alət zolağı
         const right = mr.right - 56; // sağdakı xəritə alətləri
         h.style.maxWidth = `${Math.max(240, right - left)}px`;
         h.style.left = `${(left + right) / 2}px`;
@@ -1746,7 +1871,6 @@
         }
         renderSearch();
     }
-    function runSearchSilent(q) { runSearch(q); }
     function renderSearch() {
         const box = hostEl && $("#glSearchRes", hostEl);
         if (!box) return;
@@ -1839,8 +1963,9 @@
             mapActive = on;
             if (!on) { drawStop(true); try { searchMarker?.remove(); } catch (_) {} }
             refreshMapData();
+            renderMapTools();
         },
-        isBusy, drawStart, drawStop: () => drawStop(), startEditGeometry,
+        isBusy, drawStart, drawStop: () => drawStop(), startEditGeometry, startEditField, revealField,
         refresh: refreshMapData,
         importFile, exportKmz, flyTo, openCustomMenu, importObjects,
         _items: () => items

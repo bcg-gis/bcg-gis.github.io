@@ -3130,3 +3130,77 @@ body[data-workspace-mode="admin_home"] .toolbar { top: calc(var(--ah-top-in-map,
 .gl-hud-btn.primary { background: #1d5fbf; border-color: #174c99; color: #ffffff; }
 .gl-hud-hint { font-size: 10.5px; color: #52606d; }
 @media (max-width: 640px) { .gl-hud-hint { display: none; } .gl-hud-btn span { display: none; } .gl-hud { min-width: 0; } }
+
+/* ============================================================================
+   HOME v5 — sadə üst zolaq, xəritə alət zolağı, canlı nöqtə, yanıb-sönmə, bütün pəncərələrdə ağac
+   ============================================================================ */
+/* Üst zolaq: 3 xətt və BCG gizli; alətlər bir menyuda (⋮); istifadəçi adı + rol daim görünür */
+body[data-workspace-mode="admin_home"] #sidebarToggle,
+body[data-workspace-mode="admin_home"] .appbar .brand { display: none !important; }
+body[data-workspace-mode="admin_home"] .appbar { justify-content: flex-end; gap: 8px; }
+body[data-workspace-mode="admin_home"] #menuBtn { display: grid !important; place-items: center; width: 38px; height: 38px; color: #e6ecf2 !important; border-radius: 8px; }
+body[data-workspace-mode="admin_home"] #menuBtn:hover { background: rgba(255, 255, 255, 0.1); }
+body[data-workspace-mode="admin_home"] .top-actions {
+    display: none !important; position: absolute; top: calc(100% + 4px); right: 8px; z-index: 2200;
+    flex-direction: column !important; align-items: stretch !important; gap: 2px !important; min-width: 250px; padding: 8px !important;
+    background: #243142 !important; border: 1px solid #3a4a5e; border-radius: 12px; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+}
+body[data-workspace-mode="admin_home"] .top-actions.open { display: flex !important; }
+body[data-workspace-mode="admin_home"] .top-actions .bar-btn,
+body[data-workspace-mode="admin_home"] .top-actions .bar-item { justify-content: flex-start; width: 100%; color: #e6ecf2 !important; }
+body[data-workspace-mode="admin_home"] .top-actions .bar-sep { width: 100%; height: 1px; background: rgba(255, 255, 255, 0.14) !important; }
+body[data-workspace-mode="admin_home"] .top-actions .user { display: none !important; }
+body[data-workspace-mode="admin_home"] .top-actions .bar-select,
+body[data-workspace-mode="admin_home"] .top-actions #rolePreviewSel { width: 100%; background: #2f3e52 !important; color: #e6ecf2 !important; }
+.ah-user-chip { display: none; }
+body[data-workspace-mode="admin_home"] .ah-user-chip {
+    display: flex; align-items: center; gap: 8px; margin-right: auto; margin-left: 4px; padding: 3px 10px 3px 3px;
+    border-radius: 999px; background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.12); cursor: pointer; color: #e6ecf2; max-width: 60vw;
+}
+.ah-uc-av { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: #1d5fbf; color: #fff; font-weight: 700; font-size: 13px; flex: none; }
+.ah-uc-t { display: flex; flex-direction: column; line-height: 1.15; min-width: 0; }
+.ah-uc-t b { font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ah-uc-t small { font-size: 10.5px; color: #fbbf24; font-weight: 600; }
+/* Status-dakı xətkeş (ölçmə) HOME-da da — yalnız ölçmə qrupu */
+body[data-workspace-mode="admin_home"] #toolDock { display: flex !important; }
+body[data-workspace-mode="admin_home"] #toolDock .fly-group:not([data-fly="measure"]) { display: none !important; }
+body[data-workspace-mode="admin_home"] .tool-area { display: flex !important; }
+body[data-workspace-mode="admin_home"] .tool-area #drawPanel,
+body[data-workspace-mode="admin_home"] .tool-area #saveMenu { display: none !important; }
+/* Xəritənin sol kənarında Nişan / Xətt / Poliqon alət zolağı */
+.gl-maptools {
+    position: fixed; z-index: 1400; display: flex; flex-direction: column; gap: 4px; padding: 5px;
+    background: #ffffff; border: 1px solid #b9c2cc; border-radius: 12px; box-shadow: 0 4px 14px rgba(15, 23, 34, 0.2);
+}
+.gl-mt { width: 54px; height: 50px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; border: 1px solid transparent; border-radius: 9px; background: transparent; color: #1f2933; font-size: 10px; font-weight: 600; cursor: pointer; }
+.gl-mt i { font-size: 16px; color: #44546a; }
+.gl-mt:hover { background: #eef3f8; border-color: #c3ccd6; }
+.gl-mt.on { background: #1d5fbf; color: #fff; }
+.gl-mt.on i { color: #fff; }
+.gl-place-pin { cursor: grab; filter: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.4)); }
+.gl-hud-name { height: 30px; min-width: 150px; flex: 1 1 160px; padding: 0 9px; border: 1px solid #8f9aa6; border-radius: 8px; font-size: 13px; color: #1f2933; background: #fff; }
+.gl-hud-name:focus { outline: 2px solid #1d5fbf; outline-offset: 0; }
+/* Bölmə başlığında kiçik düymələr (İdxal / İxrac / Yeni qovluq) */
+.gl-sec-h { position: relative; }
+.gl-sec-act { display: inline-flex; gap: 2px; margin-left: 6px; }
+.gl-hb { width: 26px; height: 24px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: #44546a; cursor: pointer; font-size: 12px; }
+.gl-hb:hover { background: #ffffff; border-color: #b9c2cc; color: #1d5fbf; }
+/* Canlı qovluq nişanı: yaşıl dairə */
+.gl-live-dot { width: 9px; height: 9px; border-radius: 50%; background: #16a34a; box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.22); flex: none; }
+/* Xəritədən klikləyəndə qovluq yanıb-sönür */
+@keyframes glBlink { 0%, 100% { background: transparent; } 25%, 75% { background: #fde68a; box-shadow: inset 3px 0 0 #f59e0b; } 50% { background: #fff7d6; } }
+.gl-row.gl-blink { animation: glBlink 0.9s ease-in-out 3; }
+.gl-vrow.hit { background: #cfe0f5 !important; font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .gl-row.gl-blink { animation: none; background: #fde68a; } }
+/* HOME-un BÜTÜN pəncərələri (Təsdiq, Qəza, Nöqtə Təyini...) eyni ağac görünüşündə */
+#ahBody.ah-tree-mode .saha-node {
+    background: transparent !important; border: 0 !important; box-shadow: none !important; border-radius: 4px !important;
+    min-height: 30px; padding: 3px 6px !important; margin: 0 !important; color: #1f2933 !important; gap: 6px; align-items: center;
+}
+#ahBody.ah-tree-mode .saha-node:hover { background: #dde3ea !important; }
+#ahBody.ah-tree-mode .saha-node-lbl { color: #1f2933 !important; font-weight: 500; }
+#ahBody.ah-tree-mode .saha-sub-metric { color: #52606d !important; background: transparent !important; border: 0 !important; font-variant-numeric: tabular-nums; }
+#ahBody.ah-tree-mode .saha-caret { width: 16px; font-size: 12px; color: #4b5563 !important; text-align: center; flex: none; }
+#ahBody.ah-tree-mode .saha-node-sub,
+#ahBody.ah-tree-mode .saha-node-items { margin-left: 14px !important; padding-left: 8px !important; border-left: 1px dashed #8d969f !important; background: transparent !important; }
+#ahBody.ah-tree-mode .gl-fsvg { width: 18px; height: 16px; flex: none; }

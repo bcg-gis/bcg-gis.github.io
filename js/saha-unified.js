@@ -1932,6 +1932,7 @@
                     ? `<button type="button" class="mft-pop-btn move" data-mft-move="${esc(it.id)}"><i class="fa-solid fa-up-down-left-right"></i> Yerini dəyiş <small>(qalan ${opticMovesLeft(it)}/${OPTIC_EDIT_LIMIT})</small></button>`
                     : `<div class="mft-pop-row muted">🔒 Yer dəyişmə hüququ bitib (2/2) — admin</div>`) : ""}
                 ${(rt.mode === "field" || rbac().can("verifyMap")) && (rbac().getRole() !== "optic" || opticEditsLeft(it) > 0) ? `<button type="button" class="mft-pop-btn splice" data-mft-splice="${esc(it.id)}"><i class="fa-solid fa-diagram-project"></i> ${rows.length ? "Svarka sxemini redaktə et" : "Svarka sxemi əlavə et"}</button>` : ""}
+                ${rt.mode === "admin_home" && rbac().can("verifyMap") ? `<button type="button" class="mft-pop-btn" data-mft-geo="${esc(it.id)}"><i class="fa-solid fa-up-down-left-right"></i> Yerini dəyiş</button>` : ""}
                 <button type="button" class="mft-pop-btn" data-mft-more="${esc(it.id)}"><i class="fa-solid fa-circle-info"></i> Ətraflı${canModifyItem(it) || (waiting && rbac().can("opticActions")) ? " / Əməliyyat" : ""}</button>
             </div>`;
         try { muftaPopup?.remove(); } catch (_) {}
@@ -1942,6 +1943,11 @@
             selectItem(it.id, false, 0, true);
             openEditWin(it.id);
             notify("✋ Yaşıl tutacağı tutub muftanı düzgün yerə sürüşdürün", "info");
+        });
+        muftaPopup.getElement()?.querySelector("[data-mft-geo]")?.addEventListener("click", () => {
+            try { muftaPopup.remove(); } catch (_) {}
+            if (!activeHomeTabs.has("projects")) { notify("Yerini dəyişmək üçün Baza tabını açın", "info"); return; }
+            window.BCG_GIS_LIB?.startEditField?.(it.id);
         });
         muftaPopup.getElement()?.querySelector("[data-mft-splice]")?.addEventListener("click", () => {
             try { muftaPopup.remove(); } catch (_) {}
@@ -6327,6 +6333,12 @@
                 const packed = Object.keys(nm).length ? packMuftaMeta(nt, nm) : nt;
                 if (packed !== it.note) { it.note = packed; dbPatch.note = packed; }
             }
+            if (Array.isArray(patch.coords)) {
+                if (!assertInsideAzerbaijan(it.type, patch.coords).ok) return false;
+                it.coords = patch.coords;
+                dbPatch.coords = it.coords;
+                dbPatch.length_m = it.type === "line" ? Math.round(lineMeters(it.coords)) : 0;
+            }
             if (Object.keys(dbPatch).length && it.fromDb) syncDbUpdate(it.id, dbPatch);
             saveStore(); refreshMap();
             return true;
@@ -6538,6 +6550,60 @@
     /* ========================================================================
        9) REJİM KEÇİDİ (Status | Sahə — TAM İZOLYASİYA + KAMERA YADDAŞI)
        ======================================================================== */
+    /* ---------- HOME: bütün pəncərələrdə eyni Google Earth ağac görünüşü + sadə üst zolaq ---------- */
+    const HOME_FOLDER_SVG = open => open
+        ? `<svg class="gl-fsvg" viewBox="0 0 18 16" aria-hidden="true"><path d="M1.5 13.5V3.2h4.6l1.3 1.5h7v2.4" fill="#9fb0c2" stroke="#3f4f61" stroke-linejoin="round"/><path d="M1.5 13.5l2.6-6.4h12.4l-2.6 6.4z" fill="#c9d4df" stroke="#3f4f61" stroke-linejoin="round"/></svg>`
+        : `<svg class="gl-fsvg" viewBox="0 0 18 16" aria-hidden="true"><path d="M1.5 3.2h4.6l1.3 1.5h8.9v8.8H1.5z" fill="#a9b8c8" stroke="#3f4f61" stroke-linejoin="round"/><path d="M1.5 6.2h14.8" stroke="#3f4f61" stroke-opacity=".55"/></svg>`;
+    function treeifyHomeBody() {
+        const body = document.getElementById("ahBody");
+        if (!body || body.querySelector(".gl-host")) return;
+        body.classList.add("ah-tree-mode");
+        body.querySelectorAll(".saha-caret").forEach(c => {
+            const t = c.textContent.trim();
+            if (t === "▾") c.textContent = "▼"; else if (t === "▸") c.textContent = "▶";
+        });
+        body.querySelectorAll(".saha-node").forEach(row => {
+            const caret = row.querySelector(":scope > .saha-caret");
+            if (row.style.borderLeft) row.style.borderLeft = "";
+            if (!caret || !/[▼▶]/.test(caret.textContent) || row.querySelector(":scope > .gl-fsvg")) return;
+            const svg = HOME_FOLDER_SVG(caret.textContent.includes("▼"));
+            const ic = row.querySelector(":scope > i.fa-solid, :scope > i.fa-regular");
+            if (ic) ic.outerHTML = svg;
+            else (row.querySelector(":scope > input[type=checkbox]") || caret).insertAdjacentHTML("afterend", svg);
+        });
+    }
+    function syncHomeUserChip() {
+        const bar = document.querySelector(".appbar");
+        if (!bar) return;
+        let chip = document.getElementById("ahUserChip");
+        if (!chip) {
+            chip = document.createElement("div");
+            chip.id = "ahUserChip";
+            chip.className = "ah-user-chip";
+            chip.title = "Menyu";
+            chip.addEventListener("click", () => document.getElementById("menuBtn")?.click());
+            bar.insertBefore(chip, document.getElementById("menuBtn") || null);
+        }
+        const name = (document.getElementById("userEmail")?.textContent || "").trim();
+        const real = rbac().getRealRole?.() || rbac().getRole();
+        const roleTxt = { admin: "GIS Admin", pmo: "PMO Excel", field: "Sahə Mühəndisi", optic: "Optikçi", view: "Yalnız Baxış" }[real] || (document.getElementById("roleBadge")?.textContent || "").trim();
+        chip.innerHTML = `<span class="ah-uc-av">${esc((name[0] || "?").toUpperCase())}</span><span class="ah-uc-t"><b>${esc(name || "—")}</b><small>${esc(roleTxt)}</small></span>`;
+    }
+    // renderAdminHome hər dəfə çəkiləndən sonra ağac görünüşü tətbiq olunur
+    const __origRenderAdminHome = renderAdminHome;
+    renderAdminHome = function () { const r = __origRenderAdminHome.apply(this, arguments); try { if (rt.mode === "admin_home") treeifyHomeBody(); } catch (_) {} return r; };
+    try {
+        const ahb = () => document.getElementById("ahBody");
+        const hookTree = () => {
+            const b = ahb();
+            if (!b || b.__treeObs) return;
+            b.__treeObs = new MutationObserver(() => { if (rt.mode === "admin_home") treeifyHomeBody(); });
+            b.__treeObs.observe(b, { childList: true });
+        };
+        setTimeout(hookTree, 1200);
+        document.addEventListener("click", () => setTimeout(hookTree, 0), { once: true });
+    } catch (_) {}
+
     function setWorkspaceMode(mode) {
         if (mode !== "status" && mode !== "field" && mode !== "admin_home") mode = "status";
         if (mode === "admin_home" && !rbac().can("viewHome") && !rbac().can("viewSurvey")) mode = "field";
@@ -6562,6 +6628,8 @@
             else if (mode !== "status") document.documentElement.dataset.theme = "dark";
         } catch (_) {}
         applySunMode(sunPref);
+        if (mode === "admin_home") { syncHomeUserChip(); setTimeout(syncHomeUserChip, 1500); setTimeout(() => { try { treeifyHomeBody(); } catch (_) {} }, 50); }
+        document.getElementById("topActions")?.classList.remove("open");
         document.querySelectorAll(".mode-rail-btn[data-workspace-mode]").forEach(b => b.classList.toggle("active", b.dataset.workspaceMode === mode));
 
         if (mode === "field" && typeof window.switchBaseLayer === "function") {
@@ -7078,7 +7146,19 @@
 
     window.refreshSahaUnifiedMap = refreshMap;
     // Baza-da çəkmə / redaktə / xətkeş aktivdirsə xəritə klikləri yalnız ona gedir
-    window.handleSahaUnifiedMapClick = e => (window.BCG_GIS_LIB?.isBusy?.() ? true : handleMapClick(e));
+    window.handleSahaUnifiedMapClick = e => {
+        if (window.BCG_GIS_LIB?.isBusy?.()) return true;
+        if (typeof tools !== "undefined" && tools.isActive?.()) return false; // HOME-da Status xətkeşi işləyir
+        const r = handleMapClick(e);
+        // HOME → Baza: xəritədəki sahə obyektinə klik → soldakı qovluğu açıb yandırıb-söndür
+        try {
+            if (rt.mode === "admin_home" && activeHomeTabs.has("projects")) {
+                const f = (window.map?.queryRenderedFeatures(e.point) || []).find(x => x?.properties?.id && !/^gl-/.test(x.layer?.id || ""));
+                if (f) window.BCG_GIS_LIB?.revealField?.(f.properties.id);
+            }
+        } catch (_) {}
+        return r;
+    };
     window.setBcgWorkspaceMode = setWorkspaceMode;
     window.applySahaRoleUI = applySahaRoleUI;
 
