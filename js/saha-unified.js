@@ -6566,6 +6566,7 @@
             const t = c.textContent.trim();
             if (t === "▾") c.textContent = "▼"; else if (t === "▸") c.textContent = "▶";
         });
+        body.querySelectorAll(".ah-card-top strong").forEach(t => { if (!t.title) t.title = t.textContent.trim(); });
         body.querySelectorAll(".saha-node").forEach(row => {
             const caret = row.querySelector(":scope > .saha-caret");
             if (row.style.borderLeft) row.style.borderLeft = "";
@@ -6656,6 +6657,7 @@
             else if (mode !== "status") document.documentElement.dataset.theme = "dark";
         } catch (_) {}
         applySunMode(sunPref);
+        try { if (typeof tools !== "undefined") tools.setScope?.(mode === "admin_home" ? "home" : ""); } catch (_) {}
         if (mode === "admin_home") { syncHomeUserChip(); setTimeout(syncHomeUserChip, 1500); setTimeout(() => { try { treeifyHomeBody(); } catch (_) {} }, 50); }
         document.getElementById("topActions")?.classList.remove("open");
         document.querySelectorAll(".mode-rail-btn[data-workspace-mode]").forEach(b => b.classList.toggle("active", b.dataset.workspaceMode === mode));

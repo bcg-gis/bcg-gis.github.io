@@ -3240,3 +3240,45 @@ body[data-workspace-mode="admin_home"] #ahTabs .ah-tab.ah-alarm .ah-cnt { backgr
 .gl-hud-icbtn:hover { border-color: #1d5fbf; }
 .gl-hud-icons { max-height: 230px; margin-top: 2px; }
 .gl-hud-icons .gl-ic img, .gl-icons-ge .gl-ic img { width: 100%; height: 100%; display: block; }
+
+/* ============================================================================
+   v147 — Status "+" FAB yoxdur, HOME-da Status ölçmə aləti (ayrı yaddaş), alət sütunu, kompakt qəza kartları
+   ============================================================================ */
+/* Status-da sağ aşağı "+" (yeni nöqtə/xətt əlavə et) aləti ləğv edildi */
+#mapMarkerDock, .map-marker-dock, #mmFabToggle { display: none !important; }
+/* HOME: Status-un xətkeşi (ölçmə qrupu) — öz yaddaşı ilə, Status-a düşmür */
+body[data-workspace-mode="admin_home"] #toolDock { display: flex !important; }
+body[data-workspace-mode="admin_home"] #toolDock .fly-group:not([data-fly="measure"]) { display: none !important; }
+body[data-workspace-mode="admin_home"] .tool-area { display: flex !important; }
+body[data-workspace-mode="admin_home"] .tool-area #saveMenu { display: none !important; }
+/* Nişan / Xətt / Poliqon — sağdakı köməkçi alət sütununda */
+.gl-tool-group .tool.on { background: #1d5fbf; color: #ffffff; }
+.gl-tool-group .tool.on i { color: #ffffff; }
+.gl-num { width: 110px !important; height: 32px; font-variant-numeric: tabular-nums; }
+/* Qəza kartları: kompakt, ad bir sətirdə (tam ad — üzərinə gələndə) */
+body[data-workspace-mode="admin_home"] #ahBody .ah-card { padding: 7px 9px !important; gap: 3px !important; border-radius: 8px !important; }
+body[data-workspace-mode="admin_home"] #ahBody .ah-card-top { align-items: center !important; gap: 6px; min-width: 0; }
+body[data-workspace-mode="admin_home"] #ahBody .ah-card-top strong {
+    flex: 1 1 auto; min-width: 0; font-size: 12px !important; font-weight: 600; line-height: 1.3;
+    white-space: nowrap !important; overflow: hidden; text-overflow: ellipsis; display: block;
+}
+body[data-workspace-mode="admin_home"] #ahBody .ah-card-top .ah-badge,
+body[data-workspace-mode="admin_home"] #ahBody .ah-card-top .ah-new-pill { flex: none; font-size: 9.5px !important; padding: 1px 6px !important; }
+body[data-workspace-mode="admin_home"] #ahBody .ah-card small,
+body[data-workspace-mode="admin_home"] #ahBody .ah-card > div:not(.ah-card-top):not(.ah-actions) { font-size: 11px !important; line-height: 1.35 !important; }
+body[data-workspace-mode="admin_home"] #ahBody .ah-actions { gap: 4px !important; margin-top: 3px; }
+body[data-workspace-mode="admin_home"] #ahBody .ah-actions .saha-foot-btn { height: 26px !important; min-height: 0 !important; padding: 0 8px !important; font-size: 11px !important; border-radius: 6px !important; }
+/* v147: təpə +/− rejimləri; sağdakı axtarış / bildiriş / yenilə düymələri səliqəli kvadrat qrup */
+.gl-hud-btn.on { background: #fde68a; border-color: #f59e0b; color: #78350f; }
+body[data-workspace-mode="admin_home"] #ahTabs #ahSearchBtn { margin-left: auto; }
+body[data-workspace-mode="admin_home"] #ahTabs #ahSearchBtn,
+body[data-workspace-mode="admin_home"] #ahTabs #ahNotifPermBtn,
+body[data-workspace-mode="admin_home"] #ahTabs #ahRefreshBtn {
+    width: 34px !important; min-width: 34px; padding: 0 !important; justify-content: center; display: inline-flex; align-items: center;
+    color: #44546a !important; border-color: #b9c2cc !important; background: #ffffff !important;
+}
+body[data-workspace-mode="admin_home"] #ahTabs #ahNotifPermBtn[hidden] { display: none !important; }
+body[data-workspace-mode="admin_home"] #ahTabs #ahSearchBtn:hover,
+body[data-workspace-mode="admin_home"] #ahTabs #ahNotifPermBtn:hover,
+body[data-workspace-mode="admin_home"] #ahTabs #ahRefreshBtn:hover { color: #1d5fbf !important; border-color: #1d5fbf !important; background: #eef3f8 !important; }
+body[data-workspace-mode="admin_home"] #ahTabs > .ah-sep:last-of-type { display: none; }

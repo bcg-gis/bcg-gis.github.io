@@ -14,8 +14,8 @@
     const CACHE_KEY = "bcg.gislib.cache.v1";
     const DIRTY_KEY = "bcg.gislib.dirty.v1";
     const TEMP_KEY = "bcg.gislib.temp.v1";     // 🕒 Müvəqqəti Yerlər — yalnız bu brauzerdə (Google Earth "Temporary Places")
-    const SRC = { pts: "gl-pts-src", lines: "gl-lines-src", polys: "gl-polys-src" };
-    const LYR = { fill: "gl-poly-fill", outline: "gl-poly-line", line: "gl-line", pts: "gl-pts", lbl: "gl-lbl" };
+    const SRC = { pts: "gl-pts-src", lines: "gl-lines-src", polys: "gl-polys-src", llbl: "gl-llbl-src" };
+    const LYR = { fill: "gl-poly-fill", outline: "gl-poly-line", line: "gl-line", pts: "gl-pts", lbl: "gl-lbl", llbl: "gl-llbl" };
 
     const ICONS = [
         { id: "pin", label: "Sancaq" }, { id: "circle", label: "Dairə" }, { id: "square", label: "Kvadrat" },
@@ -368,6 +368,8 @@
         add({ id: LYR.outline, type: "line", source: SRC.polys, paint: { "line-color": ["get", "color"], "line-width": ["get", "width"] } });
         add({ id: LYR.line, type: "line", source: SRC.lines, layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": ["get", "color"], "line-width": ["get", "width"] } });
         add({ id: LYR.pts, type: "symbol", source: SRC.pts, layout: { "icon-image": ["get", "icon"], "icon-size": ["get", "scale"], "icon-allow-overlap": true, "icon-anchor": ["get", "anchor"] } });
+        // Xətt / poliqon adı — xəttin ortasında görünür
+        add({ id: LYR.llbl, type: "symbol", source: SRC.llbl, minzoom: 8, layout: { "icon-image": ["get", "lbl"], "icon-anchor": "center", "icon-allow-overlap": false, "icon-optional": true } });
         add({ id: LYR.lbl, type: "symbol", source: SRC.pts, minzoom: 9, layout: { "icon-image": ["get", "lbl"], "icon-anchor": "left", "icon-offset": [14, -6], "icon-allow-overlap": false, "icon-optional": true } });
         if (!m.__glBound) {
             m.__glBound = true;
@@ -384,7 +386,16 @@
     function refreshMapData() {
         const m = window.map;
         if (!m || !ensureLayers(m)) return;
-        const pts = [], lines = [], polys = [];
+        const pts = [], lines = [], polys = [], llbls = [];
+        const midOf = c => {
+            const total = lineMeters(c); let acc = 0;
+            for (let i = 1; i < c.length; i++) {
+                const seg = lineMeters([c[i - 1], c[i]]);
+                if (acc + seg >= total / 2 && seg > 0) { const k = (total / 2 - acc) / seg; return [c[i - 1][0] + (c[i][0] - c[i - 1][0]) * k, c[i - 1][1] + (c[i][1] - c[i - 1][1]) * k]; }
+                acc += seg;
+            }
+            return c[0];
+        };
         if (mapActive) {
             items.forEach(it => {
                 if (it.kind === "folder" || !Array.isArray(it.coords) || !effectiveVisible(it)) return;
@@ -399,17 +410,20 @@
                     } });
                 } else if (it.kind === "line" && it.coords.length >= 2) {
                     lines.push({ type: "Feature", geometry: { type: "LineString", coordinates: it.coords }, properties: { id: it.id, color, width: Number(st.width) || 3 } });
+                    if (it.name) llbls.push({ type: "Feature", geometry: { type: "Point", coordinates: midOf(it.coords) }, properties: { id: it.id, lbl: ensureLabel(m, it.name) } });
                 } else if (it.kind === "polygon" && it.coords.length >= 3) {
                     const ring = [...it.coords];
                     const [f, l] = [ring[0], ring[ring.length - 1]];
                     if (f[0] !== l[0] || f[1] !== l[1]) ring.push(f);
                     polys.push({ type: "Feature", geometry: { type: "Polygon", coordinates: [ring] }, properties: { id: it.id, color, width: Number(st.width) || 2, fop: st.fillOpacity ?? 0.25 } });
+                    if (it.name) { const c = it.coords.reduce((a, p) => [a[0] + p[0] / it.coords.length, a[1] + p[1] / it.coords.length], [0, 0]); llbls.push({ type: "Feature", geometry: { type: "Point", coordinates: c }, properties: { id: it.id, lbl: ensureLabel(m, it.name) } }); }
                 }
             });
         }
         m.getSource(SRC.pts)?.setData({ type: "FeatureCollection", features: pts });
         m.getSource(SRC.lines)?.setData({ type: "FeatureCollection", features: lines });
         m.getSource(SRC.polys)?.setData({ type: "FeatureCollection", features: polys });
+        m.getSource(SRC.llbl)?.setData({ type: "FeatureCollection", features: llbls });
         Object.values(LYR).forEach(l => { if (m.getLayer(l)) m.setLayoutProperty(l, "visibility", mapActive ? "visible" : "none"); });
         if (!mapActive) { try { popup?.remove(); } catch (_) {} }
     }
@@ -478,27 +492,16 @@
     function revealField(fid) {
         if (!hostEl || !hostEl.isConnected) return false;
         for (const l of items.filter(isLink)) {
-            const list = linkItems(l);
-            const o = list.find(x => x.id === fid);
-            if (!o) continue;
-            const t = o.typeLabel || (o.type === "line" ? "Xətlər" : o.type === "polygon" ? "Poliqonlar" : "Nöqtələr");
-            const groups = new Set(list.map(x => x.group || ""));
-            const multi = groups.size > 1 || l.style.link.status === "all";
-            const gKey = `${l.id}|${o.group || ""}`;
-            const tKey = multi ? `${gKey}|t:${t}` : `${l.id}|t:${t}`;
-            if (multi) vOpen.add(gKey);
-            vOpen.add(tKey);
-            l.open = true;
+            if (!linkItems(l).some(x => x.id === fid)) continue;
+            // yalnız layihə (canlı qovluq) səviyyəsinə qədər açılır — alt qovluqlar açılmır
             let cur = l;
             while (cur && cur.parent_id) { const p = byId.get(cur.parent_id); if (p) p.open = true; cur = p; }
             document.getElementById("adminHomeDrawer")?.classList.remove("collapsed");
             renderTree();
             setTimeout(() => {
-                const row = hostEl.querySelector(`[data-gl-v="${CSS.escape(fid)}"]`);
-                hostEl.querySelectorAll(".gl-vrow.hit").forEach(r => r.classList.remove("hit"));
-                row?.classList.add("hit");
+                const row = hostEl.querySelector(`[data-gl-id="${CSS.escape(l.id)}"]`);
                 row?.scrollIntoView({ block: "center", behavior: "smooth" });
-                blinkRows([`[data-gl-id="${CSS.escape(l.id)}"]`, `[data-gl-vg="${CSS.escape(tKey)}"]`, ...(multi ? [`[data-gl-vg="${CSS.escape(gKey)}"]`] : [])]);
+                blinkRows([`[data-gl-id="${CSS.escape(l.id)}"]`]);
             }, 60);
             return true;
         }
@@ -1167,16 +1170,16 @@
             <label class="gl-fld"><span>Ad</span><input class="saha-sel" id="glPName" value="${esc(it.name)}"></label>
             ${measureHtml(it.kind, it.coords)}
             <label class="gl-fld"><span>Təsvir</span><textarea class="saha-sel" id="glPDesc" rows="3" style="height:auto;padding:8px">${esc(String(it.description || "").replace(/<[^>]+>/g, " "))}</textarea></label>
-            <div class="gl-fld"><span>Rəng</span><div class="gl-swatches">${COLORS.map(c => `<button type="button" class="gl-sw ${st.color === c ? "on" : ""}" data-gl-col="${c}" style="background:${c}" title="${c}"></button>`).join("")}<input type="color" id="glPColor" value="${esc(st.color || (isPt ? "#facc15" : "#38bdf8"))}"></div></div>
+            <div class="gl-fld"><span>Rəng</span><div class="gl-swatches">${COLORS.map(c => `<button type="button" class="gl-sw ${st.color === c ? "on" : ""}" data-gl-col="${c}" style="background:${c}" title="${c}"></button>`).join("")}<input type="color" id="glPColor" value="${esc(st.color || (isPt ? "#ffffff" : "#38bdf8"))}"></div></div>
             ${isPt ? `<div class="gl-fld"><span>İkon</span><div class="gl-icons gl-icons-ge">${ICON_CATALOG.map((ic, i) => `<button type="button" class="gl-ic ${(st.icon || "pin") === ic.id && (!ic.color || ic.color === st.color) ? "on" : ""}" data-gl-ic="${esc(ic.id)}" ${ic.color ? `data-gl-iccol="${ic.color}"` : ""} title="${esc(ic.label)}"><canvas width="64" height="64" data-gl-icprev="${esc(ic.id)}" ${ic.color ? `data-fixed="${ic.color}"` : ""}></canvas></button>`).join("")}</div></div>
-                <label class="gl-fld"><span>Ölçü</span><input type="range" id="glPScale" min="0.6" max="2" step="0.1" value="${st.scale || 1}"></label>`
+                <label class="gl-fld"><span>Ölçü <small>(standart 1)</small></span><input type="number" class="saha-sel gl-num" id="glPScale" min="0.3" max="5" step="0.1" value="${st.scale || 1}" inputmode="decimal"></label>`
             : `<label class="gl-fld"><span>Xətt qalınlığı</span><input type="range" id="glPWidth" min="1" max="10" step="1" value="${st.width || 3}"></label>
                ${it.kind === "polygon" ? `<label class="gl-fld"><span>Dolğu şəffaflığı</span><input type="range" id="glPFill" min="0" max="0.8" step="0.05" value="${st.fillOpacity ?? 0.25}"></label>` : ""}`}`,
             "Yadda saxla", b => {
                 it.name = b.querySelector("#glPName").value.trim() || it.name;
                 it.description = b.querySelector("#glPDesc").value.trim();
                 st.color = b.querySelector("#glPColor").value;
-                if (isPt) st.scale = Number(b.querySelector("#glPScale").value);
+                if (isPt) { const sc = Number(String(b.querySelector("#glPScale").value).replace(",", ".")); st.scale = Number.isFinite(sc) && sc > 0 ? Math.min(5, Math.max(0.3, sc)) : 1; }
                 else {
                     st.width = Number(b.querySelector("#glPWidth").value);
                     if (it.kind === "polygon") st.fillOpacity = Number(b.querySelector("#glPFill").value);
@@ -1494,8 +1497,8 @@
         add({ id: DL.fill, type: "fill", source: DRAW_SRC, filter: ["==", ["get", "k"], "poly"], paint: { "fill-color": ["get", "c"], "fill-opacity": 0.2 } });
         add({ id: DL.line, type: "line", source: DRAW_SRC, filter: ["==", ["get", "k"], "path"], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": ["get", "c"], "line-width": 3 } });
         add({ id: DL.rb, type: "line", source: DRAW_SRC, filter: ["==", ["get", "k"], "rb"], paint: { "line-color": ["get", "c"], "line-width": 2, "line-dasharray": [2, 2] } });
-        add({ id: DL.mid, type: "circle", source: DRAW_SRC, filter: ["==", ["get", "k"], "m"], paint: { "circle-radius": 5, "circle-color": "#ffffff", "circle-opacity": 0.7, "circle-stroke-color": ["get", "c"], "circle-stroke-width": 1.5 } });
-        add({ id: DL.v, type: "circle", source: DRAW_SRC, filter: ["==", ["get", "k"], "v"], paint: { "circle-radius": 7, "circle-color": "#ffffff", "circle-stroke-color": ["get", "c"], "circle-stroke-width": 3 } });
+        add({ id: DL.mid, type: "circle", source: DRAW_SRC, filter: ["==", ["get", "k"], "m"], paint: { "circle-radius": 3.5, "circle-color": "#ffffff", "circle-opacity": 0.6, "circle-stroke-color": ["get", "c"], "circle-stroke-width": 1 } });
+        add({ id: DL.v, type: "circle", source: DRAW_SRC, filter: ["==", ["get", "k"], "v"], paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 3, 16, 5], "circle-color": "#ffffff", "circle-stroke-color": ["get", "c"], "circle-stroke-width": 2 } });
         Object.values(DL).forEach(id => { try { m.moveLayer(id); } catch (_) {} });
         return true;
     }
@@ -1513,7 +1516,7 @@
             if (k === "polygon" && P.length >= 2) rb.push(P[0]);
             f.push(drawFeat("LineString", rb, "rb"));
         }
-        if (k !== "point" && !draw.drag) {
+        if (k !== "point" && !draw.drag && P.length <= 150) {
             const segs = P.length - 1 + (closed ? 1 : 0);
             for (let i = 0; i < segs; i++) { const a = P[i], b = P[(i + 1) % P.length]; f.push(drawFeat("Point", [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], "m", { i })); }
         }
@@ -1560,8 +1563,44 @@
     }
     const snapshot = () => draw.coords.map(p => [...p]);
     function pushHist() { draw.hist.push(snapshot()); if (draw.hist.length > 60) draw.hist.shift(); }
+    // Ekran məsafəsi ilə ən yaxın təpə / seqment
+    function nearestVertex(pt) {
+        const m = window.map; let best = -1, bd = Infinity;
+        draw.coords.forEach((c, i) => { const q = m.project(c), d = Math.hypot(q.x - pt.x, q.y - pt.y); if (d < bd) { bd = d; best = i; } });
+        return { i: best, d: bd };
+    }
+    function nearestSegment(pt) {
+        const m = window.map, P = draw.coords, closed = draw.kind === "polygon";
+        let best = -1, bd = Infinity;
+        const n = P.length - 1 + (closed && P.length >= 3 ? 1 : 0);
+        for (let i = 0; i < n; i++) {
+            const a = m.project(P[i]), b = m.project(P[(i + 1) % P.length]);
+            const dx = b.x - a.x, dy = b.y - a.y, L = dx * dx + dy * dy || 1;
+            const t = Math.max(0, Math.min(1, ((pt.x - a.x) * dx + (pt.y - a.y) * dy) / L));
+            const d = Math.hypot(a.x + t * dx - pt.x, a.y + t * dy - pt.y);
+            if (d < bd) { bd = d; best = i; }
+        }
+        return { i: best, d: bd };
+    }
     function drawClick(e) {
         const m = window.map, p = [e.lngLat.lng, e.lngLat.lat];
+        if (draw.mode === "edit" && draw.kind !== "point" && draw.vmode) {
+            if (draw.vmode === "del") { // "−": toxunduğun yerə ən yaxın təpə silinir (ardıcıl toxunaraq silə-silə get)
+                const v = nearestVertex(e.point);
+                if (v.i >= 0 && v.d < 40) drawRemoveVertex(v.i);
+                return;
+            }
+            if (!ptInside(p)) return toast("⛔ Azərbaycan sərhədindən kənara nöqtə qoyulmur", "warning");
+            pushHist();
+            const sg = nearestSegment(e.point), P = draw.coords;
+            const v0 = m.project(P[0]), vN = m.project(P[P.length - 1]);
+            if (draw.kind === "line" && (Math.hypot(vN.x - e.point.x, vN.y - e.point.y) < sg.d || sg.d > 30)) {
+                // xəttin sonuna (və ya əvvəlinə) uzat
+                if (Math.hypot(v0.x - e.point.x, v0.y - e.point.y) < Math.hypot(vN.x - e.point.x, vN.y - e.point.y)) P.unshift(p); else P.push(p);
+            } else P.splice(sg.i + 1, 0, p); // "+": ən yaxın seqmentin içinə yeni təpə
+            drawRender();
+            return;
+        }
         if (draw.done || draw.mode === "edit") return;
         const hit = m.queryRenderedFeatures(e.point, { layers: [DL.v] })[0];
         if (hit) { // ilk təpəyə klik → poliqonu bağla; son təpəyə klik → bitir
@@ -1589,6 +1628,7 @@
         if (!f) return;
         e.preventDefault();
         let i = Number(f.properties.i);
+        if (draw.vmode === "del" && type === "v") { drawRemoveVertex(i); draw.dragEndAt = Date.now(); return; } // "−": toxunulan təpə silinir
         pushHist();
         if (type === "m") {
             const P = draw.coords, a = P[i], b = P[(i + 1) % P.length];
@@ -1670,7 +1710,7 @@
             if (ptInside(p0)) draw.coords = [p0];
             const el = document.createElement("div");
             el.className = "gl-place-pin";
-            el.innerHTML = `<img alt="" src="${ownPointIcon({ icon: "pushpin", color: "#facc15" })}" style="width:40px;height:40px;display:block">`;
+            el.innerHTML = `<img alt="" src="${ownPointIcon({ icon: "pushpin", color: "#ffffff" })}" style="width:40px;height:40px;display:block">`;
             draw.marker = new maplibregl.Marker({ element: el, anchor: "bottom", draggable: true });
             if (draw.coords.length) draw.marker.setLngLat(draw.coords[0]).addTo(m);
             draw.marker.on("dragend", () => {
@@ -1730,7 +1770,7 @@
             toast("✅ Həndəsə yadda saxlanıldı", "success");
             return;
         }
-        const style = d.kind === "point" ? { icon: d.icon || "pushpin", color: d.icColor || "#facc15", scale: 1.1 }
+        const style = d.kind === "point" ? { icon: d.icon || "pushpin", color: d.icColor || "#ffffff", scale: 1 }
             : d.kind === "line" ? { color: d.color, width: 3 } : { color: d.color, width: 2, fillOpacity: 0.25 };
         const typed = d.mode === "point" ? (document.getElementById("glHudName")?.value || "").trim() : "";
         const it = { id: uid("glo"), parent_id: d.parentId || null, kind: d.kind, name: typed || DEF_NAME[d.kind], description: "", style, coords, visible: true, open: false, sort_order: nextSort(d.parentId || null, d.scope), created_by: me(), scope: d.scope };
@@ -1768,14 +1808,14 @@
         if (g) { g.remove(); return; }
         g = document.createElement("div");
         g.className = "gl-icons-ge gl-hud-icons";
-        g.innerHTML = ICON_CATALOG.map(ic => `<button type="button" class="gl-ic" data-i="${esc(ic.id)}" data-c="${ic.color || ""}" title="${esc(ic.label)}"><img alt="" src="${ownPointIcon({ icon: ic.id, color: ic.color || draw?.icColor || "#facc15" })}"></button>`).join("");
+        g.innerHTML = ICON_CATALOG.map(ic => `<button type="button" class="gl-ic" data-i="${esc(ic.id)}" data-c="${ic.color || ""}" title="${esc(ic.label)}"><img alt="" src="${ownPointIcon({ icon: ic.id, color: ic.color || draw?.icColor || "#ffffff" })}"></button>`).join("");
         h.appendChild(g);
         g.addEventListener("click", e => {
             const b = e.target.closest("[data-i]");
             if (!b || !draw) return;
             draw.icon = b.dataset.i;
             if (b.dataset.c) draw.icColor = b.dataset.c;
-            const src = ownPointIcon({ icon: draw.icon, color: draw.icColor || "#facc15" });
+            const src = ownPointIcon({ icon: draw.icon, color: draw.icColor || "#ffffff" });
             const im = h.querySelector("#glHudIcBtn img"); if (im) im.src = src;
             const pin = draw.marker?.getElement(); if (pin) pin.innerHTML = `<img alt="" src="${src}" style="width:40px;height:40px;display:block">`;
             g.remove();
@@ -1788,51 +1828,36 @@
         drawStart("edit", { fieldId: vid, kind: info.type, coords: info.type === "point" ? [info.coords] : info.coords, color: info.type === "point" ? "#f59e0b" : (info.color || "#f59e0b") });
     }
     // Xəritənin SOL kənarında (paneldən sağda) şaquli alət zolağı: Nişan · Xətt · Poliqon
+    // Nişan / Xətt / Poliqon — xəritənin sağdakı köməkçi alət sütununda (Zoom və s. ilə eyni sütun)
     function renderMapTools() {
-        let bar = document.getElementById("glMapTools");
-        const show = mapActive && hostEl && hostEl.isConnected;
-        if (!show) { bar?.remove(); return; }
-        if (!bar) {
-            bar = document.createElement("div");
-            bar.id = "glMapTools";
-            bar.className = "gl-maptools";
-            bar.setAttribute("role", "toolbar");
-            document.body.appendChild(bar);
-            bar.addEventListener("click", e => {
+        document.getElementById("glMapTools")?.remove(); // köhnə ayrıca zolaq
+        const host = document.querySelector(".toolbar .toolbar-main");
+        let grp = document.getElementById("glToolGroup");
+        const show = mapActive && canEdit() && hostEl && hostEl.isConnected && host;
+        if (!show) { grp?.remove(); return; }
+        if (!grp) {
+            grp = document.createElement("div");
+            grp.id = "glToolGroup";
+            grp.className = "tool-group gl-tool-group";
+            host.appendChild(grp);
+            grp.addEventListener("click", e => {
                 const b = e.target.closest("[data-gl-draw]");
                 if (!b) return;
+                e.stopPropagation();
                 const mode = b.dataset.glDraw;
                 if (draw && draw.mode === mode) drawStop(); else drawStart(mode);
             });
-            const dr = document.getElementById("adminHomeDrawer");
-            if (dr && "MutationObserver" in window) new MutationObserver(placeMapTools).observe(dr, { attributes: true, attributeFilter: ["class", "style"] });
-            window.addEventListener("resize", placeMapTools);
         }
-        const B = (mode, ic, t) => `<button type="button" class="gl-mt ${draw?.mode === mode ? "on" : ""}" data-gl-draw="${mode}" title="${t}" aria-label="${t}"><i class="fa-solid ${ic}"></i></button>`;
-        bar.innerHTML = (canEdit() ? B("point", "fa-location-dot", "Nişan əlavə et") + B("line", "fa-route", "Xətt çək") + B("polygon", "fa-draw-polygon", "Poliqon çək") + `<span class="gl-mt-sep"></span>` : "")
-            + B("ruler", "fa-ruler", "Xətkeş — məsafə / sahə ölç (yalnız HOME üçün, Status-a düşmür)");
-        placeMapTools();
+        const B = (mode, ic, t) => `<button type="button" class="tool ${draw?.mode === mode ? "on" : ""}" data-gl-draw="${mode}" title="${t}" aria-label="${t}"><i class="fa-solid ${ic}"></i></button>`;
+        grp.innerHTML = B("point", "fa-location-dot", "Nişan əlavə et") + B("line", "fa-route", "Xətt çək") + B("polygon", "fa-draw-polygon", "Poliqon çək");
     }
-    // QIZIL QAYDA: sol panel "position:fixed" olduğu üçün offsetParent null olur — görünməni display ilə yoxla
     function drawerRect() {
         const dr = document.getElementById("adminHomeDrawer");
         if (!dr || dr.classList.contains("collapsed") || getComputedStyle(dr).display === "none") return null;
         const r = dr.getBoundingClientRect();
         return r.width ? r : null;
     }
-    // Alət zolağı: xəritənin SAĞ-YUXARI küncündə, sağdakı xəritə düymələrinin solunda (yalnız ikon)
-    function placeMapTools() {
-        const bar = document.getElementById("glMapTools");
-        if (!bar) return;
-        const mr = document.getElementById("map")?.getBoundingClientRect();
-        if (!mr) return;
-        const top = document.querySelector(".admin-home-top")?.getBoundingClientRect();
-        const tb = document.querySelector(".toolbar")?.getBoundingClientRect();
-        const rightEdge = tb && tb.width && tb.left > mr.left ? tb.left - 8 : mr.right - 10;
-        bar.style.left = "auto";
-        bar.style.right = `${Math.max(0, innerWidth - rightEdge)}px`;
-        bar.style.top = `${Math.max(mr.top, top ? top.bottom : mr.top) + 10}px`;
-    }
+    function placeMapTools() {}
     function hudMeasure() {
         const d = draw, P = d.coords;
         if (d.kind === "point") return P.length ? `${P[0][1].toFixed(6)}, ${P[0][0].toFixed(6)}` : "Xəritəyə klikləyin";
@@ -1862,22 +1887,34 @@
                 if (a === "clear") { draw.coords = []; draw.hist = []; draw.done = false; drawRender(); }
                 if (a === "save") rulerToLine();
                 if (a === "kind") { draw.kind = draw.kind === "line" ? "polygon" : "line"; drawRender(); }
+                if (a === "vadd" || a === "vdel") {
+                    const v = a === "vadd" ? "add" : "del";
+                    draw.vmode = draw.vmode === v ? null : v;
+                    window.map.getCanvas().style.cursor = draw.vmode ? (draw.vmode === "del" ? "not-allowed" : "copy") : "";
+                    drawRender();
+                }
             });
         }
         const d = draw, n = d.coords.length, M = DRAW_META[d.mode];
-        const key = `${d.mode}|${d.kind}|${n}|${d.done}|${d.hist.length > 0}`;
+        const key = `${d.mode}|${d.kind}|${n}|${d.done}|${d.hist.length > 0}|${d.vmode || ""}`;
         if (h.dataset.key !== key) {
             h.dataset.key = key;
             const B = (a, ic, lbl, dis, cls = "") => `<button type="button" class="gl-hud-btn ${cls}" data-gl-hud="${a}" ${dis ? "disabled" : ""}><i class="fa-solid ${ic}"></i><span>${lbl}</span></button>`;
             let btns = "", hint = "";
             if (d.mode === "point") {
                 hint = "Sarı nişanı dartıb istədiyiniz yerə aparın (və ya xəritəyə klikləyin) · ad yazın · OK";
-                btns = `<button type="button" class="gl-hud-icbtn" id="glHudIcBtn" title="İkon seç (Google Earth cədvəli)"><img alt="" src="${ownPointIcon({ icon: d.icon || "pushpin", color: d.icColor || "#facc15" })}"></button>`
+                btns = `<button type="button" class="gl-hud-icbtn" id="glHudIcBtn" title="İkon seç (Google Earth cədvəli)"><img alt="" src="${ownPointIcon({ icon: d.icon || "pushpin", color: d.icColor || "#ffffff" })}"></button>`
                     + `<input class="gl-hud-name" id="glHudName" value="${esc(DEF_NAME.point)}" placeholder="Ad" autocomplete="off">` + B("finish", "fa-check", "OK", !n, "primary") + B("cancel", "fa-xmark", "Ləğv");
             }
             else if (d.mode === "edit") {
                 hint = d.kind === "point" ? "Ağ dairəni dartıb yeni yerə aparın · Enter — saxla · Esc — ləğv" : "Ağ təpələri dartın · ara nöqtəni dartıb yeni təpə yaradın · təpəyə sağ klik — sil · Ctrl+Z — geri";
-                btns = B("undo", "fa-rotate-left", "Geri", !d.hist.length) + B("finish", "fa-check", "Yadda saxla", false, "primary") + B("cancel", "fa-xmark", "Ləğv");
+                if (d.kind !== "point") {
+                    hint = d.vmode === "del" ? "− rejimi: silmək istədiyiniz təpəyə toxunun (ardıcıl toxunaraq silə-silə gedin)"
+                        : d.vmode === "add" ? "+ rejimi: xəttin üzərinə və ya sonuna toxunun — yeni təpə əlavə olunur"
+                        : hint;
+                    btns = B("vadd", "fa-plus", "Təpə", false, d.vmode === "add" ? "on" : "") + B("vdel", "fa-minus", "Təpə", false, d.vmode === "del" ? "on" : "");
+                } else btns = "";
+                btns += B("undo", "fa-rotate-left", "Geri", !d.hist.length) + B("finish", "fa-check", "Yadda saxla", false, "primary") + B("cancel", "fa-xmark", "Ləğv");
             } else if (d.mode === "ruler") {
                 hint = d.done ? "Təpələri dartıb düzəldə bilərsiniz" : "Klik — nöqtə · 2× klik / Enter — bitir · Backspace — geri · Esc — bağla";
                 btns = B("kind", d.kind === "line" ? "fa-draw-polygon" : "fa-route", d.kind === "line" ? "Sahə ölç" : "Məsafə ölç") + B("undo", "fa-rotate-left", "Geri", !n) + B("clear", "fa-eraser", "Təmizlə", !n)
@@ -1909,8 +1946,8 @@
         const drR = drawerRect();
         const top = document.querySelector(".admin-home-top")?.getBoundingClientRect();
         const left = Math.max(mr.left, drR ? drR.right : mr.left) + 12;
-        const tb = document.getElementById("glMapTools")?.getBoundingClientRect();
-        const right = (tb && tb.width ? tb.left : mr.right - 56) - 10; // sağdakı alət zolaqları ilə üst-üstə düşməsin
+        const tb = document.querySelector(".toolbar")?.getBoundingClientRect();
+        const right = (tb && tb.width ? tb.left : mr.right - 56) - 10; // sağdakı alət sütunu ilə üst-üstə düşməsin
         h.style.maxWidth = `${Math.max(240, right - left)}px`;
         h.style.left = `${(left + right) / 2}px`;
         h.style.top = `${Math.max(mr.top, top ? top.bottom : mr.top) + 10}px`;

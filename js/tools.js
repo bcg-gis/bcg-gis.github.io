@@ -60,14 +60,17 @@ const tools = (() => {
 
     /* Yaddaş: çizgilər hər istifadəçi üçün ayrıca açarda saxlanır */
     let shapesKey = null;
+    let scope = ""; // "" = Status, "home" = HOME — ölçmələr bir-birinə qarışmır
+    const keyOf = () => (shapesKey ? shapesKey + (scope ? `.${scope}` : "") : null);
     const styleOf = s => ({ ...DEFAULT_STYLE, ...s.style });
     function save() {
-        if (!st.sessionOnly && shapesKey) writeStore(shapesKey, st.shapes);
+        if (!st.sessionOnly && keyOf()) writeStore(keyOf(), st.shapes);
     }
     function loadOwnShapes() {
         if (!shapesKey) return [];
-        const own = readStore(shapesKey, null);
+        const own = readStore(keyOf(), null);
         if (own) return own;
+        if (scope) return [];
         // Köhnə ümumi açardakı çizgilər ilk daxil olan istifadəçiyə keçir
         const legacy = readStore(KEYS.shapes, []);
         if (legacy.length) {
@@ -667,6 +670,16 @@ const tools = (() => {
             st.picked = null;
             st.shapes = [];
             if (ready) setShapes(loadOwnShapes());
+        },
+        /* Rejim dəyişəndə (Status ↔ HOME) hər rejimin öz ölçmə/çizgiləri yüklənir */
+        setScope(sc) {
+            sc = sc || "";
+            if (sc === scope) return;
+            if (st.tool) setTool(null);
+            scope = sc;
+            st.history = [];
+            st.picked = null;
+            if (ready && !st.sessionOnly) setShapes(loadOwnShapes());
         },
         /* Klik alət və ya çizgi üçündürsə true qaytarır */
         handleClick(e) {
