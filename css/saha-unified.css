@@ -3354,3 +3354,39 @@ body[data-workspace-mode="admin_home"] .gl-hint { font-size: 10px; }
 .gl-rl.tot.area { background: rgba(29, 95, 191, 0.92); }
 .gl-rl.cur { background: rgba(250, 204, 21, 0.95); color: #1f2933; }
 @media (max-width: 640px) { .gl-rpanel { width: calc(100vw - 24px); } .gl-rtab { font-size: 0; } .gl-rtab i { font-size: 13px; } .gl-rhint { display: none; } }
+
+/* ============================================================================
+   v149 — Rejim düymələri yuxarı zolaqda (loqonun yanında, yalnız ikon); sol 56px sütun yoxdur;
+          HOME xətkeşi = Status ölçmə aləti (ayrı yaddaş); sol panel küncə yapışıq, daha dar
+   ============================================================================ */
+@media (min-width: 861px) {
+    body.rail-in-bar .workspace { grid-template-columns: var(--sidebar-w) minmax(0, 1fr) !important; }
+    body.rail-in-bar .workspace.sidebar-closed { grid-template-columns: 0 minmax(0, 1fr) !important; }
+    body.rail-in-bar[data-workspace-mode="field"] .workspace,
+    body.rail-in-bar[data-workspace-mode="admin_home"] .workspace { grid-template-columns: minmax(0, 1fr) !important; }
+    body.rail-in-bar .appbar .mode-rail {
+        position: static !important; transform: none !important; flex-direction: row !important; align-items: center;
+        height: 34px !important; padding: 2px !important; gap: 2px !important; margin: 0 6px 0 4px;
+        border-radius: 9px !important; border: 1px solid var(--line) !important; box-shadow: none !important;
+        background: transparent !important; backdrop-filter: none !important;
+    }
+    body.rail-in-bar .appbar .mode-rail-btn { width: 32px !important; min-height: 28px !important; height: 28px; padding: 0 !important; gap: 0 !important; border-radius: 7px !important; flex-direction: row !important; }
+    body.rail-in-bar .appbar .mode-rail-btn span { display: none !important; }
+    body.rail-in-bar .appbar .mode-rail-btn i { font-size: 14px !important; }
+    body.rail-in-bar .admin-home-top,
+    body.rail-in-bar .saha-side { left: 0 !important; }
+    body.rail-in-bar[data-workspace-mode="admin_home"] .appbar .mode-rail { border-color: rgba(255, 255, 255, 0.18) !important; }
+    body.rail-in-bar[data-workspace-mode="admin_home"] .appbar .mode-rail-btn { color: #c9d4df !important; background: transparent !important; border-color: transparent !important; }
+    body.rail-in-bar[data-workspace-mode="admin_home"] .appbar .mode-rail-btn.active { color: #ffffff !important; background: #1d5fbf !important; }
+    body.rail-in-bar[data-workspace-mode="admin_home"] .appbar .mode-rail-btn:hover:not(.active) { background: rgba(255, 255, 255, 0.1) !important; }
+}
+/* Sol panel: sol-yuxarı küncə tam yapışıq, daha dar, yumru künc yoxdur */
+body[data-workspace-mode="admin_home"] .admin-home-drawer {
+    left: 0 !important; width: 244px !important; border-radius: 0 !important; border-left: 0 !important; border-top: 1px solid #c3ccd6 !important; margin: 0 !important;
+}
+body[data-workspace-mode="admin_home"] .ah-tabs { border-radius: 0 0 8px 0 !important; border-left: 0 !important; }
+body[data-workspace-mode="admin_home"] #ahBody { padding: 6px 6px 10px !important; }
+/* HOME: Status-un ölçmə və çəkmə alətləri (ayrı yaddaş — tools.setScope("home")) */
+body[data-workspace-mode="admin_home"] #toolDock { display: flex !important; }
+body[data-workspace-mode="admin_home"] .tool-area { display: flex !important; top: calc(var(--ah-top-in-map, 44px) + 10px) !important; }
+body[data-workspace-mode="admin_home"] .popover { top: calc(var(--ah-top-in-map, 44px) + 10px) !important; }

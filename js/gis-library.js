@@ -374,7 +374,7 @@
         if (!m.__glBound) {
             m.__glBound = true;
             [LYR.pts, LYR.line, LYR.fill].forEach(l => {
-                m.on("click", l, e => { const id = e.features?.[0]?.properties?.id; if (id && !isBusy()) { showPopup(id, e.lngLat); revealInTree(id, true); } });
+                m.on("click", l, e => { const id = e.features?.[0]?.properties?.id; if (id && !isBusy() && !(typeof tools !== "undefined" && tools.isActive?.())) { showPopup(id, e.lngLat); revealInTree(id, true); } });
                 m.on("mouseenter", l, () => { m.getCanvas().style.cursor = "pointer"; });
                 m.on("mouseleave", l, () => { m.getCanvas().style.cursor = ""; });
             });
@@ -1852,7 +1852,7 @@
         }
         const B = (mode, ic, t) => `<button type="button" class="tool ${draw?.mode === mode ? "on" : ""}" data-gl-draw="${mode}" title="${t}" aria-label="${t}"><i class="fa-solid ${ic}"></i></button>`;
         grp.innerHTML = (canEdit() ? B("point", "fa-location-dot", "Nişan əlavə et") + B("line", "fa-route", "Xətt çək") + B("polygon", "fa-draw-polygon", "Poliqon çək") : "")
-            + `<button type="button" class="tool ${ruler ? "on" : ""}" data-gl-draw="ruler" title="Xətkeş — məsafə, sahə, dairə ölç (Esc — bağla)" aria-label="Xətkeş"><i class="fa-solid fa-ruler"></i></button>`;
+            ; // Xətkeş: Status-un ölçmə aləti (alət sütununda, HOME üçün ayrı yaddaşla)
     }
     function drawerRect() {
         const dr = document.getElementById("adminHomeDrawer");
@@ -2157,7 +2157,7 @@
             mk.addTo(window.map);
         }
         const el = mk.getElement();
-        if (el.className !== `gl-rl ${cls}`) el.className = `gl-rl ${cls}`;
+        if (el.dataset.cls !== cls) { el.classList.remove(...String(el.dataset.cls || "").split(" ").filter(Boolean)); el.classList.add("gl-rl", ...cls.split(" ")); el.dataset.cls = cls; }
         if (el.innerHTML !== html) el.innerHTML = html;
         mk.setLngLat(ll);
         return mk;
@@ -2237,7 +2237,7 @@
         if (showCur) {
             const last = P[P.length - 1], d = hav(last, r.cursor);
             const txt = r.mode === "line" ? `${rlShort(d)} · ${bearing(last, r.cursor).toFixed(1)}°` : rlShort(d);
-            if (!rlCursorMk) { const el = document.createElement("div"); el.className = "gl-rl cur"; rlCursorMk = new maplibregl.Marker({ element: el, anchor: "left", offset: [16, 14] }).setLngLat(r.cursor).addTo(m); }
+            if (!rlCursorMk) { const el = document.createElement("div"); el.classList.add("gl-rl", "cur"); rlCursorMk = new maplibregl.Marker({ element: el, anchor: "left", offset: [16, 14] }).setLngLat(r.cursor).addTo(m); }
             rlCursorMk.getElement().textContent = txt;
             rlCursorMk.setLngLat(r.cursor);
         } else if (rlCursorMk) { try { rlCursorMk.remove(); } catch (_) {} rlCursorMk = null; }

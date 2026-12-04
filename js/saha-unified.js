@@ -6799,6 +6799,12 @@
 
     function bindEvents() {
         document.querySelectorAll(".mode-rail-btn[data-workspace-mode]").forEach(b => b.onclick = () => setWorkspaceMode(b.dataset.workspaceMode));
+        // Rejim düymələri (Status / Sahə / HOME) soldan çıxarılıb yuxarı zolağa, loqonun yanına köçürülür — yalnız ikon
+        try {
+            const rail = document.getElementById("modeRail"), brand = document.querySelector(".appbar .brand");
+            if (rail && brand && rail.previousElementSibling !== brand) { brand.after(rail); document.body.classList.add("rail-in-bar"); }
+            rail?.querySelectorAll(".mode-rail-btn").forEach(b => { if (!b.title) b.title = b.textContent.trim(); });
+        } catch (_) {}
 
         document.getElementById("sahaSideToggle").onclick = () => setSahaSideClosed(false);
         document.getElementById("sahaSideHideBtn").onclick = () => setSahaSideClosed(true);
