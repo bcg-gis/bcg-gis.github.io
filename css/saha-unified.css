@@ -2979,3 +2979,59 @@ body[data-workspace-mode="admin_home"] .mft-pop .maplibregl-popup-tip { border-t
 .gl-pt-img { width: 16px; height: 16px; flex: none; object-fit: contain; filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.55)); }
 .gl-ln-ic { width: 16px; height: 4px; background: var(--lc, #3b82f6); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.18); }
 .gl-ln-ic.dash { background: repeating-linear-gradient(90deg, var(--lc, #3b82f6) 0 4px, transparent 4px 7px); box-shadow: none; }
+
+/* ============================================================================
+   HOME v3 — Google Earth "Places" ağacı: boz qovluqlar, böyük ▶ ▼, nazik qırıq xətlərlə ağac
+   ============================================================================ */
+/* Yuxarı tablar: hər tab ayrıca "düymə" kimi seçilir (aralarında ayırıcı) */
+body[data-workspace-mode="admin_home"] .ah-tabs { gap: 6px !important; padding: 6px 8px !important; }
+body[data-workspace-mode="admin_home"] #ahTabs .ah-tab,
+body[data-workspace-mode="admin_home"] .ah-tab {
+    background: #ffffff !important; border: 1px solid #b9c2cc !important; border-radius: 8px !important;
+    box-shadow: 0 1px 0 rgba(31, 41, 51, 0.08) !important; padding: 0 11px !important; position: relative;
+}
+body[data-workspace-mode="admin_home"] .ah-tab:hover { background: #f3f6f9 !important; border-color: #8f9aa6 !important; }
+body[data-workspace-mode="admin_home"] #ahTabs .ah-tab.active,
+body[data-workspace-mode="admin_home"] #ahTabs .ah-tab[data-ahtab].active {
+    background: #1d5fbf !important; color: #ffffff !important; border-color: #174c99 !important;
+    box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.18) !important;
+}
+body[data-workspace-mode="admin_home"] .ah-tab.active .ah-cnt { background: rgba(255, 255, 255, 0.22) !important; color: #ffffff !important; }
+body[data-workspace-mode="admin_home"] .ah-tab .ah-cnt { background: #e3e8ee !important; }
+/* Tablar qrupu ilə ayrıca pəncərə düymələri arasında ayırıcı */
+body[data-workspace-mode="admin_home"] .ah-tabs > .ah-sep,
+body[data-workspace-mode="admin_home"] .ah-tabs > hr { width: 1px; height: 22px; background: #b9c2cc; border: 0; margin: 0 2px; align-self: center; }
+
+/* Qovluqlar boz */
+.gl-ic-folder, body[data-workspace-mode="admin_home"] .gl-ic-folder { color: #8a939c !important; font-size: 14px; }
+body[data-workspace-mode="admin_home"] .gl-live { display: none; }
+/* Böyük üçbucaq (aç/bağla) */
+.gl-caret, body[data-workspace-mode="admin_home"] .gl-caret { width: 16px; font-size: 12px; line-height: 1; color: #4b5563 !important; }
+.gl-caret:hover { color: #1d5fbf !important; }
+/* Nazik qırıq-qırıq ağac xətləri (Google Earth kimi) */
+.gl-kids { position: relative; }
+.gl-kids > .gl-node { position: relative; }
+.gl-kids > .gl-node::before {
+    content: ""; position: absolute; top: 0; bottom: 0;
+    left: calc(var(--pd, 0) * 18px + 17px);
+    border-left: 1px dashed #8d969f; pointer-events: none;
+}
+.gl-kids > .gl-node:last-child::before { bottom: auto; height: 15px; }
+.gl-kids > .gl-node::after {
+    content: ""; position: absolute; top: 15px; width: 12px;
+    left: calc(var(--pd, 0) * 18px + 17px);
+    border-top: 1px dashed #8d969f; pointer-events: none;
+}
+body[data-workspace-mode="admin_home"] .gl-row { border-radius: 4px; margin-right: 4px; }
+.gl-vrow .gl-cnt { font-variant-numeric: tabular-nums; }
+/* Xüsusiyyətlər: ölçülər cədvəli */
+.gl-meas { display: grid; gap: 0; margin: 4px 0 10px; border: 1px solid var(--ge-line, #cbd2d9); border-radius: 8px; overflow: hidden; font-size: 12.5px; }
+.gl-meas > div { display: grid; grid-template-columns: 110px 1fr; align-items: center; gap: 8px; padding: 6px 10px; border-top: 1px solid var(--ge-line, #cbd2d9); }
+.gl-meas > div:first-child { border-top: 0; }
+.gl-meas > div > span { color: var(--ge-ink2, #52606d); }
+.gl-meas > div > div { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.gl-meas .tnum { font-variant-numeric: tabular-nums; }
+.gl-mini { height: 24px; padding: 0 8px; border: 1px solid var(--ge-line, #cbd2d9); border-radius: 6px; background: #ffffff; color: var(--ge-ink, #1f2933); font-size: 11.5px; cursor: pointer; }
+.gl-mini:hover { background: #eef2f6; }
+.gl-menu button.danger, .gl-menu button.danger i { color: #c5221f !important; }
+.mft-pop-btn.splice { background: #fff4e5; color: #9a4a00; border-color: #f5c48a; }

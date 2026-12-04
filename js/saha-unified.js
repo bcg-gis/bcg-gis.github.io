@@ -752,14 +752,14 @@
                 const cat = window.BCG_SURVEY_CATALOG;
                 const firstEx = (cat && Array.isArray(it.excelKeys) && it.excelKeys.length) ? cat.BY_KEY.get(it.excelKeys[0]) : null;
                 const ptShape = firstEx?.shape || meta.shape || "square";
-                const ptColor = firstEx?.color || meta.bcgColor || "#FFFFFF";
+                const ptColor = itemColorOverride(it) || firstEx?.color || meta.bcgColor || "#FFFFFF";
                 const ptLblText = firstEx ? `${labelPrefix}${it.name || firstEx.short || subName}` : `${labelPrefix}${subName}`;
                 targetPts.push({ type: "Feature", geometry: { type: "Point", coordinates: it.coords }, properties: { id: it.id, icon: ensureMapIcon(ptShape, it.owner || "bcg", ptColor), selected: sel } });
                 targetLbls.push({ type: "Feature", geometry: { type: "Point", coordinates: it.coords }, properties: { id: it.id, lblImg: ensureLabelImg(`pt_${it.id}_${ptLblText}`, ptLblText) } });
             } else if (it.type === "line" && Array.isArray(it.coords) && it.coords.length >= 2) {
                 const cat = window.BCG_SURVEY_CATALOG;
                 const firstEx = (cat && Array.isArray(it.excelKeys) && it.excelKeys.length) ? cat.BY_KEY.get(it.excelKeys[0]) : null;
-                const lnColor = firstEx?.color || meta.color || "#3b82f6";
+                const lnColor = itemColorOverride(it) || firstEx?.color || meta.color || "#3b82f6";
                 const lnDash = firstEx ? Boolean(firstEx.dash) : Boolean(meta.dash);
                 const lnMeters = Math.round(lineMeters(it.coords));
                 const lnLabel = firstEx ? `${labelPrefix}${it.name} (${lnMeters} m)` : `${labelPrefix}${subName} (${lnMeters} m)`;
@@ -778,7 +778,7 @@
                 targetPolys.push({
                     type: "Feature",
                     geometry: { type: "Polygon", coordinates: [[...it.coords, it.coords[0]]] },
-                    properties: { id: it.id, color: meta.color || "#38bdf8" }
+                    properties: { id: it.id, color: itemColorOverride(it) || meta.color || "#38bdf8" }
                 });
             }
         };
@@ -1295,14 +1295,17 @@
                 <div class="ah-tabs" id="ahTabs">
                     <button class="ah-tab" id="ahDrawerToggle" title="Siyahını aç/bağla"><i class="fa-solid fa-bars"></i></button>
                     <button class="ah-tab" id="ahBackFieldBtn" hidden style="border-color:rgba(56,189,248,0.5);color:#67e8f9"><i class="fa-solid fa-arrow-left"></i> Sahə</button>
+                    <span class="ah-sep" aria-hidden="true"></span>
                     <button class="ah-tab active" data-ahtab="projects"><i class="fa-solid fa-database"></i> Baza <span class="ah-cnt" id="ahCntProj">0</span></button>
                     <button class="ah-tab" data-ahtab="pending"><i class="fa-solid fa-clipboard-check" style="color:#fbbf24"></i> Təsdiq <span class="ah-cnt" id="ahCntPend">0</span></button>
                     <button class="ah-tab" data-ahtab="daily"><i class="fa-solid fa-triangle-exclamation" style="color:#fca5a5"></i> Qəza / Gündəlik <span class="ah-cnt" id="ahCntFault">0</span></button>
                     <button class="ah-tab" data-ahtab="surveys" id="ahTabSurveys"><i class="fa-solid fa-compass-drafting" style="color:#38bdf8"></i> Nöqtə Təyini <span class="ah-cnt" id="ahCntSurvey">0</span></button>
+                    <span class="ah-sep" aria-hidden="true"></span>
                     <button class="ah-tab" id="ahOpenTasksBtn" title="Sahə və Optikçi iş tapşırıqları"><i class="fa-solid fa-list-check" style="color:#c084fc"></i> Tapşırıq <span class="ah-cnt" id="ahTasksDot" hidden>0</span></button>
                     <button class="ah-tab" id="ahOpenPermitsBtn" title="Qazıntı / Bələdiyyə / Azərişıq icazələri"><i class="fa-solid fa-road-barrier" style="color:#fbbf24"></i> İcazə <span class="ah-cnt" id="ahPermitsDot" hidden>0</span></button>
                     <button class="ah-tab" id="ahOpenRepairsBtn" title="Təmir-Bərpa gündəlik nöqtələr (Optik / Enerji)"><i class="fa-solid fa-screwdriver-wrench" style="color:#d946ef"></i> Təmir-Bərpa <span class="ah-cnt" id="ahRepairsDot" hidden>0</span></button>
                     <button class="ah-tab gps-vehicles-btn" id="ahGpsVehiclesBtn" hidden title="Maşınların canlı GPS mövqeyini xəritədə göstər/gizlət"><i class="fa-solid fa-car-side"></i> <span>Maşınlar</span> <span class="ah-cnt" id="gpsVehiclesCount" hidden>0</span></button>
+                    <span class="ah-sep" aria-hidden="true"></span>
                     <button class="ah-tab" id="ahSearchBtn" title="Qlobal axtarış (Ctrl+K)"><i class="fa-solid fa-magnifying-glass"></i></button>
                     <button class="ah-tab" id="ahSunModeBtn" title="Günəş / Tünd tema keçidi"><i class="fa-solid fa-sun"></i></button>
                     <button class="ah-tab" id="ahNotifPermBtn" hidden style="border-color:rgba(251,191,36,0.5);color:#fde68a" title="Səsli və ekran bildirişlərini aktiv et"><i class="fa-solid fa-bell"></i></button>
@@ -1362,6 +1365,13 @@
         } catch (_) {
             return { text, meta: {} };
         }
+    }
+    // Obyektin fərdi rəngi (Baza → Xüsusiyyətlər) qeyddəki meta-da saxlanır
+    function itemColorOverride(it) {
+        const n = it?.note;
+        if (!n || String(n).indexOf(MFT_META_SEP) === -1) return "";
+        const c = unpackMuftaMeta(n).meta.color;
+        return typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c) ? c : "";
     }
     function isMuftaItemObj(it) {
         return Boolean(it && (/^mufta/i.test(it.objType || "") || it.sourceRole === "optic"));
@@ -1779,7 +1789,8 @@
         const { text: origNote, meta } = unpackMuftaMeta(it.note);
         const cap = getMuftaCapacity(it.objType);
         const isOpticUser = rbac().getRole() === "optic";
-        if (isOpticUser && !canModifyItem(it)) {
+        // Mövcud (başqasının) mufta olsa belə optikçi svarka sxemi əlavə edə bilər — limit: hər mufta üçün 2 düzəliş
+        if (isOpticUser && opticEditsLeft(it) <= 0) {
             return notify(opticEditsLeft(it) === 0 ? "Bu mufta üçün 2 düzəliş hüququ bitib — dəyişiklik üçün admin ilə əlaqə saxlayın" : "Bu muftanı yalnız onu qoyan / vuran optikçi düzəldə bilər", "warning");
         }
         openModal(`🧵 Svarka Sxemi · ${it.name} (FO-${cap})`, `
@@ -1795,7 +1806,7 @@
                 const clean = ed.getSplices();
                 let editCount = Number(meta.editCount) || 0;
                 if (isOpticUser) {
-                    if (!canModifyItem(it)) return notify("Bu mufta üçün düzəliş hüququ bitib", "warning");
+                    if (opticEditsLeft(it) <= 0) return notify("Bu mufta üçün düzəliş hüququ bitib", "warning");
                     editCount = getItemEditCount(it) + 1;
                     it.editCount = editCount;
                     store.opticEditCounts = store.opticEditCounts || {};
@@ -1894,7 +1905,8 @@
                     <b>${esc(it.name)}</b>
                     <span class="mft-pop-brand">${esc(muftaBrandLabel(it.objType))}</span>
                 </div>
-                ${meta.fedPoints || it.pointLabel ? `<div class="mft-pop-row"><span>Qidalanır:</span> ${esc(meta.fedPoints || it.pointLabel)}</div>` : ""}
+                ${(() => { const pj = store.projects.find(p => p.id === it.projectId); return pj || it.pointLabel ? `<div class="mft-pop-row"><span>📍 Nöqtə:</span> ${esc(it.pointLabel || "—")}${pj ? ` <small style="opacity:.7">· ${esc(pj.name)}</small>` : ""}</div>` : ""; })()}
+                ${meta.fedPoints ? `<div class="mft-pop-row"><span>Qidalanır:</span> ${esc(meta.fedPoints)}</div>` : ""}
                 <div class="mft-pop-splice">
                     <div class="mft-pop-sh"><b>🧵 Svarka (FO-${cap})</b><span>${used} aktiv · ${reserve} ehtiyat · ${Math.max(0, cap - used - reserve)} boş</span></div>
                     ${shown.length ? shown.map(r => `<div class="mft-pop-sr ${r.state === "free" ? "free" : "used"}">${fiberRangeHtml(r.range, cap)}<b class="mft-pop-tgt">→ ${esc(r.target || (r.state === "free" ? "Ehtiyat" : "—"))}</b></div>`).join("")
@@ -1906,6 +1918,7 @@
                 ${rt.mode === "field" && rbac().getRole() === "optic" && isOwnOpticItem(it) ? (canMoveItem(it)
                     ? `<button type="button" class="mft-pop-btn move" data-mft-move="${esc(it.id)}"><i class="fa-solid fa-up-down-left-right"></i> Yerini dəyiş <small>(qalan ${opticMovesLeft(it)}/${OPTIC_EDIT_LIMIT})</small></button>`
                     : `<div class="mft-pop-row muted">🔒 Yer dəyişmə hüququ bitib (2/2) — admin</div>`) : ""}
+                ${(rt.mode === "field" || rbac().can("verifyMap")) && (rbac().getRole() !== "optic" || opticEditsLeft(it) > 0) ? `<button type="button" class="mft-pop-btn splice" data-mft-splice="${esc(it.id)}"><i class="fa-solid fa-diagram-project"></i> ${rows.length ? "Svarka sxemini redaktə et" : "Svarka sxemi əlavə et"}</button>` : ""}
                 <button type="button" class="mft-pop-btn" data-mft-more="${esc(it.id)}"><i class="fa-solid fa-circle-info"></i> Ətraflı${canModifyItem(it) || (waiting && rbac().can("opticActions")) ? " / Əməliyyat" : ""}</button>
             </div>`;
         try { muftaPopup?.remove(); } catch (_) {}
@@ -1916,6 +1929,10 @@
             selectItem(it.id, false, 0, true);
             openEditWin(it.id);
             notify("✋ Yaşıl tutacağı tutub muftanı düzgün yerə sürüşdürün", "info");
+        });
+        muftaPopup.getElement()?.querySelector("[data-mft-splice]")?.addEventListener("click", () => {
+            try { muftaPopup.remove(); } catch (_) {}
+            openMuftaSpliceEditorModal(it.id);
         });
         muftaPopup.getElement()?.querySelector("[data-mft-more]")?.addEventListener("click", () => {
             try { muftaPopup.remove(); } catch (_) {}
@@ -1932,7 +1949,7 @@
         const brand = muftaBrandLabel(it.objType);
         const pt = Array.isArray(it.coords) ? it.coords : null;
         if (pt && window.map) {
-            document.getElementById("adminHomeDrawer")?.classList.add("collapsed");
+            collapseHomeDrawer();
             if (rt.mode === "field") setSahaSideClosed(true);
             window.map.flyTo({ center: pt, zoom: 18, duration: 650 });
         }
@@ -4468,7 +4485,7 @@
                 const label = nextItemName(targetPrj.id, kind, presetOwner);
                 const row = {
                     id, project_id: projIdStr, project_title: projTitle, region: rayonObj?.name || "",
-                    tsh_no: fedPoints || activeSub?.label || "", geom_type: "point", kind, owner: presetOwner || "bcg",
+                    tsh_no: activeSub?.label || "", geom_type: "point", kind, owner: presetOwner || "bcg",
                     subfolder: "mufta", label, coords, length_m: 0, handed_to: "", note: packedNote, photo_urls: [],
                     source_role: "field", work_date: nowIso.slice(0, 10),
                     work_state: "partial", approval_status: "map_ok",
@@ -4492,7 +4509,7 @@
                 if (!ok) queueOfflineOp({ kind: "inventory", rows: [row] });
                 store.items.push({
                     id, projectId: targetPrj.id, type: "point", objType: kind, owner: presetOwner || "bcg",
-                    name: label, pointLabel: fedPoints || activeSub?.label || "",
+                    name: label, pointLabel: activeSub?.label || "",
                     coords, visible: true, verified: true, approvalStatus: "map_ok", sourceRole: "field",
                     workState: "partial", handedTo: "", note: packedNote, photoUrls: [],
                     createdBy: rbac().getUserEmail(), createdByName: rbac().getUserName(), createdAt: nowIso, fromDb: ok
@@ -5001,6 +5018,11 @@
        ======================================================================== */
     let activeAdminHomeTab = "projects";
     const activeHomeTabs = new Set(["projects"]); // HOME çoxlu seçim: projects | pending | daily | surveys
+    // Baza (Mənim Xəritəm) açıq olanda sol pəncərə BAĞLANMIR (Google Earth kimi); mobil ekranda bağlanır
+    function collapseHomeDrawer(force) {
+        if (!force && activeHomeTabs.has("projects") && window.innerWidth > 760) return;
+        document.getElementById("adminHomeDrawer")?.classList.add("collapsed");
+    }
     const activeOpticTabs = new Set(["waiting"]); // Optikçi çoxlu seçim: waiting | done | faults | repairs | tasks
 
     function getCompletedStatusProjects() {
@@ -5016,7 +5038,7 @@
 
     function flyHomeToItem(it) {
         if (!it || !window.map) return;
-        document.getElementById("adminHomeDrawer")?.classList.add("collapsed");
+        collapseHomeDrawer();
         if (it.type === "point" && Array.isArray(it.coords)) {
             window.map.flyTo({ center: it.coords, zoom: 17.5, duration: 650 });
         } else if (Array.isArray(it.coords) && it.coords.length >= 2) {
@@ -5263,7 +5285,7 @@
 
     function flyToItemsList(list) {
         if (!window.map || !Array.isArray(list) || !list.length) return;
-        document.getElementById("adminHomeDrawer")?.classList.add("collapsed");
+        collapseHomeDrawer();
         const b = new maplibregl.LngLatBounds();
         let has = false;
         list.forEach(it => {
@@ -5281,7 +5303,7 @@
         rt.editingInventoryProjId = null;
         rt.editingSurveyId = sv.id;
         document.body.classList.add("ah-survey-editing");
-        document.getElementById("adminHomeDrawer")?.classList.add("collapsed");
+        collapseHomeDrawer(true);
         const bar = document.getElementById("ahSurveyEditBar");
         const lbl = document.getElementById("ahSurveyEditLbl");
         if (lbl) lbl.textContent = `✏️ Nöqtə Təyini: ${sv.point_name}`;
@@ -5297,7 +5319,7 @@
         rt.editingSurveyId = null;
         rt.editingInventoryProjId = prj.id;
         document.body.classList.add("ah-survey-editing");
-        document.getElementById("adminHomeDrawer")?.classList.add("collapsed");
+        collapseHomeDrawer(true);
         const bar = document.getElementById("ahSurveyEditBar");
         const lbl = document.getElementById("ahSurveyEditLbl");
         if (lbl) lbl.textContent = `✏️ Baza Redaktə: ${prj.name}`;
@@ -5775,7 +5797,7 @@
             body.querySelectorAll("[data-ah-fly-pmo]").forEach(b => b.onclick = () => {
                 const p = donePmoProjs.find(x => String(x.id) === String(b.dataset.ahFlyPmo));
                 if (!p || !window.map) return;
-                document.getElementById("adminHomeDrawer")?.classList.add("collapsed");
+                collapseHomeDrawer();
                 const bd = new maplibregl.LngLatBounds();
                 (p.items || []).forEach(r => {
                     const sps = (r.isPmoRayon && r.pmoRayon && Array.isArray(r.pmoRayon.subPoints)) ? r.pmoRayon.subPoints : [r];
@@ -6200,7 +6222,7 @@
             body.querySelectorAll("[data-ah-fly-flt]").forEach(b => b.onclick = () => {
                 const flt = activeFaults.find(x => x.id === b.dataset.ahFlyFlt);
                 if (!flt || !window.map) return;
-                document.getElementById("adminHomeDrawer")?.classList.add("collapsed");
+                collapseHomeDrawer();
                 window.map.flyTo({ center: [Number(flt.lng), Number(flt.lat)], zoom: 17.5, duration: 650 });
             });
             body.querySelectorAll("[data-ah-res-flt]").forEach(b => b.onclick = () => openFaultDetailModal(b.dataset.ahResFlt));
@@ -6209,7 +6231,7 @@
                 if (!flt) return;
                 if (isUnseenResolved(flt)) markSeenFaultIds([flt.id]);
                 if (window.map && Number.isFinite(Number(flt.lat)) && Number.isFinite(Number(flt.lng))) {
-                    document.getElementById("adminHomeDrawer")?.classList.add("collapsed");
+                    collapseHomeDrawer();
                     window.map.flyTo({ center: [Number(flt.lng), Number(flt.lat)], zoom: 17.5, duration: 650 });
                 }
             });
@@ -6231,20 +6253,22 @@
         const meta = getObjMeta(it.objType);
         const cat = window.BCG_SURVEY_CATALOG;
         const firstEx = (cat && Array.isArray(it.excelKeys) && it.excelKeys.length) ? cat.BY_KEY.get(it.excelKeys[0]) : null;
-        if (it.type === "line") return { color: firstEx?.color || meta.color || "#3b82f6", dash: firstEx ? Boolean(firstEx.dash) : Boolean(meta.dash) };
-        if (it.type === "polygon") return { color: meta.color || "#38bdf8" };
+        const ovr = itemColorOverride(it);
+        const typeLabel = isMuftaItemObj(it) ? (meta.label || "Mufta") : (firstEx?.name || firstEx?.short || meta.label || resolveSubGroup(it.objType, it.owner));
+        if (it.type === "line") return { typeLabel, meters: Math.round(lineMeters(it.coords || [])), color: ovr || firstEx?.color || meta.color || "#3b82f6", dash: firstEx ? Boolean(firstEx.dash) : Boolean(meta.dash) };
+        if (it.type === "polygon") return { typeLabel, color: ovr || meta.color || "#38bdf8" };
         let shape, own, col;
         if (isMuftaItemObj(it)) {
             const w = isWaitingMufta(it);
             shape = meta.shape || "triangle"; own = w ? "bcg" : (it.owner || "bcg"); col = w ? "#f59e0b" : (meta.bcgColor || "#FFFFFF");
         } else {
-            shape = firstEx?.shape || meta.shape || "square"; own = it.owner || "bcg"; col = firstEx?.color || meta.bcgColor || "#FFFFFF";
+            shape = firstEx?.shape || meta.shape || "square"; own = it.owner || "bcg"; col = ovr || firstEx?.color || meta.bcgColor || "#FFFFFF";
         }
         const key = `${shape}|${own}|${col}`;
         if (!bridgeIconCache.has(key)) {
             try { bridgeIconCache.set(key, renderPointIconCanvas(shape, own, 40, col).toDataURL("image/png")); } catch (_) { bridgeIconCache.set(key, ""); }
         }
-        return { icon: bridgeIconCache.get(key), color: col };
+        return { typeLabel, icon: bridgeIconCache.get(key), color: col };
     }
     const bridgeSimple = it => ({ id: it.id, name: it.name, type: it.type, objType: it.objType, owner: it.owner, coords: it.coords, group: (it.pointLabel || "").trim(), waiting: isMuftaItemObj(it) ? isWaitingMufta(it) : undefined, ...bridgeVisual(it) });
     const bridgeApproved = it => it.sourceRole !== "optic" && !isMuftaItemObj(it) && (it.approvalStatus === "map_ok" || it.verified);
@@ -6257,7 +6281,59 @@
                 .map(p => ({ id: p.id, name: p.name, visible: p.visible !== false }));
         },
         projectItems: id => store.items.filter(it => it.projectId === id && bridgeApproved(it)).map(bridgeSimple),
-        muftaItems: status => store.items.filter(it => isMuftaItemObj(it) && (status === "waiting" ? isWaitingMufta(it) : !isWaitingMufta(it))).map(bridgeSimple),
+        muftaItems: status => store.items.filter(it => isMuftaItemObj(it) && (status === "waiting" ? isWaitingMufta(it) : !isWaitingMufta(it))).map(it => ({ ...bridgeSimple(it), group: "" })),
+        // Google Earth tipli "Xüsusiyyətlər" üçün tam məlumat
+        itemInfo(id) {
+            const it = store.items.find(x => x.id === id);
+            if (!it) return null;
+            const prj = store.projects.find(p => p.id === it.projectId);
+            const { text, meta } = unpackMuftaMeta(it.note);
+            const v = bridgeVisual(it);
+            const isMft = isMuftaItemObj(it);
+            return {
+                id: it.id, name: it.name || "", type: it.type, typeLabel: v.typeLabel, color: v.color, icon: v.icon || "",
+                customColor: itemColorOverride(it), note: text || "", coords: it.coords,
+                meters: it.type === "line" ? Math.round(lineMeters(it.coords || [])) : 0,
+                area: it.type === "polygon" ? Math.round(polyAreaM2(it.coords || [])) : 0,
+                projectName: prj?.name || "", pointLabel: isMft ? (meta.fedPoints || it.pointLabel || "") : (it.pointLabel || ""),
+                isMufta: isMft, waiting: isMft ? isWaitingMufta(it) : undefined,
+                author: it.createdByName || it.createdBy || meta.placedBy || "", createdAt: it.createdAt || meta.placedAt || "",
+                canEdit: rbac().can("verifyMap")
+            };
+        },
+        updateItem(id, patch) {
+            const it = store.items.find(x => x.id === id);
+            if (!it || !rbac().can("verifyMap")) return false;
+            const { text, meta } = unpackMuftaMeta(it.note);
+            const dbPatch = {};
+            if (typeof patch.name === "string" && patch.name.trim() && patch.name.trim() !== it.name) { it.name = patch.name.trim(); dbPatch.label = it.name; }
+            if ("color" in patch || "note" in patch) {
+                const nm = { ...meta };
+                if ("color" in patch) { if (patch.color) nm.color = patch.color; else delete nm.color; }
+                const nt = "note" in patch ? String(patch.note || "").trim() : text;
+                const packed = Object.keys(nm).length ? packMuftaMeta(nt, nm) : nt;
+                if (packed !== it.note) { it.note = packed; dbPatch.note = packed; }
+            }
+            if (Object.keys(dbPatch).length && it.fromDb) syncDbUpdate(it.id, dbPatch);
+            saveStore(); refreshMap();
+            return true;
+        },
+        deleteItem(id) {
+            const it = store.items.find(x => x.id === id);
+            if (!it || !rbac().can("verifyMap")) return false;
+            if (it.fromDb) syncDbDelete(it.id);
+            store.items = store.items.filter(x => x.id !== id);
+            saveStore(); refreshMap();
+            return true;
+        },
+        editItemOnMap(id) {
+            const it = store.items.find(x => x.id === id);
+            if (!it) return;
+            if (isMuftaItemObj(it)) return openMuftaDetailCard(id);
+            startAdminInventoryMapEdit(it.projectId);
+            setTimeout(() => { try { selectItem(id, true); } catch (_) {} }, 250);
+        },
+        openSplice: id => openMuftaSpliceEditorModal(id),
         foLineItems: () => store.items.filter(it => bridgeIsFo(it) && bridgeApproved(it)).map(bridgeSimple),
         setProjectVisible(id, v) {
             const p = store.projects.find(x => x.id === id);
@@ -6504,7 +6580,7 @@
        ======================================================================== */
     function handleMapClick(e) {
         if (rt.mode === "admin_home") {
-            document.getElementById("adminHomeDrawer")?.classList.add("collapsed");
+            collapseHomeDrawer();
             const m = window.map;
             const pt = [Number(e.lngLat.lng.toFixed(6)), Number(e.lngLat.lat.toFixed(6))];
             if ((rt.editingSurveyId && rbac().can("editSurvey")) || (rt.editingInventoryProjId && rbac().can("verifyMap"))) {
@@ -7143,7 +7219,7 @@
                 () => {
                     closeGlobalSearch();
                     if (window.map && Number.isFinite(Number(f.lat)) && Number.isFinite(Number(f.lng))) {
-                        document.getElementById("adminHomeDrawer")?.classList.add("collapsed");
+                        collapseHomeDrawer();
                         if (rt.mode === "field") setSahaSideClosed(true);
                         window.map.flyTo({ center: [Number(f.lng), Number(f.lat)], zoom: 18, duration: 650 });
                     }
@@ -7164,7 +7240,7 @@
                     `${prj?.name || "Ümumi"} · ${resolveSubGroup(it.objType, it.owner)} · ${it.createdByName || ""}`,
                     () => {
                         closeGlobalSearch();
-                        document.getElementById("adminHomeDrawer")?.classList.add("collapsed");
+                        collapseHomeDrawer();
                         if (rt.mode === "field") setSahaSideClosed(true);
                         flyHomeToItem(it);
                     }
@@ -7183,7 +7259,7 @@
                     `Optik: ${sv.optic_source || "—"} · ${sv.created_by_name || ""}`,
                     () => {
                         closeGlobalSearch();
-                        document.getElementById("adminHomeDrawer")?.classList.add("collapsed");
+                        collapseHomeDrawer();
                         if (rt.mode === "field") setSahaSideClosed(true);
                         flyToSurvey(sv);
                     }
@@ -7581,7 +7657,7 @@
                 const t = (store.tasks || []).find(x => x.id === b.dataset.tkFly);
                 if (!t || !window.map) return;
                 document.getElementById("sahaKmzModal").hidden = true;
-                document.getElementById("adminHomeDrawer")?.classList.add("collapsed");
+                collapseHomeDrawer();
                 window.map.flyTo({ center: [Number(t.lng), Number(t.lat)], zoom: 17.5, duration: 650 });
             });
             body.querySelectorAll("[data-tk-del]").forEach(b => b.onclick = () => {
@@ -7709,7 +7785,7 @@
                 const p = (store.permits || []).find(x => x.id === b.dataset.pmFly);
                 if (!p || !window.map) return;
                 document.getElementById("sahaKmzModal").hidden = true;
-                document.getElementById("adminHomeDrawer")?.classList.add("collapsed");
+                collapseHomeDrawer();
                 window.map.flyTo({ center: [Number(p.lng), Number(p.lat)], zoom: 17.5, duration: 650 });
             });
             body.querySelectorAll("[data-pm-del]").forEach(b => b.onclick = () => {
@@ -7990,7 +8066,7 @@
                 const r = (store.tasks || []).find(x => x.id === b.dataset.rpFly);
                 if (!r || !window.map) return;
                 document.getElementById("sahaKmzModal").hidden = true;
-                document.getElementById("adminHomeDrawer")?.classList.add("collapsed");
+                collapseHomeDrawer();
                 window.map.flyTo({ center: [Number(r.lng), Number(r.lat)], zoom: 17.5, duration: 650 });
             });
             body.querySelectorAll("[data-rp-done]").forEach(b => b.onclick = () => {

@@ -211,7 +211,12 @@
         const has = fn => items.some(it => isLink(it) && fn(it.style.link));
         if (!has(l => l.type === "muftas" && l.status === "waiting")) mk("İcrada olan muftalar", sys.id, { link: { type: "muftas", status: "waiting" } });
         if (!has(l => l.type === "muftas" && l.status === "done")) mk("İcra olunan muftalar", sys.id, { link: { type: "muftas", status: "done" } });
-        if (!has(l => l.type === "folines")) mk("FO xətlər", sys.id, { link: { type: "folines" } });
+        // "FO xətlər" canlı qovluğu artıq yoxdur (istifadəçi istəyi) — köhnəsi varsa silinir
+        const foOld = items.filter(it => isLink(it) && it.style.link.type === "folines").map(it => it.id);
+        if (foOld.length) {
+            items = items.filter(it => !foOld.includes(it.id)); rebuildIndex();
+            if (canEdit()) persist([], foOld); else saveCache();
+        }
         B.fieldProjects().forEach(p => { if (!has(l => l.type === "project" && l.id === p.id)) mk(p.name, sys.id, { link: { type: "project", id: p.id } }); });
         if (created.length && canEdit()) persist(created); else if (created.length) saveCache();
     }
@@ -393,9 +398,7 @@
         const st = it.style || {};
         if (isLink(it)) {
             const L = st.link;
-            if (L.type === "muftas") return `<i class="fa-solid fa-circle-nodes gl-ic-link" style="color:${L.status === "waiting" ? "#d97706" : "#16a34a"}"></i>`;
-            if (L.type === "folines") return `<i class="fa-solid fa-route gl-ic-link" style="color:#0284c7"></i>`;
-            return `<i class="fa-solid fa-folder gl-ic-link" style="color:#16a34a"></i>`;
+            return `<i class="fa-solid ${it.open ? "fa-folder-open" : "fa-folder"} gl-ic-folder"></i>`;
         }
         if (it.kind === "folder") return `<i class="fa-solid ${it.open ? "fa-folder-open" : "fa-folder"} gl-ic-folder"></i>`;
         if (it.kind === "point") { const u = ownPointIcon(st); return u ? `<img class="gl-pt-img" src="${u}" alt="">` : `<i class="fdot big" style="background:${esc(st.color || "#facc15")}"></i>`; }
@@ -422,19 +425,28 @@
         }
         return ownIconCache.get(key);
     }
+    const IND = 18; // ağac pilləsi (px)
+    const CARET = op => `<span class="gl-caret">${op ? "▼" : "▶"}</span>`;
+    // Canlı qovluq: obyektlər alt qovluqlara bölünür → (TŞ/nöqtə) → növ (məs. "6 m Dirək") → obyektlər
     function renderLinkKids(node, depth) {
-        const list = linkItems(node).filter(o => !filterText || String(o.name || "").toLowerCase().includes(filterText.toLowerCase()));
-        if (!list.length) return `<div class="gl-vempty" style="padding-left:${26 + depth * 14}px">${linkMissing(node) ? "Bu layihə bazada artıq yoxdur" : "Boşdur"}</div>`;
+        const list = linkItems(node).filter(o => !filterText || String(o.name || "").toLowerCase().includes(filterText.toLowerCase()) || String(o.typeLabel || "").toLowerCase().includes(filterText.toLowerCase()));
+        if (!list.length) return `<div class="gl-vempty" style="padding-left:${26 + depth * IND}px">${linkMissing(node) ? "Bu layihə bazada artıq yoxdur" : "Boşdur"}</div>`;
+        const row = (o, d) => `<div class="gl-node"><div class="gl-row gl-vrow" data-gl-v="${esc(o.id)}" style="padding-left:${6 + d * IND}px"><span class="gl-caret"></span>${fieldKindIcon(o)}<span class="gl-name">${esc(o.name || "Obyekt")}</span>${o.type === "line" && o.meters ? `<span class="gl-cnt">${o.meters} m</span>` : ""}</div></div>`;
+        const groupBlock = (key, label, arr, d, inner, icon) => {
+            const op = vOpen.has(key) || Boolean(filterText);
+            return `<div class="gl-node"><div class="gl-row gl-vgrp" data-gl-vg="${esc(key)}" style="padding-left:${6 + d * IND}px">${CARET(op)}${icon}<span class="gl-name">${esc(label)}</span><span class="gl-cnt">${arr.length}</span></div>`
+                + (op ? `<div class="gl-kids" style="--pd:${d}">${inner()}</div>` : "") + `</div>`;
+        };
+        const byType = (arr, d, keyBase) => {
+            const types = new Map();
+            arr.forEach(o => { const t = o.typeLabel || (o.type === "line" ? "Xətlər" : o.type === "polygon" ? "Poliqonlar" : "Nöqtələr"); if (!types.has(t)) types.set(t, []); types.get(t).push(o); });
+            return [...types.entries()].sort((x, y) => x[0].localeCompare(y[0], "az")).map(([t, tArr]) =>
+                groupBlock(`${keyBase}|t:${t}`, t, tArr, d, () => tArr.slice(0, 500).map(o => row(o, d + 1)).join(""), `<i class="fa-solid fa-folder gl-ic-folder"></i>`)).join("");
+        };
         const groups = new Map();
         list.forEach(o => { const g = o.group || ""; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(o); });
-        const row = (o, d) => `<div class="gl-row gl-vrow" data-gl-v="${esc(o.id)}" style="padding-left:${6 + d * 14}px"><span class="gl-caret"></span>${fieldKindIcon(o)}<span class="gl-name">${esc(o.name || "Obyekt")}</span></div>`;
-        if (groups.size <= 1) return list.slice(0, 400).map(o => row(o, depth)).join("");
-        return [...groups.entries()].map(([g, arr]) => {
-            const key = `${node.id}|${g}`;
-            const op = vOpen.has(key) || Boolean(filterText);
-            return `<div class="gl-row gl-vgrp" data-gl-vg="${esc(key)}" style="padding-left:${6 + depth * 14}px"><span class="gl-caret">${op ? "▾" : "▸"}</span><i class="fa-solid fa-location-dot" style="color:#64748b;font-size:11px"></i><span class="gl-name">${esc(g || "Ümumi nöqtə")}</span><span class="gl-cnt">${arr.length}</span></div>`
-                + (op ? arr.slice(0, 400).map(o => row(o, depth + 1)).join("") : "");
-        }).join("");
+        if (groups.size <= 1) return byType(list, depth, node.id);
+        return [...groups.entries()].map(([g, arr]) => groupBlock(`${node.id}|${g}`, g || "Ümumi nöqtə", arr, depth, () => byType(arr, depth + 1, `${node.id}|${g}`), `<i class="fa-solid fa-folder gl-ic-folder"></i>`)).join("");
     }
     function renderNodes(pid, depth, scope = "mine") {
         return childrenOf(pid, scope).filter(matchesFilter).map(it => {
@@ -444,15 +456,15 @@
             const open = isF && (it.open || Boolean(filterText));
             const missing = link && linkMissing(it);
             return `<div class="gl-node" data-gl-wrap="${esc(it.id)}">
-                <div class="gl-row ${selected.has(it.id) ? "sel" : ""} ${clipboard?.mode === "cut" && clipboard.ids.includes(it.id) ? "cut" : ""} ${missing ? "missing" : ""}" data-gl-id="${esc(it.id)}" draggable="${canEdit()}" style="padding-left:${6 + depth * 14}px" tabindex="-1" ${link ? 'title="Canlı qovluq — sahə bazasından avtomatik gəlir"' : ""}>
-                    ${isF ? `<span class="gl-caret" data-gl-toggle="${esc(it.id)}">${open ? "▾" : "▸"}</span>` : `<span class="gl-caret"></span>`}
+                <div class="gl-row ${selected.has(it.id) ? "sel" : ""} ${clipboard?.mode === "cut" && clipboard.ids.includes(it.id) ? "cut" : ""} ${missing ? "missing" : ""}" data-gl-id="${esc(it.id)}" draggable="${canEdit()}" style="padding-left:${6 + depth * IND}px" tabindex="-1" ${link ? 'title="Canlı qovluq — sahə bazasından avtomatik gəlir"' : ""}>
+                    ${isF ? `<span class="gl-caret" data-gl-toggle="${esc(it.id)}">${open ? "▼" : "▶"}</span>` : `<span class="gl-caret"></span>`}
                     <input type="checkbox" data-gl-vis="${esc(it.id)}" ${it.visible !== false ? "checked" : ""} title="Xəritədə göstər / gizlət">
                     ${nodeIcon(it)}
                     <span class="gl-name">${esc(it.name || "Adsız")}</span>
                     ${link ? `<span class="gl-live" title="Canlı (sahə bazası)">●</span>` : ""}
                     ${isF ? `<span class="gl-cnt">${kids}</span>` : ""}
                 </div>
-                ${open ? `<div class="gl-kids">${link ? renderLinkKids(it, depth + 1) : renderNodes(it.id, depth + 1, scope)}</div>` : ""}
+                ${open ? `<div class="gl-kids" style="--pd:${depth}">${link ? renderLinkKids(it, depth + 1) : renderNodes(it.id, depth + 1, scope)}</div>` : ""}
             </div>`;
         }).join("");
     }
@@ -534,6 +546,8 @@
             hostEl.querySelector(`[data-gl-root="${rootScope}"]`)?.focus({ preventScroll: true });
         });
         tree.addEventListener("dblclick", e => {
+            const vr = e.target.closest("[data-gl-v]");
+            if (vr) { openFieldProps(vr.dataset.glV); return; }
             const row = e.target.closest("[data-gl-id]");
             if (!row) return;
             const it = byId.get(row.dataset.glId);
@@ -556,7 +570,7 @@
             const vr = e.target.closest("[data-gl-v]");
             if (vr) {
                 const vid = vr.dataset.glV;
-                openCustomMenu(e.clientX, e.clientY, [{ icon: "fa-location-crosshairs", label: "Xəritədə bax", fn: () => bridge()?.openItem(vid) }]);
+                openFieldMenu(e.clientX, e.clientY, vid);
                 return;
             }
             const row = e.target.closest("[data-gl-id]");
@@ -569,7 +583,9 @@
             const row = e.target.closest("[data-gl-id]");
             const t = e.touches[0];
             lpXY = [t.clientX, t.clientY];
+            const vrow = e.target.closest("[data-gl-v]");
             lpTimer = setTimeout(() => {
+                if (vrow) { openFieldMenu(lpXY[0], lpXY[1], vrow.dataset.glV); return; }
                 if (row) { selected = new Set([row.dataset.glId]); renderTree(); }
                 openMenu(lpXY[0], lpXY[1], row ? row.dataset.glId : null, rootScope);
             }, 550);
@@ -901,6 +917,96 @@
     }
     function confirmBox(title, html, okLabel, cb) { dialog(title, `<div style="font-size:12.5px;line-height:1.5">${html}</div>`, okLabel, () => cb(), true); }
 
+    /* ---------------------------------------------------------------- ölçülər (Google Earth "Measurements") */
+    function hav(a, b) {
+        const R = 6371008.8, r = x => x * Math.PI / 180;
+        const dLat = r(b[1] - a[1]), dLng = r(b[0] - a[0]);
+        const h = Math.sin(dLat / 2) ** 2 + Math.cos(r(a[1])) * Math.cos(r(b[1])) * Math.sin(dLng / 2) ** 2;
+        return 2 * R * Math.asin(Math.sqrt(h));
+    }
+    const lineLen = c => (Array.isArray(c) ? c : []).reduce((s, p, i, arr) => i ? s + hav(arr[i - 1], p) : 0, 0);
+    function ringArea(c) {
+        if (!Array.isArray(c) || c.length < 3) return 0;
+        const R = 6378137, r = x => x * Math.PI / 180;
+        let t = 0;
+        for (let i = 0; i < c.length; i++) { const p = c[i], q = c[(i + 1) % c.length]; t += r(q[0] - p[0]) * (2 + Math.sin(r(p[1])) + Math.sin(r(q[1]))); }
+        return Math.abs(t * R * R / 2);
+    }
+    const fmtM = m => m >= 1000 ? `${(m / 1000).toLocaleString("az", { maximumFractionDigits: 2 })} km <small>(${Math.round(m).toLocaleString("az")} m)</small>` : `${Math.round(m).toLocaleString("az")} m`;
+    const fmtA = a => a >= 1e6 ? `${(a / 1e6).toLocaleString("az", { maximumFractionDigits: 3 })} km²` : a >= 1e4 ? `${(a / 1e4).toLocaleString("az", { maximumFractionDigits: 2 })} ha <small>(${Math.round(a).toLocaleString("az")} m²)</small>` : `${Math.round(a).toLocaleString("az")} m²`;
+    function measureHtml(kind, coords) {
+        const rows = [];
+        if (kind === "point" && Array.isArray(coords)) rows.push(["Koordinat", `<span class="tnum">${coords[1].toFixed(6)}, ${coords[0].toFixed(6)}</span> <button type="button" class="gl-mini" data-gl-copyc="${coords[1].toFixed(6)}, ${coords[0].toFixed(6)}" title="Kopyala"><i class="fa-regular fa-copy"></i></button>`]);
+        if (kind === "line") { rows.push(["Uzunluq", `<b class="tnum">${fmtM(lineLen(coords))}</b>`]); rows.push(["Təpə sayı", `<span class="tnum">${(coords || []).length}</span>`]); }
+        if (kind === "polygon") { const ring = [...(coords || []), (coords || [])[0]].filter(Boolean); rows.push(["Perimetr", `<b class="tnum">${fmtM(lineLen(ring))}</b>`]); rows.push(["Sahə", `<b class="tnum">${fmtA(ringArea(coords))}</b>`]); }
+        return rows.length ? `<div class="gl-meas">${rows.map(([k, v]) => `<div><span>${k}</span><div>${v}</div></div>`).join("")}</div>` : "";
+    }
+    function bindCopy(bg) {
+        bg.querySelectorAll("[data-gl-copyc]").forEach(b => b.onclick = () => { navigator.clipboard?.writeText(b.dataset.glCopyc); toast("📋 Koordinat kopyalandı", "success"); });
+    }
+    function colorPickerHtml(cur, withReset) {
+        return `<div class="gl-swatches">${COLORS.map(c => `<button type="button" class="gl-sw ${cur === c ? "on" : ""}" data-gl-col="${c}" style="background:${c}" title="${c}"></button>`).join("")}<input type="color" id="glPColor" value="${esc(cur || "#38bdf8")}">${withReset ? `<button type="button" class="gl-mini" id="glPColReset" title="Növün standart rənginə qaytar">Standart</button>` : ""}</div>`;
+    }
+
+    /* ---------------------------------------------------------------- sahə obyektləri (canlı qovluq): sağ klik + Xüsusiyyətlər */
+    function openFieldMenu(x, y, vid) {
+        const B = bridge(), info = B?.itemInfo?.(vid);
+        if (!info) { openCustomMenu(x, y, [{ icon: "fa-location-crosshairs", label: "Xəritədə bax", fn: () => B?.openItem(vid) }]); return; }
+        const ed = info.canEdit;
+        const list = [
+            { icon: "fa-location-crosshairs", label: "Xəritədə bax", fn: () => B.openItem(vid) },
+            { icon: "fa-sliders", label: "Xüsusiyyətlər…", fn: () => openFieldProps(vid) },
+            "-",
+            { icon: "fa-i-cursor", label: "Adını dəyiş", disabled: !ed, fn: () => askText("Adını dəyiş", "Ad", info.name, v => { B.updateItem(vid, { name: v }); renderTree(); }) },
+            { icon: "fa-palette", label: "Rəngi dəyiş…", disabled: !ed, fn: () => openFieldProps(vid) },
+            { icon: "fa-draw-polygon", label: "Xəritədə redaktə et", disabled: !ed, fn: () => B.editItemOnMap(vid) },
+            ...(info.isMufta ? [{ icon: "fa-diagram-project", label: "Svarka sxemi…", fn: () => B.openSplice(vid) }] : []),
+            ...(info.type === "point" && Array.isArray(info.coords) ? [{ icon: "fa-crosshairs", label: "Koordinatı kopyala", fn: () => { navigator.clipboard?.writeText(`${info.coords[1].toFixed(6)}, ${info.coords[0].toFixed(6)}`); toast("📋 Koordinat kopyalandı", "success"); } }] : []),
+            ...(info.type === "line" ? [{ icon: "fa-ruler", label: `Uzunluq: ${Math.round(lineLen(info.coords)).toLocaleString("az")} m`, disabled: true }] : []),
+            "-",
+            { icon: "fa-trash", label: "Sil", danger: true, disabled: !ed, fn: () => confirmBox("Silinsin?", `<b>${esc(info.name)}</b> sahə bazasından silinəcək. Bu geri qaytarılmır.`, "Sil", () => { B.deleteItem(vid); renderTree(); toast("Silindi", "success"); }) }
+        ];
+        openCustomMenu(x, y, list);
+    }
+    function openFieldProps(vid) {
+        const B = bridge(), info = B?.itemInfo?.(vid);
+        if (!info) return;
+        const ed = info.canEdit;
+        const kindLbl = info.type === "line" ? "Xətt" : info.type === "polygon" ? "Poliqon" : "Nöqtə";
+        const meta = [
+            ["Növ", `${info.icon ? `<img class="gl-pt-img" src="${info.icon}" alt=""> ` : info.type === "line" ? `<i class="gl-ln-ic" style="--lc:${esc(info.color)}"></i> ` : ""}${esc(info.typeLabel || kindLbl)}`],
+            ["Layihə", esc(info.projectName || "—")],
+            ["Nöqtə (TŞ)", esc(info.pointLabel || "—")],
+            ...(info.isMufta ? [["Status", info.waiting ? "⏳ İcrada" : "✅ Vurulub"]] : []),
+            ["Müəllif", esc(info.author || "—")],
+            ...(info.createdAt ? [["Tarix", esc(String(info.createdAt).slice(0, 16).replace("T", " "))]] : [])
+        ];
+        const bg = dialog(`Xüsusiyyətlər · ${esc(kindLbl)}`, `
+            <label class="gl-fld"><span>Ad</span><input class="saha-sel" id="glPName" value="${esc(info.name)}" ${ed ? "" : "disabled"}></label>
+            <div class="gl-meas">${meta.map(([k, v]) => `<div><span>${k}</span><div>${v}</div></div>`).join("")}</div>
+            ${measureHtml(info.type, info.coords)}
+            ${ed ? `<div class="gl-fld"><span>Rəng ${info.customColor ? "" : "<small>(növün standart rəngi)</small>"}</span>${colorPickerHtml(info.customColor || info.color, true)}</div>` : ""}
+            <label class="gl-fld"><span>Qeyd</span><textarea class="saha-sel" id="glPDesc" rows="3" style="height:auto;padding:8px" ${ed ? "" : "disabled"}>${esc(info.note)}</textarea></label>
+            ${info.isMufta ? `<button type="button" class="gl-tb" id="glPSplice" style="width:100%;justify-content:center"><i class="fa-solid fa-diagram-project"></i> Svarka sxemi</button>` : ""}`,
+            ed ? "Yadda saxla" : "Bağla", b => {
+                if (!ed) return;
+                const patch = { name: b.querySelector("#glPName").value, note: b.querySelector("#glPDesc").value };
+                if (colorTouched) patch.color = colorReset ? "" : b.querySelector("#glPColor").value;
+                B.updateItem(vid, patch);
+                renderTree();
+                toast("Yadda saxlanıldı", "success");
+            });
+        let colorTouched = false, colorReset = false;
+        bindCopy(bg);
+        bg.querySelectorAll("[data-gl-col]").forEach(b => b.onclick = () => {
+            bg.querySelector("#glPColor").value = b.dataset.glCol; colorTouched = true; colorReset = false;
+            bg.querySelectorAll("[data-gl-col]").forEach(x => x.classList.toggle("on", x === b));
+        });
+        bg.querySelector("#glPColor")?.addEventListener("input", () => { colorTouched = true; colorReset = false; });
+        bg.querySelector("#glPColReset")?.addEventListener("click", () => { colorTouched = true; colorReset = true; bg.querySelectorAll("[data-gl-col]").forEach(x => x.classList.remove("on")); toast("Yadda saxlayanda standart rəngə qayıdacaq", "info"); });
+        bg.querySelector("#glPSplice")?.addEventListener("click", () => { bg.remove(); B.openSplice(vid); });
+    }
+
     function openProperties(id) {
         const it = byId.get(id);
         if (!it || !canEdit() || it.kind === "folder") return;
@@ -908,6 +1014,7 @@
         const isPt = it.kind === "point";
         const bg = dialog(`⚙️ Xüsusiyyətlər · ${esc(it.name || "")}`, `
             <label class="gl-fld"><span>Ad</span><input class="saha-sel" id="glPName" value="${esc(it.name)}"></label>
+            ${measureHtml(it.kind, it.coords)}
             <label class="gl-fld"><span>Təsvir</span><textarea class="saha-sel" id="glPDesc" rows="3" style="height:auto;padding:8px">${esc(String(it.description || "").replace(/<[^>]+>/g, " "))}</textarea></label>
             <div class="gl-fld"><span>Rəng</span><div class="gl-swatches">${COLORS.map(c => `<button type="button" class="gl-sw ${st.color === c ? "on" : ""}" data-gl-col="${c}" style="background:${c}" title="${c}"></button>`).join("")}<input type="color" id="glPColor" value="${esc(st.color || (isPt ? "#facc15" : "#38bdf8"))}"></div></div>
             ${isPt ? `<div class="gl-fld"><span>İkon</span><div class="gl-icons">${ICONS.map(ic => `<button type="button" class="gl-ic ${(st.icon || "pin") === ic.id ? "on" : ""}" data-gl-ic="${ic.id}" title="${ic.label}"><canvas width="64" height="64" data-gl-icprev="${ic.id}"></canvas></button>`).join("")}</div></div>
@@ -926,6 +1033,7 @@
                 it.style = st;
                 renderTree(); refreshMapData(); persist([id]);
             });
+        bindCopy(bg);
         const paintIcons = () => bg.querySelectorAll("[data-gl-icprev]").forEach(cv => {
             cv.getContext("2d").putImageData(drawIcon(cv.dataset.glIcprev, bg.querySelector("#glPColor").value), 0, 0);
         });
@@ -1147,7 +1255,7 @@
         menu.className = "gl-menu";
         menu.id = "glMenu";
         menu.innerHTML = entries.map((e, i) => e === "-" ? `<div class="gl-menu-sep"></div>`
-            : `<button type="button" data-gl-cm="${i}" ${e.disabled ? "disabled" : ""} ${e.danger ? 'style="color:#fca5a5"' : ""}><i class="fa-solid ${e.icon || "fa-circle"}"></i><span>${esc(e.label)}</span></button>`).join("");
+            : `<button type="button" data-gl-cm="${i}" ${e.disabled ? "disabled" : ""} ${e.danger ? 'class="danger"' : ""}><i class="fa-solid ${e.icon || "fa-circle"}"></i><span>${esc(e.label)}</span></button>`).join("");
         document.body.appendChild(menu);
         const r = menu.getBoundingClientRect();
         menu.style.left = `${Math.max(6, Math.min(x0, innerWidth - r.width - 6))}px`;
