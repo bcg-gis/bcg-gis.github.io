@@ -623,8 +623,8 @@
         // Aktiv optik qəzalar — 2 mərhələli rəng: 🔴 Qəza (#ef4444) → 🟠 FO çəkildi (#f59e0b)
         addLyr({ id: "saha-faults-line", type: "line", source: "saha-faults-line-src", paint: { "line-color": ["case", ["==", ["get", "stage"], "fo_pulled"], "#f59e0b", "#ef4444"], "line-width": 4, "line-dasharray": [2.2, 1.4] }, layout: { "line-cap": "round", "line-join": "round" } });
         addLyr({ id: "saha-faults-line-lbl", type: "symbol", source: "saha-faults-line-src", layout: { "symbol-placement": "line-center", "icon-image": ["get", "lblImg"], "icon-size": 0.82, "icon-allow-overlap": true, "icon-offset": [0, -10] } });
-        addLyr({ id: "saha-faults-ring", type: "circle", source: "saha-faults-src", paint: { "circle-radius": 16, "circle-color": ["case", ["==", ["get", "stage"], "fo_pulled"], "rgba(245, 158, 11, 0.30)", "rgba(239, 68, 68, 0.28)"], "circle-stroke-width": 2.8, "circle-stroke-color": ["case", ["==", ["get", "stage"], "fo_pulled"], "#f59e0b", "#ef4444"] } });
-        addLyr({ id: "saha-faults-dot", type: "circle", source: "saha-faults-src", paint: { "circle-radius": 7.5, "circle-color": ["case", ["==", ["get", "stage"], "fo_pulled"], "#f59e0b", "#ef4444"], "circle-stroke-width": 2.2, "circle-stroke-color": "#ffffff" } });
+        addLyr({ id: "saha-faults-ring", type: "circle", source: "saha-faults-src", paint: { "circle-radius": 16, "circle-color": ["match", ["get", "stage"], "fo_pulled", "rgba(245, 158, 11, 0.30)", "resolved", "rgba(22, 163, 74, 0.26)", "rgba(239, 68, 68, 0.28)"], "circle-stroke-width": 2.8, "circle-stroke-color": ["match", ["get", "stage"], "fo_pulled", "#f59e0b", "resolved", "#16a34a", "#ef4444"] } });
+        addLyr({ id: "saha-faults-dot", type: "circle", source: "saha-faults-src", paint: { "circle-radius": 7.5, "circle-color": ["match", ["get", "stage"], "fo_pulled", "#f59e0b", "resolved", "#16a34a", "#ef4444"], "circle-stroke-width": 2.2, "circle-stroke-color": "#ffffff" } });
         addLyr({ id: "saha-faults-lbl", type: "symbol", source: "saha-faults-src", layout: { "icon-image": ["get", "lblImg"], "icon-offset": [0, -26], "icon-allow-overlap": true } });
 
         // Təmir-Bərpa gündəlik nöqtələr — Qəza rəngindən tam fərqli: Bənövşəyi (Optik #a855f7) & Çəhrayı (Enerji #ec4899)
@@ -974,6 +974,21 @@
                 properties: { id: f.id, stage: stg, lblImg: ensureLabelImg(`flt_${stg}_${f.id}`, `${prefix}${f.tsh_no ? " · " + f.tsh_no : ""}`) }
             };
         });
+        // Optikçi: "🚨 Qəza (Arxiv)" qovluğunun ☑-i yanılı olanda həll olunmuş qəzalar yaşıl işarə ilə (yalnız AZ + öz RM)
+        if (isOptic && rt.mode === "field" && ovOpt.archive === true) {
+            const activeIds = new Set(activeFltList.map(f => f.id));
+            getOpticArchivedFaults().forEach(f => {
+                if (!f || activeIds.has(f.id) || f.status !== "resolved") return;
+                const lng = Number(f.lng), lat = Number(f.lat);
+                if (!Number.isFinite(lng) || !Number.isFinite(lat)) return;
+                if (!isPointInsideAzDisplay(lng, lat) || !opticCanSeeCoord(lng, lat)) return;
+                faultFeats.push({
+                    type: "Feature",
+                    geometry: { type: "Point", coordinates: [lng, lat] },
+                    properties: { id: f.id, stage: "resolved", archived: true, lblImg: ensureLabelImg(`flt_resolved_${f.id}`, `🟢 Arxiv${f.tsh_no ? " · " + f.tsh_no : ""}`) }
+                });
+            });
+        }
         const faultLineFeats = [];
         activeFltList.forEach(f => {
             const { route } = unpackFaultNote(f.note);
@@ -1778,7 +1793,7 @@
             }</div>` : "";
 
             const optRepOpen = store.opticOpen.repairs !== false;
-            const opticRepairsHtml = opticRepairs.length ? `
+            const opticRepairsHtml = `
                 <div style="margin-bottom:6px">
                     <div class="saha-node saha-node-proj active-proj" data-opt-toggle="repairs" style="border-left-color:#a855f7;background:rgba(168,85,247,0.18)">
                         <span class="saha-caret">${optRepOpen ? "▾" : "▸"}</span>
@@ -1787,7 +1802,8 @@
                         <span class="saha-node-lbl">🛠️ Təmir-Bərpa (Optik)</span>
                         <span class="saha-sub-metric">${opticRepairs.length}</span>
                     </div>
-                    ${optRepOpen ? `<div class="saha-node-items">${opticRepairs.map(r => {
+                    ${optRepOpen && !opticRepairs.length ? `<div class="saha-node-items"><div class="saha-tree-empty" style="padding:8px 10px">Açıq optik təmir-bərpa yoxdur.</div></div>` : ""}
+                    ${optRepOpen && opticRepairs.length ? `<div class="saha-node-items">${opticRepairs.map(r => {
                         const m = parseRepairMeta(r);
                         return `<div class="saha-node saha-node-itemrow" data-opt-rep-fly="${esc(r.id)}" style="border-left:2px solid #a855f7">
                             <span style="color:#d8b4fe">🛠️</span>
@@ -1795,7 +1811,7 @@
                             <span class="saha-sub-metric" style="color:#d8b4fe">Bax</span>
                         </div>`;
                     }).join("")}</div>` : ""}
-                </div>` : "";
+                </div>`;
 
             wrap.innerHTML = `
                 ${rmBadgeText ? `<div style="margin-bottom:6px;padding:5px 8px;border-radius:7px;background:rgba(37,99,235,0.16);border:1px solid rgba(59,130,246,0.35);font-size:11px;font-weight:700;color:#93c5fd;display:flex;align-items:center;justify-content:space-between"><span>${esc(rmBadgeText)}</span><small style="color:#94a3b8;font-weight:600">RM filtri</small></div>` : ""}
@@ -1825,8 +1841,9 @@
                 <div style="margin-top:6px">
                     <div class="saha-node saha-node-proj" data-opt-toggle="fault" style="border-left-color:#ef4444">
                         <span class="saha-caret">${store.opticOpen.fault === true ? "▾" : "▸"}</span>
+                        <input type="checkbox" data-opt-vis="archive" ${ov.archive === true ? "checked" : ""} title="Arxiv qəzaları xəritədə göstər/gizlət">
                         <i class="fa-solid fa-triangle-exclamation" style="color:#f87171"></i>
-                        <span class="saha-node-lbl">Qəza (Arxiv)</span>
+                        <span class="saha-node-lbl">🚨 Qəza (Arxiv)</span>
                         <span class="saha-sub-metric">${faults.length}</span>
                     </div>
                     ${faultRows}
@@ -6038,7 +6055,8 @@
             if (m) {
                 const fltHits = m.queryRenderedFeatures(e.point, { layers: ["saha-faults-dot", "saha-faults-ring", "saha-faults-lbl"].filter(l => m.getLayer(l)) });
                 if (fltHits.length && fltHits[0].properties?.id) {
-                    openFaultDetailModal(fltHits[0].properties.id);
+                    if (fltHits[0].properties.archived) openOpticFaultArchiveDetail(fltHits[0].properties.id);
+                    else openFaultDetailModal(fltHits[0].properties.id);
                     return true;
                 }
                 const mftHits = m.queryRenderedFeatures(e.point, { layers: ["saha-mufta-points", "saha-mufta-labels"].filter(l => m.getLayer(l)) });
@@ -6066,7 +6084,8 @@
             // Aktiv optik qəza işarəsinə klik
             const fltHits = m.queryRenderedFeatures(e.point, { layers: ["saha-faults-dot", "saha-faults-ring", "saha-faults-lbl"].filter(l => m.getLayer(l)) });
             if (fltHits.length && fltHits[0].properties?.id) {
-                openFaultDetailModal(fltHits[0].properties.id);
+                if (fltHits[0].properties.archived) openOpticFaultArchiveDetail(fltHits[0].properties.id);
+                else openFaultDetailModal(fltHits[0].properties.id);
                 return true;
             }
             const clHits = m.queryRenderedFeatures(e.point, { layers: ["saha-cluster-dot", "saha-cluster-ring", "saha-cluster-lbl"].filter(l => m.getLayer(l)) });
@@ -6903,8 +6922,8 @@
             }
             return true;
         });
-        if (!myTasks.length) return "";
         const isOpt = roleKey === "optic";
+        if (!myTasks.length && !isOpt) return "";
         const tOpen = !isOpt || store.opticOpen?.tasks !== false;
         const tVis = !isOpt || store.opticVis?.tasks !== false;
         return `<div style="margin-bottom:6px">
@@ -6914,7 +6933,8 @@
                 <span class="saha-node-lbl">📋 Tapşırıqlarım</span>
                 <span class="saha-sub-metric">${myTasks.length}</span>
             </div>
-            ${tOpen ? `<div class="saha-node-items">${myTasks.map(t => `
+            ${tOpen && !myTasks.length ? `<div class="saha-node-items"><div class="saha-tree-empty" style="padding:8px 10px">Açıq tapşırıq yoxdur.</div></div>` : ""}
+            ${tOpen && myTasks.length ? `<div class="saha-node-items">${myTasks.map(t => `
                 <div class="saha-node saha-node-itemrow" data-my-task="${esc(t.id)}" style="border-left:2px solid ${t.priority === "urgent" ? "#ef4444" : "#3b82f6"}">
                     <span>${t.priority === "urgent" ? "🔴" : "📋"}</span>
                     <span class="saha-node-lbl">${esc(t.title)}${t.due_date ? ` (${esc(t.due_date)})` : ""}</span>

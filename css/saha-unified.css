@@ -2455,3 +2455,88 @@ body[data-user-role="optic"] .saha-submode-bar {
 #ahTabs .ah-tab[data-ahtab="pending"].active { background: #d97706 !important; border-color: #fbbf24 !important; color: #fff !important; }
 #ahTabs .ah-tab[data-ahtab]:not(.active) { opacity: 0.72; }
 #ahTabs .ah-tab[data-ahtab]:not(.active):hover { opacity: 1; }
+
+/* ============================================================================
+   IMPECCABLE v2 (2026-12-04) — Qızıl Qayda 1 (üst-üstə düşmə yox) & 5 (blur yox)
+   1) Xəritə üzərində heç bir backdrop-filter qalmır (WebGL xəritə donmasın)
+   2) Sağ seçici (dock-right) xəritə düymələrini (zoom / konum / qatlar) örtmür
+   3) Telefonda sağ/sol seçici aşağıdan yarım panel kimi açılır — xəritə görünür
+   4) HOME tabları telefonda 1 sətir (sürüşən), siyahını və xəritə düymələrini örtmür
+   ============================================================================ */
+html body *,
+html body *::before,
+html body *::after {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+}
+
+/* Blur-suz səthlər: oxunaqlılıq üçün sıx Obsidian fon (Günəş rejiminə toxunmur) */
+body:not(.saha-sun-mode) .ah-tabs,
+body:not(.saha-sun-mode) .admin-home-drawer,
+body:not(.saha-sun-mode) .saha-side {
+    background: rgba(11, 16, 28, 0.96);
+}
+body:not(.saha-sun-mode) .saha-ref-card,
+body:not(.saha-sun-mode) .ah-survey-edit-bar,
+body:not(.saha-sun-mode) .bcg-live-alert,
+body:not(.saha-sun-mode) .saha-side-toggle,
+body:not(.saha-sun-mode) .mm-sel-bar,
+body:not(.saha-sun-mode) .mm-arc-btn,
+body:not(.saha-sun-mode) .mm-place-subbar,
+body:not(.saha-sun-mode) .mm-place-btns,
+body:not(.saha-sun-mode) .mm-coord-wrap {
+    background: rgba(17, 25, 43, 0.96);
+}
+body:not(.saha-sun-mode) .saha-modal-card,
+body:not(.saha-sun-mode) .saha-edit-win {
+    background: var(--imp-s2);
+}
+
+/* Sağ seçici: xəritə düymələri (.toolbar, sağda ~42px) həmişə açıq qalsın */
+@media (min-width: 861px) {
+    .saha-modal-bg.dock-right {
+        padding-right: 64px;
+    }
+}
+
+@media (max-width: 860px) {
+    /* Telefon: sağ/sol seçici = aşağı yarım panel, alt Cancel/OK zolağının üstündə */
+    .saha-modal-bg.dock-right,
+    .saha-modal-bg.dock-left {
+        /* sağda 64px: yerləşdirmə alətləri (.mm-arc-tools); altda ~190px: koordinat + Cancel/OK zolağı */
+        padding: 0 64px calc(190px + env(safe-area-inset-bottom, 0px)) 6px !important;
+        align-items: flex-end !important;
+        justify-content: center !important;
+    }
+    .saha-modal-bg.dock-right .saha-modal-card,
+    .saha-modal-bg.dock-left .saha-modal-card {
+        width: 100% !important;
+        max-width: 560px;
+        max-height: 42vh !important;
+        border-radius: 12px !important;
+        box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.45);
+    }
+
+    /* HOME tabları: 1 sətir, üfüqi sürüşmə; sağda xəritə düymələri üçün yer */
+    .admin-home-top {
+        right: 58px !important;
+    }
+    .ah-tabs {
+        flex-wrap: nowrap !important;
+        overflow-x: auto;
+        overscroll-behavior-x: contain;
+        scrollbar-width: none;
+        max-width: 100%;
+        border-radius: 10px !important;
+        border: 1px solid var(--imp-line-hi) !important;
+    }
+    .ah-tabs::-webkit-scrollbar { display: none; }
+
+    /* Yerləşdirmə alətləri (Nöqtə/Xətt/Mufta/Qəza) alt çip + Cancel/OK zolağının ÜSTÜNDƏ dursun */
+    .mm-arc-tools { bottom: calc(200px + env(safe-area-inset-bottom, 0px)) !important; }
+    .ah-tab { flex: none; }
+
+    body:not(.saha-sun-mode) .mode-rail {
+        background: rgba(11, 16, 28, 0.94) !important;
+    }
+}
