@@ -1583,98 +1583,130 @@
         return out.map(r => ({ range: r.from === r.to ? String(r.from) : `${r.from}-${r.to}`, target: r.target, state: r.state }));
     }
 
+    /* Təkrar istifadə olunan vizual svarka redaktoru: modalda, yeni mufta formasında və "Hazırdır" pəncərəsində */
+    function mountSpliceEditor(host, opts = {}) {
+        let cap = Number(opts.cap) || 24;
+        const fiberMap = {};
+        (Array.isArray(opts.splices) ? opts.splices : []).forEach(sp => {
+            parseFiberList(sp.range, cap).forEach(n => { fiberMap[n] = { target: String(sp.target || "").trim(), state: sp.state === "free" ? "free" : "used" }; });
+        });
+        const suggest = new Set((opts.suggest || []).map(x => String(x || "").trim()).filter(Boolean));
+        Object.values(fiberMap).forEach(f => f.target && f.state === "used" && suggest.add(f.target));
+        let selected = new Set();
+        const listId = `sp2Sug_${Math.random().toString(36).slice(2, 8)}`;
+        host.innerHTML = `
+            <div class="sp2-wrap">
+                <div class="sp2-help">1) Lifləri toxunaraq seçin (və ya modul) · 2) Hara getdiyini yazın · 3) <b>Təyin et</b></div>
+                <div class="sp2-mods"></div>
+                <div class="sp2-grid"></div>
+                <div class="sp2-assign">
+                    <input class="saha-sel sp2-target" list="${listId}" placeholder="Hara gedir? (məs. 34TŞ-002 / Qəbələ istiqaməti)" autocomplete="off">
+                    <datalist id="${listId}"></datalist>
+                    <div class="sp2-actions">
+                        <button type="button" class="saha-foot-btn primary sp2-assign-btn"><i class="fa-solid fa-link"></i> Təyin et</button>
+                        <button type="button" class="saha-foot-btn sp2-reserve-btn" style="color:#4ade80;border-color:rgba(74,222,128,0.45)"><i class="fa-solid fa-box"></i> Ehtiyat</button>
+                        <button type="button" class="saha-foot-btn sp2-unset-btn" style="color:#fca5a5;border-color:rgba(248,113,113,0.4)"><i class="fa-solid fa-eraser"></i> Boşalt</button>
+                    </div>
+                </div>
+                <div class="sp2-summary"></div>
+            </div>`;
+        // Lif şəbəkəsi üçün pəncərəni genişləndir (sağ/sol kənar paneldə deyilsə)
+        try {
+            const card = host.closest(".saha-modal-card");
+            const bg = host.closest(".saha-modal-bg");
+            if (card && bg && !bg.classList.contains("dock-right") && !bg.classList.contains("dock-left")) card.style.width = "min(760px, 98vw)";
+        } catch (_) {}
+        const modsEl = host.querySelector(".sp2-mods");
+        const grid = host.querySelector(".sp2-grid");
+        const sum = host.querySelector(".sp2-summary");
+        const tgtInp = host.querySelector(".sp2-target");
+        const dl = host.querySelector(`#${listId}`);
+        const draw = () => {
+            const modules = Math.ceil(cap / 12);
+            modsEl.innerHTML = Array.from({ length: modules }, (_, m) => `<button type="button" class="sp2-mod" data-sp-mod="${m}">Modul ${m + 1} <small>(${m * 12 + 1}-${Math.min(cap, m * 12 + 12)})</small></button>`).join("")
+                + `<button type="button" class="sp2-mod" data-sp-free-sel="1">Boşları seç</button><button type="button" class="sp2-mod" data-sp-clear-sel="1">Seçimi sil</button>`;
+            let html = "";
+            for (let m = 0; m < modules; m++) {
+                html += `<div class="sp2-modrow"><span class="sp2-modlbl">M${m + 1}</span><div class="sp2-fibers">`;
+                for (let n = m * 12 + 1; n <= Math.min(cap, m * 12 + 12); n++) {
+                    const [cName, cHex] = FIBER_COLORS[(n - 1) % 12];
+                    const f = fiberMap[n];
+                    const st = f ? f.state : "empty";
+                    html += `<button type="button" class="sp2-fiber st-${st} ${selected.has(n) ? "sel" : ""}" data-fiber="${n}" title="Lif ${n} · ${cName}${f ? " → " + esc(f.target || "") : " · boş"}">
+                        <i style="background:${cHex}"></i><b>${n}</b>${f ? `<small>${esc(f.state === "free" ? "Ehtiyat" : (f.target || "✓")).slice(0, 10)}</small>` : ""}
+                    </button>`;
+                }
+                html += `</div></div>`;
+            }
+            grid.innerHTML = html;
+            dl.innerHTML = [...suggest].slice(0, 60).map(x => `<option value="${esc(x)}">`).join("");
+            const used = Object.values(fiberMap).filter(f => f.state === "used").length;
+            const free = Object.values(fiberMap).filter(f => f.state === "free").length;
+            const rows = fibersToSplices(fiberMap, cap);
+            sum.innerHTML = `<div class="sp2-sumhead"><b>Nəticə (FO-${cap})</b><span>${used} aktiv · ${free} ehtiyat · ${cap - used - free} boş${selected.size ? ` · <b style="color:#fbbf24">${selected.size} seçilib</b>` : ""}</span></div>
+                ${rows.length ? rows.map(r => `<div class="sp2-sumrow"><b style="color:${r.state === "free" ? "#4ade80" : "#fbbf24"}">${esc(r.range)} lif</b> → ${esc(r.target || (r.state === "free" ? "Ehtiyat" : "—"))}</div>`).join("") : `<div style="color:#94a3b8;font-size:11.5px">Hələ lif təyin edilməyib (istəyə bağlı).</div>`}`;
+        };
+        host.addEventListener("click", e => {
+            const fb = e.target.closest("[data-fiber]");
+            if (fb) { const n = Number(fb.dataset.fiber); selected.has(n) ? selected.delete(n) : selected.add(n); draw(); return; }
+            const mb = e.target.closest("[data-sp-mod]");
+            if (mb) {
+                const m = Number(mb.dataset.spMod);
+                const ids = []; for (let n = m * 12 + 1; n <= Math.min(cap, m * 12 + 12); n++) ids.push(n);
+                const allSel = ids.every(n => selected.has(n));
+                ids.forEach(n => allSel ? selected.delete(n) : selected.add(n));
+                draw(); return;
+            }
+            if (e.target.closest("[data-sp-free-sel]")) { for (let n = 1; n <= cap; n++) if (!fiberMap[n]) selected.add(n); draw(); return; }
+            if (e.target.closest("[data-sp-clear-sel]")) { selected = new Set(); draw(); return; }
+            const applySel = fn => {
+                if (!selected.size) return notify("Əvvəlcə lif(lər) seçin", "warning");
+                selected.forEach(fn); selected = new Set(); draw();
+            };
+            if (e.target.closest(".sp2-assign-btn")) {
+                const t = tgtInp.value.trim();
+                if (!t) { tgtInp.focus(); return notify("Hara getdiyini yazın (TŞ / istiqamət)", "warning"); }
+                suggest.add(t);
+                applySel(n => { fiberMap[n] = { target: t, state: "used" }; });
+                return;
+            }
+            if (e.target.closest(".sp2-reserve-btn")) return applySel(n => { fiberMap[n] = { target: "Ehtiyat", state: "free" }; });
+            if (e.target.closest(".sp2-unset-btn")) return applySel(n => { delete fiberMap[n]; });
+        });
+        draw();
+        return {
+            getSplices: () => fibersToSplices(fiberMap, cap),
+            hasData: () => Object.keys(fiberMap).length > 0,
+            setCap: newCap => {
+                cap = Number(newCap) || cap;
+                Object.keys(fiberMap).forEach(k => { if (Number(k) > cap) delete fiberMap[k]; });
+                selected = new Set([...selected].filter(n => n <= cap));
+                draw();
+            },
+            addSuggest: arr => { (arr || []).forEach(x => x && suggest.add(String(x).trim())); draw(); }
+        };
+    }
+    function spliceSuggestFor(projectId, extra = []) {
+        const sug = new Set(extra.map(x => String(x || "").trim()).filter(Boolean));
+        store.items.filter(x => (!projectId || x.projectId === projectId) && x.pointLabel).slice(0, 40).forEach(x => sug.add(String(x.pointLabel).trim()));
+        return [...sug];
+    }
+
     function openMuftaSpliceEditorModal(muftaId) {
         const it = store.items.find(x => x.id === muftaId);
         if (!it) return;
         const { text: origNote, meta } = unpackMuftaMeta(it.note);
         const cap = getMuftaCapacity(it.objType);
-        const fiberMap = {};
-        (Array.isArray(meta.splices) ? meta.splices : []).forEach(sp => {
-            parseFiberList(sp.range, cap).forEach(n => { fiberMap[n] = { target: String(sp.target || "").trim(), state: sp.state === "free" ? "free" : "used" }; });
-        });
-        // Təklif siyahısı: bu muftanın keçmiş təyinatları + qidalanan nöqtələr + yaxın TŞ adları
-        const suggest = new Set();
-        Object.values(fiberMap).forEach(f => f.target && suggest.add(f.target));
-        String(meta.fedPoints || it.pointLabel || "").split(/[,;]+/).map(x => x.trim()).filter(Boolean).forEach(x => suggest.add(x));
-        store.items.filter(x => x.projectId === it.projectId && x.pointLabel).slice(0, 40).forEach(x => suggest.add(String(x.pointLabel).trim()));
-        let selected = new Set();
-        const modules = Math.ceil(cap / 12);
-
         openModal(`🧵 Svarka Sxemi · ${it.name} (FO-${cap})`, `
-            <div class="sp2-help">1) Lifləri toxunaraq seçin (və ya modul düyməsi) · 2) Hara getdiyini yazın · 3) <b>Təyin et</b></div>
-            <div class="sp2-mods">
-                ${Array.from({ length: modules }, (_, m) => `<button type="button" class="sp2-mod" data-sp-mod="${m}">Modul ${m + 1} <small>(${m * 12 + 1}-${Math.min(cap, m * 12 + 12)})</small></button>`).join("")}
-                <button type="button" class="sp2-mod" data-sp-free-sel="1" title="Bütün boş lifləri seç">Boşları seç</button>
-                <button type="button" class="sp2-mod" data-sp-clear-sel="1">Seçimi sil</button>
-            </div>
-            <div class="sp2-grid" id="sp2Grid"></div>
-            <div class="sp2-assign">
-                <input class="saha-sel" id="sp2Target" list="sp2Suggest" placeholder="Hara gedir? (məs. 34TŞ-002 / Qəbələ istiqaməti)" autocomplete="off">
-                <datalist id="sp2Suggest">${[...suggest].map(x => `<option value="${esc(x)}">`).join("")}</datalist>
-                <div class="sp2-actions">
-                    <button type="button" class="saha-foot-btn primary" id="sp2Assign"><i class="fa-solid fa-link"></i> Təyin et</button>
-                    <button type="button" class="saha-foot-btn" id="sp2Reserve" style="color:#4ade80;border-color:rgba(74,222,128,0.45)"><i class="fa-solid fa-box"></i> Ehtiyat</button>
-                    <button type="button" class="saha-foot-btn" id="sp2Unset" style="color:#fca5a5;border-color:rgba(248,113,113,0.4)"><i class="fa-solid fa-eraser"></i> Boşalt</button>
-                </div>
-            </div>
-            <div class="sp2-summary" id="sp2Summary"></div>
+            <div id="sp2Host"></div>
             <button type="button" class="saha-foot-btn primary" id="spSaveBtn" style="width:100%;height:42px"><i class="fa-solid fa-floppy-disk"></i> Yadda saxla</button>`, body => {
-            const grid = body.querySelector("#sp2Grid");
-            const sum = body.querySelector("#sp2Summary");
-            const tgtInp = body.querySelector("#sp2Target");
-            const draw = () => {
-                let html = "";
-                for (let m = 0; m < modules; m++) {
-                    html += `<div class="sp2-modrow"><span class="sp2-modlbl">M${m + 1}</span><div class="sp2-fibers">`;
-                    for (let n = m * 12 + 1; n <= Math.min(cap, m * 12 + 12); n++) {
-                        const [cName, cHex] = FIBER_COLORS[(n - 1) % 12];
-                        const f = fiberMap[n];
-                        const st = f ? f.state : "empty";
-                        html += `<button type="button" class="sp2-fiber st-${st} ${selected.has(n) ? "sel" : ""}" data-fiber="${n}" title="Lif ${n} · ${cName}${f ? " → " + esc(f.target || (f.state === "free" ? "Ehtiyat" : "")) : " · boş"}">
-                            <i style="background:${cHex}"></i><b>${n}</b>${f ? `<small>${esc(f.state === "free" ? "Ehtiyat" : (f.target || "✓")).slice(0, 10)}</small>` : ""}
-                        </button>`;
-                    }
-                    html += `</div></div>`;
-                }
-                grid.innerHTML = html;
-                const used = Object.values(fiberMap).filter(f => f.state === "used").length;
-                const free = Object.values(fiberMap).filter(f => f.state === "free").length;
-                const rows = fibersToSplices(fiberMap, cap);
-                sum.innerHTML = `<div class="sp2-sumhead"><b>Nəticə</b><span>${used} aktiv · ${free} ehtiyat · ${cap - used - free} boş${selected.size ? ` · <b style="color:#fbbf24">${selected.size} seçilib</b>` : ""}</span></div>
-                    ${rows.length ? rows.map(r => `<div class="sp2-sumrow"><b style="color:${r.state === "free" ? "#4ade80" : "#fbbf24"}">${esc(r.range)} lif</b> → ${esc(r.target || (r.state === "free" ? "Ehtiyat" : "—"))}</div>`).join("") : `<div style="color:#94a3b8;font-size:11.5px">Hələ lif təyin edilməyib.</div>`}`;
-            };
-            draw();
-            grid.addEventListener("click", e => {
-                const b = e.target.closest("[data-fiber]");
-                if (!b) return;
-                const n = Number(b.dataset.fiber);
-                if (selected.has(n)) selected.delete(n); else selected.add(n);
-                draw();
+            const ed = mountSpliceEditor(body.querySelector("#sp2Host"), {
+                cap,
+                splices: meta.splices,
+                suggest: spliceSuggestFor(it.projectId, String(meta.fedPoints || it.pointLabel || "").split(/[,;]+/))
             });
-            body.querySelectorAll("[data-sp-mod]").forEach(btn => btn.onclick = () => {
-                const m = Number(btn.dataset.spMod);
-                const ids = []; for (let n = m * 12 + 1; n <= Math.min(cap, m * 12 + 12); n++) ids.push(n);
-                const allSel = ids.every(n => selected.has(n));
-                ids.forEach(n => allSel ? selected.delete(n) : selected.add(n));
-                draw();
-            });
-            body.querySelector("[data-sp-free-sel]").onclick = () => { for (let n = 1; n <= cap; n++) if (!fiberMap[n]) selected.add(n); draw(); };
-            body.querySelector("[data-sp-clear-sel]").onclick = () => { selected = new Set(); draw(); };
-            const applySel = (fn) => {
-                if (!selected.size) return notify("Əvvəlcə lif(lər) seçin", "warning");
-                selected.forEach(fn);
-                selected = new Set();
-                draw();
-            };
-            body.querySelector("#sp2Assign").onclick = () => {
-                const t = tgtInp.value.trim();
-                if (!t) { tgtInp.focus(); return notify("Hara getdiyini yazın (TŞ / istiqamət)", "warning"); }
-                applySel(n => { fiberMap[n] = { target: t, state: "used" }; });
-            };
-            body.querySelector("#sp2Reserve").onclick = () => applySel(n => { fiberMap[n] = { target: "Ehtiyat", state: "free" }; });
-            body.querySelector("#sp2Unset").onclick = () => applySel(n => { delete fiberMap[n]; });
             body.querySelector("#spSaveBtn").onclick = () => {
-                const clean = fibersToSplices(fiberMap, cap);
+                const clean = ed.getSplices();
                 const updatedNote = packMuftaMeta(origNote, { ...meta, splices: clean });
                 it.note = updatedNote;
                 if (it.fromDb) syncDbUpdate(it.id, { note: updatedNote });
@@ -1697,23 +1729,20 @@
                 Yenidən konum atmağa ehtiyac yoxdur — mövcud GPS nöqtəsində tamamlanmış (BCG △) kimi qeyd olunacaq.
             </div>
             <div class="saha-field"><span>Kimə təhvil verildi (istəyə bağlı)</span><input class="saha-sel" id="mcHanded" value="${esc(it.handedTo || "")}" placeholder="Məs. Əli / Briqada 2"></div>
-            <div class="saha-field"><span>🧵 Lif / Svarka qeydi (FO-${cap} — istəyə bağlı)</span><input class="saha-sel" id="mcSpliceQuick" placeholder="Məs. 1-4: 34TŞ-002; 5-8: 34TŞ-005; 9-12: Ehtiyat"></div>
+            <div class="saha-field"><span>🧵 Svarka sxemi (FO-${cap} — istəyə bağlı)</span><div id="mcSpliceHost"></div></div>
             <div class="saha-field"><span>Foto — svarka / qapalı foto (istəyə bağlı)</span><input type="file" id="mcPhotos" accept="image/*" multiple style="font-size:11.5px;color:#cbd5e1"></div>
             <div class="saha-field"><span>Qeyd (istəyə bağlı)</span><input class="saha-sel" id="mcNote" placeholder="Əlavə qaynaq qeydi"></div>
             <button class="saha-foot-btn primary" id="mcConfirmBtn" style="width:100%"><i class="fa-solid fa-check-double"></i> ✓ Təsdiqlə — Hazırdır</button>`, body => {
+            const mcSplice = mountSpliceEditor(body.querySelector("#mcSpliceHost"), {
+                cap, splices: meta.splices,
+                suggest: spliceSuggestFor(it.projectId, String(meta.fedPoints || it.pointLabel || "").split(/[,;]+/))
+            });
             body.querySelector("#mcConfirmBtn").onclick = async () => {
                 const btn = body.querySelector("#mcConfirmBtn");
                 btn.disabled = true; btn.textContent = "Yenilənir...";
                 const handedTo = body.querySelector("#mcHanded").value.trim();
                 const doneNote = body.querySelector("#mcNote").value.trim();
-                const quickSp = body.querySelector("#mcSpliceQuick").value.trim();
-                const parsedSplices = quickSp ? quickSp.split(/[;\n]+/).map(s => {
-                    const parts = s.split(/[:→=]/);
-                    const range = (parts[0] || "").replace(/lif/i, "").trim();
-                    const target = (parts.slice(1).join(":") || "").trim();
-                    const state = /ehtiyat|boş|free/i.test(target) ? "free" : "used";
-                    return { range, target, state };
-                }).filter(x => x.range || x.target) : (meta.splices || []);
+                const parsedSplices = mcSplice.getSplices();
                 const newPhotos = await uploadPhotosList(body.querySelector("#mcPhotos").files, "optic-mufta");
                 const mergedPhotos = [...normalizePhotoUrls(it.photoUrls), ...newPhotos];
                 const nowIso = new Date().toISOString();
@@ -4251,9 +4280,14 @@
             </div>
             ${subChipsHtml ? `<div class="saha-field"><span>Hansı nöqtələr qidalanır (seçin)</span><div style="display:flex;flex-wrap:wrap;gap:4px;max-height:84px;overflow-y:auto">${subChipsHtml}</div></div>` : ""}
             <div class="saha-field"><span>Qidalanan nöqtələr (əllə əlavə)</span><input class="saha-sel" id="fmFedManual" placeholder="Məs. 34TŞ-002, 34TŞ-005"></div>
-            <div class="saha-field"><span>🧵 Lif / Svarka sxemi (istəyə bağlı)</span><input class="saha-sel" id="fmSpliceQuick" placeholder="Məs. 1-4: 34TŞ-002; 5-8: 34TŞ-005; 9-12: Ehtiyat"></div>
+            <div class="saha-field"><span>🧵 Svarka sxemi (istəyə bağlı)</span><div id="fmSpliceHost"></div></div>
             <div class="saha-field"><span>Əlavə qeyd</span><input class="saha-sel" id="fmNote" placeholder="Məs. 8m dirəkdə 20m ehtiyat kabel saxlanılıb"></div>
             <button class="saha-foot-btn warn-btn" id="fmSendBtn" style="width:100%"><i class="fa-solid fa-paper-plane"></i> Göndər (Optikçi üçün — Gözləyir)</button>`, body => {
+            const fmSplice = mountSpliceEditor(body.querySelector("#fmSpliceHost"), {
+                cap: getMuftaCapacity(body.querySelector("#fmKind").value),
+                suggest: spliceSuggestFor(prj?.id, allSubs.map(s => s.label))
+            });
+            body.querySelector("#fmKind").addEventListener("change", e => fmSplice.setCap(getMuftaCapacity(e.target.value)));
             body.querySelector("#fmSendBtn").onclick = async () => {
                 if (!assertInsideAzerbaijan("point", coords).ok) return;
                 const btn = body.querySelector("#fmSendBtn");
@@ -4263,7 +4297,7 @@
                 const picked = Array.from(body.querySelectorAll(".fm-sub-cb:checked")).map(c => c.value);
                 const manual = body.querySelector("#fmFedManual").value.trim();
                 const fedPoints = [...picked, ...(manual ? [manual] : [])].join(", ");
-                const splices = parseQuickSplices(body.querySelector("#fmSpliceQuick").value);
+                const splices = fmSplice.getSplices();
                 const rawNote = body.querySelector("#fmNote").value.trim();
                 const nowIso = new Date().toISOString();
                 const packedNote = packMuftaMeta(rawNote, {
@@ -4345,10 +4379,15 @@
                 </select>
             </div>
             <div class="saha-field"><span>Kimə təhvil verildi</span><input class="saha-sel" id="omHanded" placeholder="Məs. Əli / Briqada 2"></div>
-            <div class="saha-field"><span>🧵 Lif / Svarka sxemi (istəyə bağlı)</span><input class="saha-sel" id="omSpliceQuick" placeholder="Məs. 1-4: 34TŞ-002; 5-8: 34TŞ-005; 9-12: Ehtiyat"></div>
+            <div class="saha-field"><span>🧵 Svarka sxemi (istəyə bağlı)</span><div id="omSpliceHost"></div></div>
             <div class="saha-field"><span>Foto əlavə et</span><input type="file" id="omPhoto" accept="image/*" multiple style="font-size:11.5px;color:#cbd5e1"></div>
             <div class="saha-field"><span>Qeyd</span><input class="saha-sel" id="omNote" placeholder="Əlavə qaynaq qeydi"></div>
             <button class="saha-foot-btn primary" id="omSendBtn" style="width:100%"><i class="fa-solid fa-check"></i> HOME-a Göndər (Təsdiqsiz)</button>`, body => {
+            const omSplice = mountSpliceEditor(body.querySelector("#omSpliceHost"), {
+                cap: getMuftaCapacity(body.querySelector("#omKind").value),
+                suggest: spliceSuggestFor(null, sub ? [sub.label] : [])
+            });
+            body.querySelector("#omKind").addEventListener("change", e => omSplice.setCap(getMuftaCapacity(e.target.value)));
             body.querySelector("#omSendBtn").onclick = async () => {
                 if (!assertInsideAzerbaijan("point", coords).ok) return;
                 const btn = body.querySelector("#omSendBtn");
@@ -4356,7 +4395,7 @@
                 const kind = body.querySelector("#omKind").value;
                 const owner = body.querySelector("#omOwner").value;
                 const handedTo = body.querySelector("#omHanded").value.trim();
-                const splices = parseQuickSplices(body.querySelector("#omSpliceQuick").value);
+                const splices = omSplice.getSplices();
                 const rawNote = body.querySelector("#omNote").value.trim();
                 const nowIso = new Date().toISOString();
                 const note = packMuftaMeta(rawNote, {
