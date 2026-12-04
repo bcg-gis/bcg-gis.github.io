@@ -2115,21 +2115,21 @@ body:not(.saha-sun-mode) .mode-rail-btn[data-workspace-mode="admin_home"].active
     color: #93c5fd;
 }
 body:not(.saha-sun-mode) .ah-tabs {
-    background: var(--imp-s1);
-    backdrop-filter: blur(18px) saturate(125%);
-    -webkit-backdrop-filter: blur(18px) saturate(125%);
+    background: rgba(11, 16, 28, 0.96);
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
     border-color: var(--imp-line);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.38);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.42);
     gap: 4px;
     padding: 5px 8px;
 }
 body:not(.saha-sun-mode) .admin-home-drawer,
 body:not(.saha-sun-mode) .saha-side {
-    background: var(--imp-s1);
-    backdrop-filter: blur(18px) saturate(125%);
-    -webkit-backdrop-filter: blur(18px) saturate(125%);
+    background: rgba(11, 16, 28, 0.95);
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
     border-color: var(--imp-line);
-    box-shadow: 10px 0 30px rgba(0, 0, 0, 0.42);
+    box-shadow: 8px 0 26px rgba(0, 0, 0, 0.45);
 }
 body:not(.saha-sun-mode) .saha-side-top,
 body:not(.saha-sun-mode) .saha-picker-box {
@@ -2496,3 +2496,7 @@ body.saha-sun-mode .optic-rm-pill {
 #optTabs .ah-tab[data-opttab="tasks"].active   { background: #2563eb !important; border-color: #60a5fa !important; }
 #optTabs .ah-tab[data-opttab]:not(.active) { opacity: 0.62; }
 #optTabs .ah-tab[data-opttab]:not(.active):hover { opacity: 1; }
+/* HOME çoxlu-seçim tabları: 2-3 bölmə eyni anda seçiləndə rənglə aydın fərqlənsin */
+#ahTabs .ah-tab[data-ahtab="pending"].active { background: #d97706 !important; border-color: #fbbf24 !important; color: #fff !important; }
+#ahTabs .ah-tab[data-ahtab]:not(.active) { opacity: 0.72; }
+#ahTabs .ah-tab[data-ahtab]:not(.active):hover { opacity: 1; }

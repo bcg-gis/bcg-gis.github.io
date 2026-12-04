@@ -572,7 +572,7 @@
         }
         if (!m.isStyleLoaded?.() && !m.getStyle?.()) return false;
         const addSrc = id => { if (!m.getSource(id)) m.addSource(id, { type: "geojson", data: { type: "FeatureCollection", features: [] } }); };
-        ["saha-polys-src", "saha-lines-src", "saha-pts-src", "saha-lbls-src", "saha-mufta-pts-src", "saha-mufta-lbls-src", "saha-cluster-src", "saha-home-cluster-src", "saha-faults-src", "saha-faults-line-src", "saha-repair-src", "saha-ref-polys-src", "saha-ref-lines-src", "saha-ref-pts-src", "saha-ref-lbls-src", "saha-draft-src", "saha-verts-src", "saha-target-src", "saha-myloc-src"].forEach(addSrc);
+        ["saha-polys-src", "saha-lines-src", "saha-pts-src", "saha-lbls-src", "saha-mufta-pts-src", "saha-mufta-lbls-src", "saha-cluster-src", "saha-home-cluster-src", "saha-faults-src", "saha-faults-line-src", "saha-repair-src", "saha-permits-src", "saha-tasks-src", "saha-ref-polys-src", "saha-ref-lines-src", "saha-ref-pts-src", "saha-ref-lbls-src", "saha-draft-src", "saha-verts-src", "saha-target-src", "saha-myloc-src"].forEach(addSrc);
 
         const addLyr = def => { if (!m.getLayer(def.id)) m.addLayer(def); };
         const DETAIL_MIN_ZOOM = 14.2;
@@ -632,6 +632,14 @@
         addLyr({ id: "saha-repair-dot", type: "circle", source: "saha-repair-src", paint: { "circle-radius": 6.5, "circle-color": ["case", ["==", ["get", "probType"], "Enerji"], "#ec4899", "#a855f7"], "circle-stroke-width": 2.2, "circle-stroke-color": "#ffffff" } });
         addLyr({ id: "saha-repair-lbl", type: "symbol", source: "saha-repair-src", minzoom: 10, layout: { "icon-image": ["get", "lblImg"], "icon-offset": [0, -24], "icon-allow-overlap": true } });
 
+        // HOME → İcazə nöqtələri (qızılı-sarı #f59e0b) və Tapşırıq nöqtələri (göy #3b82f6)
+        addLyr({ id: "saha-permits-ring", type: "circle", source: "saha-permits-src", paint: { "circle-radius": 13, "circle-color": "rgba(245, 158, 11, 0.22)", "circle-stroke-width": 2.2, "circle-stroke-color": "#fbbf24" } });
+        addLyr({ id: "saha-permits-dot", type: "circle", source: "saha-permits-src", paint: { "circle-radius": 6, "circle-color": "#f59e0b", "circle-stroke-width": 2, "circle-stroke-color": "#ffffff" } });
+        addLyr({ id: "saha-permits-lbl", type: "symbol", source: "saha-permits-src", minzoom: 10, layout: { "icon-image": ["get", "lblImg"], "icon-offset": [0, -22], "icon-allow-overlap": true } });
+        addLyr({ id: "saha-tasks-ring", type: "circle", source: "saha-tasks-src", paint: { "circle-radius": 13, "circle-color": "rgba(59, 130, 246, 0.22)", "circle-stroke-width": 2.2, "circle-stroke-color": "#60a5fa" } });
+        addLyr({ id: "saha-tasks-dot", type: "circle", source: "saha-tasks-src", paint: { "circle-radius": 6, "circle-color": "#3b82f6", "circle-stroke-width": 2, "circle-stroke-color": "#ffffff" } });
+        addLyr({ id: "saha-tasks-lbl", type: "symbol", source: "saha-tasks-src", minzoom: 10, layout: { "icon-image": ["get", "lblImg"], "icon-offset": [0, -22], "icon-allow-overlap": true } });
+
         // İlkin Sxem (Yalnız Baxış / Read-Only) — İcra xətlərindən vizual fərqlənən yarı-şəffaf firuzəyi qırıq-qırıq stil
         addLyr({ id: "saha-ref-polys-fill", type: "fill", source: "saha-ref-polys-src", paint: { "fill-color": "#22d3ee", "fill-opacity": 0.14 } });
         addLyr({ id: "saha-ref-polys-line", type: "line", source: "saha-ref-polys-src", paint: { "line-color": "#22d3ee", "line-width": 2, "line-dasharray": [2.2, 1.5], "line-opacity": 0.8 } });
@@ -671,7 +679,10 @@
         const isOptic = rbac().getRole() === "optic";
         const isFieldRole = rbac().getRole() === "field";
         const isSurveyDraftMode = rt.mode === "field" && rt.sahaSubmode === "survey" && rbac().can("viewSurvey");
-        const isHomeSurveyTab = isHome && activeAdminHomeTab === "surveys" && rbac().can("viewSurvey");
+        const isHomeSurveyTab = isHome && activeHomeTabs.has("surveys") && rbac().can("viewSurvey");
+        const isHomeProjTab = isHome && activeHomeTabs.has("projects");
+        const isHomePendTab = isHome && activeHomeTabs.has("pending");
+        const isHomeDailyTab = isHome && activeHomeTabs.has("daily");
         const visProjIds = new Set(store.projects.filter(p => p.visible !== false && p.pmoId !== "optic_mufta" && p.name !== "Optik Muftalar").map(p => p.id));
         const pts = [], lbls = [], muftaPts = [], muftaLbls = [], lines = [], polys = [];
         const refPts = [], refLbls = [], refLines = [], refPolys = [];
@@ -723,22 +734,23 @@
                 if (it.visible === false) return;
                 pushObjToArrays(it, pts, lbls, lines, polys);
             });
-        } else if (isHomeSurveyTab) {
-            // HOME → 📁 NÖQTƏ TƏYİNİ: 3-səviyyəli checkbox (Layihə → Nöqtə → Alt-qovluq) filtri ilə göstər
-            const visMap = store.surveyVis || { proj: {}, sub: {} };
-            (store.surveys || []).forEach(sv => {
-                if (!sv || sv.visible === false) return;
-                const pTitle = sv.project_title || "Ümumi";
-                if (visMap.proj && visMap.proj[pTitle] === false) return;
-                (sv.items || []).forEach(it => {
-                    if (!it || it.visible === false) return;
-                    const subName = resolveSubGroup(it.objType, it.owner);
-                    if (visMap.sub && visMap.sub[`${sv.id}||${subName}`] === false) return;
-                    pushObjToArrays(it, pts, lbls, lines, polys);
-                });
-            });
         } else {
-            const showInventoryOnMap = !isHome || activeAdminHomeTab === "projects" || activeAdminHomeTab === "pending";
+            if (isHomeSurveyTab) {
+                // HOME → 📁 NÖQTƏ TƏYİNİ: 3-səviyyəli checkbox (Layihə → Nöqtə → Alt-qovluq) filtri ilə göstər
+                const visMap = store.surveyVis || { proj: {}, sub: {} };
+                (store.surveys || []).forEach(sv => {
+                    if (!sv || sv.visible === false) return;
+                    const pTitle = sv.project_title || "Ümumi";
+                    if (visMap.proj && visMap.proj[pTitle] === false) return;
+                    (sv.items || []).forEach(it => {
+                        if (!it || it.visible === false) return;
+                        const subName = resolveSubGroup(it.objType, it.owner);
+                        if (visMap.sub && visMap.sub[`${sv.id}||${subName}`] === false) return;
+                        pushObjToArrays(it, pts, lbls, lines, polys);
+                    });
+                });
+            }
+            const showInventoryOnMap = !isHome || isHomeProjTab || isHomePendTab;
             if (showInventoryOnMap) {
                 store.items.forEach(it => {
                     const isMuftaItem = /^mufta/i.test(it.objType || "") || it.sourceRole === "optic";
@@ -752,11 +764,13 @@
                     } else if (isFieldRole) {
                         if (it.sourceRole === "optic" || !visProjIds.has(it.projectId)) return;
                     } else if (isHome) {
-                        if (activeAdminHomeTab === "projects") {
-                            if (!isMuftaItem && it.approvalStatus !== "map_ok" && !it.verified) return;
-                            if (!isMuftaItem && !visProjIds.has(it.projectId)) return;
-                        } else if (activeAdminHomeTab === "pending") {
-                            if (isMuftaItem || it.approvalStatus === "map_ok" || it.verified) return;
+                        const isApproved = it.approvalStatus === "map_ok" || it.verified;
+                        if (isMuftaItem) {
+                            if (!isHomeProjTab) return;
+                        } else if (isApproved) {
+                            if (!isHomeProjTab || !visProjIds.has(it.projectId)) return;
+                        } else {
+                            if (!isHomePendTab) return;
                         }
                     } else {
                         if (!visProjIds.has(it.projectId)) return;
@@ -935,7 +949,7 @@
         m.getSource("saha-target-src").setData({ type: "FeatureCollection", features: targetFeats });
 
         // Aktiv optik qəzalar: HOME Qəza tabında və Optikçidə Qəzalar tabı seçili olanda (yalnız Azərbaycan/RM daxili!)
-        const showActiveFaults = (isHome && activeAdminHomeTab === "daily") || (isOptic && rt.mode === "field" && activeOpticTabs.has("faults"));
+        const showActiveFaults = isHomeDailyTab || (isOptic && rt.mode === "field" && activeOpticTabs.has("faults"));
         const activeFltList = showActiveFaults
             ? (store.faults || []).filter(f => f && f.status === "active" && Number.isFinite(Number(f.lat)) && Number.isFinite(Number(f.lng)) && isPointInsideAzDisplay(Number(f.lng), Number(f.lat)) && (!isOptic || opticCanSeeCoord(Number(f.lng), Number(f.lat))))
             : [];
@@ -990,6 +1004,37 @@
                 };
             }) : [];
         m.getSource("saha-repair-src")?.setData({ type: "FeatureCollection", features: repairFeats });
+
+        // HOME → İcazə nöqtələri xəritədə (🚧)
+        const showPermitsMap = isHome && store.homeVis?.permits !== false;
+        const permitFeats = showPermitsMap ? (store.permits || [])
+            .filter(p => p && p.status !== "closed" && Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lng)) && isPointInsideAzDisplay(Number(p.lng), Number(p.lat)))
+            .map(p => ({
+                type: "Feature",
+                geometry: { type: "Point", coordinates: [Number(p.lng), Number(p.lat)] },
+                properties: { id: p.id, lblImg: ensureLabelImg(`prm_${p.id}`, `🚧 ${p.project_title || "İcazə"} (${p.authority || ""})`) }
+            })) : [];
+        m.getSource("saha-permits-src")?.setData({ type: "FeatureCollection", features: permitFeats });
+
+        // HOME & Optikçi → Tapşırıq nöqtələri xəritədə (📋)
+        const showTasksMap = (isHome && store.homeVis?.tasks !== false) || (isOptic && rt.mode === "field" && activeOpticTabs.has("tasks"));
+        const taskFeats = showTasksMap ? (store.tasks || [])
+            .filter(t => {
+                if (!t || t.target_role === "repair" || t.status === "done") return false;
+                if (!Number.isFinite(Number(t.lat)) || !Number.isFinite(Number(t.lng))) return false;
+                if (!isPointInsideAzDisplay(Number(t.lng), Number(t.lat))) return false;
+                if (isOptic) {
+                    if (t.target_role !== "optic") return false;
+                    if (!opticCanSeeCoord(Number(t.lng), Number(t.lat))) return false;
+                }
+                return true;
+            })
+            .map(t => ({
+                type: "Feature",
+                geometry: { type: "Point", coordinates: [Number(t.lng), Number(t.lat)] },
+                properties: { id: t.id, lblImg: ensureLabelImg(`tsk_${t.id}`, `📋 ${t.title || "Tapşırıq"}`) }
+            })) : [];
+        m.getSource("saha-tasks-src")?.setData({ type: "FeatureCollection", features: taskFeats });
 
         // My GPS
         m.getSource("saha-myloc-src").setData({ type: "FeatureCollection", features: rt.myLoc ? [{ type: "Feature", geometry: { type: "Point", coordinates: [rt.myLoc.lng, rt.myLoc.lat] }, properties: {} }] : [] });
@@ -4590,7 +4635,8 @@
        7C) HOME İNVENTAR — CANLI XƏRİTƏ + SAHƏ / MUFTA / QƏZA + BİTMİŞ STATUS LAYİHƏLƏRİ
        ======================================================================== */
     let activeAdminHomeTab = "projects";
-    const activeOpticTabs = new Set(["waiting"]); // çoxlu seçim: waiting | done | faults | repairs | tasks
+    const activeHomeTabs = new Set(["projects"]); // HOME çoxlu seçim: projects | pending | daily | surveys
+    const activeOpticTabs = new Set(["waiting"]); // Optikçi çoxlu seçim: waiting | done | faults | repairs | tasks
 
     function getCompletedStatusProjects() {
         const live = (window.state && Array.isArray(window.state.projects)) ? window.state.projects : [];
@@ -4988,7 +5034,7 @@
         const dailyTabEl = document.querySelector('#ahTabs .ah-tab[data-ahtab="daily"]');
         if (dailyTabEl) dailyTabEl.classList.toggle("has-new-done", unseenResolved.length > 0);
 
-        document.querySelectorAll("#ahTabs .ah-tab[data-ahtab]").forEach(t => t.classList.toggle("active", t.dataset.ahtab === activeAdminHomeTab));
+        document.querySelectorAll("#ahTabs .ah-tab[data-ahtab]").forEach(t => t.classList.toggle("active", activeHomeTabs.has(t.dataset.ahtab)));
 
         if (activeAdminHomeTab === "projects") {
             store.homeOpen = store.homeOpen || { mufta: true, allLines: false, prj: {}, pt: {}, sub: {} };
@@ -6158,10 +6204,21 @@
         document.getElementById("ahDrawerToggle").onclick = () => document.getElementById("adminHomeDrawer")?.classList.toggle("collapsed");
         document.querySelectorAll("#ahTabs .ah-tab[data-ahtab]").forEach(btn => {
             btn.onclick = () => {
-                activeAdminHomeTab = btn.dataset.ahtab;
+                const k = btn.dataset.ahtab;
+                if (activeHomeTabs.has(k) && activeHomeTabs.size > 1) {
+                    activeHomeTabs.delete(k);
+                    if (activeAdminHomeTab === k) activeAdminHomeTab = Array.from(activeHomeTabs)[0];
+                } else {
+                    activeHomeTabs.add(k);
+                    activeAdminHomeTab = k;
+                }
+                // 0ms ani rəng dəyişikliyi
+                document.querySelectorAll("#ahTabs .ah-tab[data-ahtab]").forEach(t => t.classList.toggle("active", activeHomeTabs.has(t.dataset.ahtab)));
                 document.getElementById("adminHomeDrawer")?.classList.remove("collapsed");
-                renderAdminHome();
-                pullSupabaseFieldData();
+                requestAnimationFrame(() => {
+                    renderAdminHome();
+                    refreshMap();
+                });
             };
         });
         document.getElementById("ahRefreshBtn").onclick = () => {
@@ -6353,6 +6410,12 @@
         m.on("click", "saha-repair-dot", () => { if (rbac().can("viewHome")) openRepairsModal(); });
         m.on("mouseenter", "saha-repair-dot", () => { m.getCanvas().style.cursor = "pointer"; });
         m.on("mouseleave", "saha-repair-dot", () => { if (!rt.draggingVert) m.getCanvas().style.cursor = ""; });
+        m.on("click", "saha-permits-dot", () => { if (rbac().can("viewHome")) openPermitsModal(); });
+        m.on("mouseenter", "saha-permits-dot", () => { m.getCanvas().style.cursor = "pointer"; });
+        m.on("mouseleave", "saha-permits-dot", () => { if (!rt.draggingVert) m.getCanvas().style.cursor = ""; });
+        m.on("click", "saha-tasks-dot", () => { if (rbac().can("viewHome")) openTasksModal(); });
+        m.on("mouseenter", "saha-tasks-dot", () => { m.getCanvas().style.cursor = "pointer"; });
+        m.on("mouseleave", "saha-tasks-dot", () => { if (!rt.draggingVert) m.getCanvas().style.cursor = ""; });
 
         // Xəritədə nöqtə və xətt təpələrini sürüşdürmə (Mouse + Touch — Sahə və Admin HOME Nöqtə Təyini)
         const startDrag = e => {
@@ -7095,6 +7158,7 @@
             body.querySelector("#pmSaveBtn")?.addEventListener("click", () => {
                 const project_title = body.querySelector("#pmProj").value.trim();
                 if (!project_title) return notify("Layihə adını daxil edin", "warning");
+                const center = window.map ? window.map.getCenter() : null;
                 const row = {
                     id: uid("prm"),
                     project_title,
@@ -7105,6 +7169,8 @@
                     permit_no: body.querySelector("#pmNo").value.trim(),
                     expiry_date: body.querySelector("#pmExp").value || "",
                     note: body.querySelector("#pmNote").value.trim(),
+                    lat: center ? Number(center.lat.toFixed(6)) : null,
+                    lng: center ? Number(center.lng.toFixed(6)) : null,
                     created_by: rbac().getUserEmail(),
                     created_by_name: rbac().getUserName(),
                     created_at: new Date().toISOString()
@@ -7112,7 +7178,7 @@
                 store.permits = [row, ...(store.permits || [])];
                 getDbApi()?.upsertWorkPermit?.(row).then(() => { row.fromDb = true; }).catch(() => {});
                 logAudit("permit_add", "permit", row.id, `İcazə əlavə edildi: ${project_title} (${row.authority})`);
-                saveStore(); updateHomeToolDots();
+                saveStore(); updateHomeToolDots(); refreshMap();
                 notify("🚧 İcazə qeydi saxlandı!", "success");
                 showForm = false;
                 drawPermits(body);
@@ -7476,9 +7542,13 @@
                 const k = btn.dataset.opttab || "waiting";
                 if (activeOpticTabs.has(k)) activeOpticTabs.delete(k);
                 else activeOpticTabs.add(k);
+                // 0ms ani rəng dəyişikliyi (donmadan!)
+                btn.classList.toggle("active", activeOpticTabs.has(k));
                 if (activeOpticTabs.size > 0) setSideOpen(true);
-                renderLeftTree();
-                refreshMap();
+                requestAnimationFrame(() => {
+                    renderLeftTree();
+                    refreshMap();
+                });
             });
         });
         window.addEventListener("bcg-az-border-loaded", () => {
