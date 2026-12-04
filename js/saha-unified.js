@@ -1298,13 +1298,13 @@
                     <span class="ah-sep" aria-hidden="true"></span>
                     <button class="ah-tab active" data-ahtab="projects"><i class="fa-solid fa-database"></i> Baza <span class="ah-cnt" id="ahCntProj">0</span></button>
                     <button class="ah-tab" data-ahtab="pending"><i class="fa-solid fa-clipboard-check" style="color:#fbbf24"></i> Təsdiq <span class="ah-cnt" id="ahCntPend">0</span></button>
-                    <button class="ah-tab" data-ahtab="daily"><i class="fa-solid fa-triangle-exclamation" style="color:#fca5a5"></i> Qəza / Gündəlik <span class="ah-cnt" id="ahCntFault">0</span></button>
-                    <button class="ah-tab" data-ahtab="surveys" id="ahTabSurveys"><i class="fa-solid fa-compass-drafting" style="color:#38bdf8"></i> Nöqtə Təyini <span class="ah-cnt" id="ahCntSurvey">0</span></button>
+                    <button class="ah-tab" data-ahtab="daily"><i class="fa-solid fa-triangle-exclamation" style="color:#fca5a5"></i> <span class="ah-lbl">Qəza / Gündəlik</span> <span class="ah-cnt" id="ahCntFault">0</span></button>
+                    <button class="ah-tab" data-ahtab="surveys" id="ahTabSurveys"><i class="fa-solid fa-compass-drafting" style="color:#38bdf8"></i> <span class="ah-lbl">Nöqtə Təyini</span> <span class="ah-cnt" id="ahCntSurvey">0</span></button>
                     <span class="ah-sep" aria-hidden="true"></span>
-                    <button class="ah-tab" id="ahOpenTasksBtn" title="Sahə və Optikçi iş tapşırıqları"><i class="fa-solid fa-list-check" style="color:#c084fc"></i> Tapşırıq <span class="ah-cnt" id="ahTasksDot" hidden>0</span></button>
-                    <button class="ah-tab" id="ahOpenPermitsBtn" title="Qazıntı / Bələdiyyə / Azərişıq icazələri"><i class="fa-solid fa-road-barrier" style="color:#fbbf24"></i> İcazə <span class="ah-cnt" id="ahPermitsDot" hidden>0</span></button>
-                    <button class="ah-tab" id="ahOpenRepairsBtn" title="Təmir-Bərpa gündəlik nöqtələr (Optik / Enerji)"><i class="fa-solid fa-screwdriver-wrench" style="color:#d946ef"></i> Təmir-Bərpa <span class="ah-cnt" id="ahRepairsDot" hidden>0</span></button>
-                    <button class="ah-tab gps-vehicles-btn" id="ahGpsVehiclesBtn" hidden title="Maşınların canlı GPS mövqeyini xəritədə göstər/gizlət"><i class="fa-solid fa-car-side"></i> <span>Maşınlar</span> <span class="ah-cnt" id="gpsVehiclesCount" hidden>0</span></button>
+                    <button class="ah-tab" id="ahOpenTasksBtn" title="Sahə və Optikçi iş tapşırıqları"><i class="fa-solid fa-list-check" style="color:#c084fc"></i> <span class="ah-lbl ah-lbl2">Tapşırıq</span> <span class="ah-cnt" id="ahTasksDot" hidden>0</span></button>
+                    <button class="ah-tab" id="ahOpenPermitsBtn" title="Qazıntı / Bələdiyyə / Azərişıq icazələri"><i class="fa-solid fa-road-barrier" style="color:#fbbf24"></i> <span class="ah-lbl ah-lbl2">İcazə</span> <span class="ah-cnt" id="ahPermitsDot" hidden>0</span></button>
+                    <button class="ah-tab" id="ahOpenRepairsBtn" title="Təmir-Bərpa gündəlik nöqtələr (Optik / Enerji)"><i class="fa-solid fa-screwdriver-wrench" style="color:#d946ef"></i> <span class="ah-lbl ah-lbl2">Təmir-Bərpa</span> <span class="ah-cnt" id="ahRepairsDot" hidden>0</span></button>
+                    <button class="ah-tab gps-vehicles-btn" id="ahGpsVehiclesBtn" hidden title="Maşınların canlı GPS mövqeyini xəritədə göstər/gizlət"><i class="fa-solid fa-car-side"></i> <span class="ah-lbl ah-lbl2">Maşınlar</span> <span class="ah-cnt" id="gpsVehiclesCount" hidden>0</span></button>
                     <span class="ah-sep" aria-hidden="true"></span>
                     <button class="ah-tab" id="ahSearchBtn" title="Qlobal axtarış (Ctrl+K)"><i class="fa-solid fa-magnifying-glass"></i></button>
                     <button class="ah-tab" id="ahSunModeBtn" title="Günəş / Tünd tema keçidi"><i class="fa-solid fa-sun"></i></button>
@@ -1318,6 +1318,19 @@
             </aside>
             <input type="file" id="sahaKmzFileInp" accept=".kmz,.kml" hidden>
         `);
+        // Üst tab zolağının real hündürlüyü → sol panel və xəritə alətləri onun ALTINDAN başlayır (üst-üstə düşmə yoxdur)
+        try {
+            const topEl = document.querySelector(".admin-home-top");
+            const sync = () => {
+                if (!topEl || !topEl.offsetParent && getComputedStyle(topEl).display === "none") return;
+                const b = topEl.getBoundingClientRect().bottom;
+                const mt = document.getElementById("map")?.getBoundingClientRect().top || 52;
+                if (b > 0) { document.body.style.setProperty("--ah-top-bottom", `${Math.round(b)}px`); document.body.style.setProperty("--ah-top-in-map", `${Math.max(0, Math.round(b - mt))}px`); }
+            };
+            if (topEl && "ResizeObserver" in window) new ResizeObserver(sync).observe(topEl);
+            window.addEventListener("resize", sync);
+            setTimeout(sync, 300);
+        } catch (_) {}
     }
 
     /* ========================================================================
@@ -7064,7 +7077,8 @@
     }
 
     window.refreshSahaUnifiedMap = refreshMap;
-    window.handleSahaUnifiedMapClick = handleMapClick;
+    // Baza-da çəkmə / redaktə / xətkeş aktivdirsə xəritə klikləri yalnız ona gedir
+    window.handleSahaUnifiedMapClick = e => (window.BCG_GIS_LIB?.isBusy?.() ? true : handleMapClick(e));
     window.setBcgWorkspaceMode = setWorkspaceMode;
     window.applySahaRoleUI = applySahaRoleUI;
 

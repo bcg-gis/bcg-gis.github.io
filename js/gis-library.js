@@ -189,7 +189,13 @@
         const B = bridge(), L = node?.style?.link;
         if (!B || !L) return [];
         if (L.type === "project") return B.projectItems(L.id);
-        if (L.type === "muftas") return B.muftaItems(L.status);
+        if (L.type === "muftas") {
+            if (L.status === "all") return [
+                ...B.muftaItems("waiting").map(o => ({ ...o, group: "İcrada olan muftalar" })),
+                ...B.muftaItems("done").map(o => ({ ...o, group: "İcra olunan muftalar" }))
+            ];
+            return B.muftaItems(L.status);
+        }
         if (L.type === "folines") return B.foLineItems();
         return [];
     }
@@ -209,10 +215,14 @@
         };
         if (!sys) { sys = mk("Ərazidən gələnlər", null, { sys: "field" }); sys.open = true; sys.sort_order = 0; }
         const has = fn => items.some(it => isLink(it) && fn(it.style.link));
-        if (!has(l => l.type === "muftas" && l.status === "waiting")) mk("İcrada olan muftalar", sys.id, { link: { type: "muftas", status: "waiting" } });
-        if (!has(l => l.type === "muftas" && l.status === "done")) mk("İcra olunan muftalar", sys.id, { link: { type: "muftas", status: "done" } });
-        // "FO xətlər" canlı qovluğu artıq yoxdur (istifadəçi istəyi) — köhnəsi varsa silinir
-        const foOld = items.filter(it => isLink(it) && it.style.link.type === "folines").map(it => it.id);
+        // Bütün muftalar BİR qovluqda: "Muftalar" → ⏳ İcrada olan / ✅ İcra olunan → növ (Mufta 12/24/48)
+        const oldM = items.filter(it => isLink(it) && it.style.link.type === "muftas" && it.style.link.status !== "all");
+        if (!has(l => l.type === "muftas" && l.status === "all")) {
+            const n = mk("Muftalar", oldM[0]?.parent_id || sys.id, { link: { type: "muftas", status: "all" } });
+            n.sort_order = oldM.length ? Math.min(...oldM.map(o => Number(o.sort_order) || 0)) : 0;
+        }
+        // "FO xətlər" canlı qovluğu və köhnə 2 ayrı mufta qovluğu silinir
+        const foOld = items.filter(it => isLink(it) && (it.style.link.type === "folines" || (it.style.link.type === "muftas" && it.style.link.status !== "all"))).map(it => it.id);
         if (foOld.length) {
             items = items.filter(it => !foOld.includes(it.id)); rebuildIndex();
             if (canEdit()) persist([], foOld); else saveCache();
@@ -226,6 +236,7 @@
         items.filter(isLink).forEach(n => {
             const v = effectiveVisible(n), L = n.style.link;
             if (L.type === "project") B.setProjectVisible(L.id, v);
+            else if (L.type === "muftas" && L.status === "all") { B.setMuftasVisible("waiting", v); B.setMuftasVisible("done", v); }
             else if (L.type === "muftas") B.setMuftasVisible(L.status, v);
             else if (L.type === "folines") B.setFoLinesVisible(v);
         });
@@ -317,6 +328,7 @@
         if (mapActive) {
             items.forEach(it => {
                 if (it.kind === "folder" || !Array.isArray(it.coords) || !effectiveVisible(it)) return;
+                if (draw && draw.editId === it.id) return; // redaktə olunan obyekt yalnız redaktə təbəqəsində görünür
                 const st = it.style || {};
                 const color = st.color || (it.kind === "point" ? "#facc15" : "#38bdf8");
                 if (!insideAz(it.kind, it.coords)) return;
@@ -359,7 +371,7 @@
 
     function showPopup(id, lngLat) {
         const it = byId.get(id), m = window.map;
-        if (!it || !m) return;
+        if (!it || !m || draw) return;
         const st = it.style || {};
         let meas = "";
         if (it.kind === "point") meas = `${it.coords[1].toFixed(6)}, ${it.coords[0].toFixed(6)}`;
@@ -376,7 +388,9 @@
                 <div class="mft-pop-row" style="font-variant-numeric:tabular-nums">${esc(meas)}</div>
                 ${it.description ? `<div class="mft-pop-row muted">${esc(String(it.description).replace(/<[^>]+>/g, " ")).slice(0, 220)}</div>` : ""}
                 <button type="button" class="mft-pop-btn" data-gl-pop-sel="${esc(it.id)}"><i class="fa-solid fa-sitemap"></i> Ağacda göstər${canEdit() ? " / Xüsusiyyətlər" : ""}</button>
+                ${canEdit() ? `<button type="button" class="mft-pop-btn" data-gl-pop-geo><i class="fa-solid fa-bezier-curve"></i> ${it.kind === "point" ? "Yerini dəyiş" : "Təpələri redaktə et"}</button>` : ""}
             </div>`).addTo(m);
+        popup.getElement()?.querySelector("[data-gl-pop-geo]")?.addEventListener("click", () => { try { popup.remove(); } catch (_) {} startEditGeometry(it.id); });
         popup.getElement()?.querySelector("[data-gl-pop-sel]")?.addEventListener("click", () => {
             try { popup.remove(); } catch (_) {}
             revealInTree(it.id);
@@ -394,13 +408,17 @@
         setTimeout(() => hostEl?.querySelector(`[data-gl-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" }), 60);
     }
 
+    // Google Earth / klassik Windows tipli qovluq ikonu (açıq / bağlı)
+    const FOLDER_SVG = open => open
+        ? `<svg class="gl-fsvg" viewBox="0 0 18 16" aria-hidden="true"><path d="M1.5 13.5V3.2h4.6l1.3 1.5h7v2.4" fill="#e8edf3" stroke="#6b7a8a" stroke-linejoin="round"/><path d="M1.5 13.5l2.6-6.4h12.4l-2.6 6.4z" fill="#f8fafc" stroke="#6b7a8a" stroke-linejoin="round"/></svg>`
+        : `<svg class="gl-fsvg" viewBox="0 0 18 16" aria-hidden="true"><path d="M1.5 3.2h4.6l1.3 1.5h8.9v8.8H1.5z" fill="#e8edf3" stroke="#6b7a8a" stroke-linejoin="round"/><path d="M1.5 6.2h14.8" stroke="#9aa7b4"/></svg>`;
     function nodeIcon(it) {
         const st = it.style || {};
         if (isLink(it)) {
             const L = st.link;
-            return `<i class="fa-regular ${it.open ? "fa-folder-open" : "fa-folder"} gl-ic-folder"></i>`;
+            return FOLDER_SVG(it.open || Boolean(filterText));
         }
-        if (it.kind === "folder") return `<i class="fa-regular ${it.open ? "fa-folder-open" : "fa-folder"} gl-ic-folder"></i>`;
+        if (it.kind === "folder") return FOLDER_SVG(it.open || Boolean(filterText));
         if (it.kind === "point") { const u = ownPointIcon(st); return u ? `<img class="gl-pt-img" src="${u}" alt="">` : `<i class="fdot big" style="background:${esc(st.color || "#facc15")}"></i>`; }
         if (it.kind === "line") return `<i class="gl-ln-ic" style="--lc:${esc(st.color || "#38bdf8")}"></i>`;
         return `<i class="gl-pg-ic" style="border-color:${esc(st.color || "#38bdf8")};background:${esc(st.color || "#38bdf8")}40"></i>`;
@@ -434,7 +452,7 @@
         const row = (o, d) => `<div class="gl-node"><div class="gl-row gl-vrow" data-gl-v="${esc(o.id)}" style="padding-left:${6 + d * IND}px"><span class="gl-caret"></span>${fieldKindIcon(o)}<span class="gl-name">${esc(o.name || "Obyekt")}</span>${o.type === "line" && o.meters ? `<span class="gl-cnt">${o.meters} m</span>` : ""}</div></div>`;
         const groupBlock = (key, label, arr, d, inner) => {
             const op = vOpen.has(key) || Boolean(filterText);
-            const icon = `<i class="fa-regular ${op ? "fa-folder-open" : "fa-folder"} gl-ic-folder"></i>`;
+            const icon = FOLDER_SVG(op);
             return `<div class="gl-node"><div class="gl-row gl-vgrp" data-gl-vg="${esc(key)}" style="padding-left:${6 + d * IND}px">${CARET(op)}${icon}<span class="gl-name">${esc(label)}</span><span class="gl-cnt">${arr.length}</span></div>`
                 + (op ? `<div class="gl-kids" style="--pd:${d}">${inner()}</div>` : "") + `</div>`;
         };
@@ -446,11 +464,12 @@
         };
         const groups = new Map();
         list.forEach(o => { const g = o.group || ""; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(o); });
-        if (groups.size <= 1) return byType(list, depth, node.id);
+        if (groups.size <= 1 && node.style.link.status !== "all") return byType(list, depth, node.id);
         return [...groups.entries()].map(([g, arr]) => groupBlock(`${node.id}|${g}`, g || "Ümumi nöqtə", arr, depth, () => byType(arr, depth + 1, `${node.id}|${g}`))).join("");
     }
     function renderNodes(pid, depth, scope = "mine") {
-        return childrenOf(pid, scope).filter(matchesFilter).map(it => {
+        const hasField = (bridge()?.fieldProjects?.() || []).length > 0;
+        return childrenOf(pid, scope).filter(it => matchesFilter(it) && !(hasField && isLink(it) && linkMissing(it))).map(it => {
             const isF = it.kind === "folder";
             const link = isLink(it);
             const kids = link ? linkItems(it).length : (isF ? descendants(it.id).reduce((n, d) => n + (d.kind !== "folder" ? 1 : isLink(d) ? linkItems(d).length : 0), 0) : 0);
@@ -479,7 +498,14 @@
             : (dbState === "offline" && getDirty().up.length + getDirty().del.length ? `<div class="gl-warn">Bazaya yazıla bilmədi — internet gələndə avtomatik göndəriləcək.</div>` : "");
         const hasTemp = items.some(i => scopeOf(i) === "temp");
         hostEl.innerHTML = `
-            <div class="gl-search"><i class="fa-solid fa-magnifying-glass"></i><input id="glFilter" placeholder="Qovluq və obyekt axtar…" value="${esc(filterText)}" autocomplete="off"></div>
+            <div class="gl-search"><i class="fa-solid fa-magnifying-glass"></i><input id="glFilter" placeholder="Yer, koordinat və ya obyekt axtar…" value="${esc(filterText)}" autocomplete="off" enterkeyhint="search">${filterText ? `<button type="button" class="gl-search-x" data-gl-act="clearsearch" title="Təmizlə"><i class="fa-solid fa-xmark"></i></button>` : ""}</div>
+            <div class="gl-sres" id="glSearchRes" hidden></div>
+            <div class="gl-drawbar" role="toolbar" aria-label="Çəkmə alətləri">
+                ${edit ? `<button type="button" class="gl-db ${draw?.mode === "point" ? "on" : ""}" data-gl-draw="point" title="Yer nişanı əlavə et"><i class="fa-solid fa-location-dot"></i><span>Nişan</span></button>
+                <button type="button" class="gl-db ${draw?.mode === "line" ? "on" : ""}" data-gl-draw="line" title="Xətt çək"><i class="fa-solid fa-route"></i><span>Xətt</span></button>
+                <button type="button" class="gl-db ${draw?.mode === "polygon" ? "on" : ""}" data-gl-draw="polygon" title="Poliqon çək"><i class="fa-solid fa-draw-polygon"></i><span>Poliqon</span></button>` : ""}
+                <button type="button" class="gl-db ${draw?.mode === "ruler" ? "on" : ""}" data-gl-draw="ruler" title="Xətkeş: məsafə və sahə ölç"><i class="fa-solid fa-ruler"></i><span>Xətkeş</span></button>
+            </div>
             <div class="gl-toolbar">
                 ${edit ? `<button type="button" class="gl-tb" data-gl-act="import" title="KMZ / KML idxal et (Müvəqqəti Yerlərə düşür)"><i class="fa-solid fa-file-import"></i> İdxal</button>
                 <button type="button" class="gl-tb" data-gl-act="newfolder" title="Yeni qovluq"><i class="fa-solid fa-folder-plus"></i></button>` : ""}
@@ -498,6 +524,7 @@
             </div>
             <div class="gl-hint">${edit ? "Sağ klik / uzun bas → menyu · Dartıb at · Ctrl+C / X / V · Del · F2" : "Sağ klik → Xəritədə bax / KMZ ixrac"}</div>`;
         bindTree();
+        renderSearch();
     }
 
     let lastFocusScope = "mine";
@@ -505,8 +532,22 @@
         $("#glFilter", hostEl)?.addEventListener("input", e => {
             filterText = e.target.value.trim();
             const pos = e.target.selectionStart;
+            search.q = filterText; // ağac dərhal süzülür, yer axtarışı bir az sonra
+            runSearchSilent(filterText);
             renderTree();
             const f = $("#glFilter", hostEl); f?.focus(); try { f?.setSelectionRange(pos, pos); } catch (_) {}
+        });
+        $("#glFilter", hostEl)?.addEventListener("keydown", e => {
+            if (e.key === "Enter") { e.preventDefault(); runSearch(e.target.value, true); const first = $("#glSearchRes .gl-sr", hostEl); if (first && search.coord) first.click(); }
+            if (e.key === "Escape") { filterText = ""; runSearch(""); renderTree(); }
+        });
+        $("#glSearchRes", hostEl)?.addEventListener("click", e => {
+            const b = e.target.closest("[data-gl-sr]");
+            if (b) goSearchResult(b.dataset.glSr, Number(b.dataset.i));
+        });
+        hostEl.querySelectorAll("[data-gl-draw]").forEach(b => b.onclick = () => {
+            const mode = b.dataset.glDraw;
+            if (draw && draw.mode === mode) drawStop(); else drawStart(mode);
         });
         hostEl.querySelectorAll("[data-gl-act]").forEach(b => b.onclick = () => {
             const a = b.dataset.glAct;
@@ -514,6 +555,7 @@
             if (a === "newfolder") newFolder(firstSelectedFolder(), selScope());
             if (a === "exportall") exportKmz(null);
             if (a === "paste") paste(firstSelectedFolder(), selScope());
+            if (a === "clearsearch") { filterText = ""; runSearch(""); try { searchMarker?.remove(); } catch (_) {} renderTree(); }
         });
         $("#glImportFile", hostEl)?.addEventListener("change", async e => {
             const files = [...(e.target.files || [])];
@@ -804,6 +846,13 @@
         if (edit && (!it || (it.kind === "folder" && !link))) entries.push(["newfolder", "fa-folder-plus", it ? "Yeni alt-qovluq" : "Yeni qovluq"]);
         if (edit && (!it || (it.kind === "folder" && !link))) entries.push(["import", "fa-file-import", it ? "Bu qovluğa KMZ idxal" : "KMZ idxal"]);
         if (link && L.type === "project" && edit) entries.push(["fieldedit", "fa-pen-to-square", "Xəritədə redaktə et (sahə obyektləri)"]);
+        if (it && edit && !multi && it.kind !== "folder") entries.push(["geo", "fa-bezier-curve", it.kind === "point" ? "Yerini dəyiş (xəritədə sürüşdür)" : "Təpələri redaktə et"]);
+        if (edit && (!it || (it.kind === "folder" && !link))) {
+            entries.push(["dpoint", "fa-location-dot", "Burada yer nişanı əlavə et"]);
+            entries.push(["dline", "fa-route", "Burada xətt çək"]);
+            entries.push(["dpoly", "fa-draw-polygon", "Burada poliqon çək"]);
+        }
+        if (edit && it && it.kind === "folder" && !link) entries.push(["sort", "fa-arrow-down-a-z", "A–Z sırala"]);
         if (entries.length) entries.push(["-"]);
         if (it) entries.push(["copy", "fa-copy", `Kopyala${multi ? ` (${selected.size})` : ""}${link ? " — redaktə oluna bilən surət" : ""}`, "Ctrl+C"]);
         if (it && edit) entries.push(["cut", "fa-scissors", `Kəs${multi ? ` (${selected.size})` : ""}`, "Ctrl+X"]);
@@ -844,6 +893,9 @@
             if (a === "export") exportKmz(it ? [...selected] : (scope === "temp" ? childrenOf(null, "temp").map(t => t.id) : null));
             if (a === "coord" && it) { navigator.clipboard?.writeText(`${it.coords[1].toFixed(6)}, ${it.coords[0].toFixed(6)}`); toast("📋 Koordinat kopyalandı", "success"); }
             if (a === "props") openProperties(id);
+            if (a === "geo") startEditGeometry(id);
+            if (a === "sort") sortFolder(id);
+            if (a === "dpoint" || a === "dline" || a === "dpoly") drawStart(a === "dpoint" ? "point" : a === "dline" ? "line" : "polygon", { parentId: it?.kind === "folder" ? it.id : null, scope });
             if (a === "cleartemp") confirmBox("Müvəqqəti Yerlər təmizlənsin?", "Bütün müvəqqəti qovluq və obyektlər silinəcək (Mənim Xəritəmə toxunulmur).", "Təmizlə", () => {
                 items = items.filter(x => scopeOf(x) !== "temp"); rebuildIndex(); selected.clear(); saveCache(); renderTree(); refreshMapData();
             });
@@ -1310,6 +1362,467 @@
         toast(`📋 "${root.name}" Mənim Xəritəmə köçürüldü: ${added.filter(a => a.kind !== "folder").length} obyekt${skipped ? ` · ⛔ ${skipped} sərhəddən kənar atıldı` : ""}`, "success");
     }
 
+    /* ================================================================
+       ✏️ ÇƏKMƏ · HƏNDƏSƏ REDAKTƏSİ · XƏTKEŞ (Google Earth alət zolağı)
+       ================================================================ */
+    const DRAW_SRC = "gl-draw-src";
+    const DL = { fill: "gl-draw-fill", line: "gl-draw-line", rb: "gl-draw-rb", mid: "gl-draw-mid", v: "gl-draw-v" };
+    const EMPTY_FC = { type: "FeatureCollection", features: [] };
+    let draw = null; // { mode: point|line|polygon|ruler|edit, kind, coords, color, editId, parentId, scope, cursor, drag, hist, done }
+    const DRAW_META = {
+        point: { t: "Yer nişanı əlavə et", i: "fa-location-dot" },
+        line: { t: "Xətt çək", i: "fa-route" },
+        polygon: { t: "Poliqon çək", i: "fa-draw-polygon" },
+        ruler: { t: "Xətkeş", i: "fa-ruler" },
+        edit: { t: "Həndəsəni redaktə et", i: "fa-bezier-curve" }
+    };
+    const isBusy = () => Boolean(draw);
+    const ptInside = p => insideAz("point", p);
+    function drawFeat(t, coords, k, extra) { return { type: "Feature", geometry: { type: t, coordinates: coords }, properties: { k, c: draw.color, ...(extra || {}) } }; }
+    function drawEnsure(m) {
+        if (!m?.getStyle?.()) return false;
+        if (!m.getSource(DRAW_SRC)) m.addSource(DRAW_SRC, { type: "geojson", data: EMPTY_FC });
+        const add = l => { if (!m.getLayer(l.id)) m.addLayer(l); };
+        add({ id: DL.fill, type: "fill", source: DRAW_SRC, filter: ["==", ["get", "k"], "poly"], paint: { "fill-color": ["get", "c"], "fill-opacity": 0.2 } });
+        add({ id: DL.line, type: "line", source: DRAW_SRC, filter: ["==", ["get", "k"], "path"], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": ["get", "c"], "line-width": 3 } });
+        add({ id: DL.rb, type: "line", source: DRAW_SRC, filter: ["==", ["get", "k"], "rb"], paint: { "line-color": ["get", "c"], "line-width": 2, "line-dasharray": [2, 2] } });
+        add({ id: DL.mid, type: "circle", source: DRAW_SRC, filter: ["==", ["get", "k"], "m"], paint: { "circle-radius": 5, "circle-color": "#ffffff", "circle-opacity": 0.7, "circle-stroke-color": ["get", "c"], "circle-stroke-width": 1.5 } });
+        add({ id: DL.v, type: "circle", source: DRAW_SRC, filter: ["==", ["get", "k"], "v"], paint: { "circle-radius": 7, "circle-color": "#ffffff", "circle-stroke-color": ["get", "c"], "circle-stroke-width": 3 } });
+        Object.values(DL).forEach(id => { try { m.moveLayer(id); } catch (_) {} });
+        return true;
+    }
+    let drawRaf = 0;
+    const drawRenderSoon = () => { if (!drawRaf) drawRaf = requestAnimationFrame(() => { drawRaf = 0; drawRender(); }); };
+    function drawRender() {
+        const m = window.map;
+        if (!m || !draw || !drawEnsure(m)) return;
+        const P = draw.coords, k = draw.kind, f = [];
+        const closed = k === "polygon" && P.length >= 3;
+        if (closed) f.push(drawFeat("Polygon", [[...P, P[0]]], "poly"));
+        if (k !== "point" && P.length >= 2) f.push(drawFeat("LineString", closed ? [...P, P[0]] : P, "path"));
+        if (draw.cursor && !draw.done && draw.mode !== "edit" && k !== "point" && P.length && !draw.drag) {
+            const rb = [P[P.length - 1], draw.cursor];
+            if (k === "polygon" && P.length >= 2) rb.push(P[0]);
+            f.push(drawFeat("LineString", rb, "rb"));
+        }
+        if (k !== "point" && !draw.drag) {
+            const segs = P.length - 1 + (closed ? 1 : 0);
+            for (let i = 0; i < segs; i++) { const a = P[i], b = P[(i + 1) % P.length]; f.push(drawFeat("Point", [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], "m", { i })); }
+        }
+        P.forEach((p, i) => f.push(drawFeat("Point", p, "v", { i })));
+        m.getSource(DRAW_SRC)?.setData({ type: "FeatureCollection", features: f });
+        drawHud();
+    }
+    function drawBindMap(m) {
+        if (m.__glDrawBound) return;
+        m.__glDrawBound = true;
+        m.on("click", e => {
+            if (!draw || draw.drag || Date.now() - (draw.dragEndAt || 0) < 350) return;
+            drawClick(e);
+        });
+        m.on("dblclick", e => {
+            if (!draw) return;
+            e.preventDefault();
+            if (draw.mode !== "edit" && draw.kind !== "point" && !draw.done) drawFinish();
+        });
+        m.on("mousemove", e => {
+            if (!draw) return;
+            if (draw.drag) { drawDragTo(e.lngLat); return; }
+            if (draw.mode !== "edit" && !draw.done) { draw.cursor = [e.lngLat.lng, e.lngLat.lat]; drawRenderSoon(); }
+        });
+        const start = type => e => drawStartDrag(e, type);
+        m.on("mousedown", DL.v, start("v"));
+        m.on("mousedown", DL.mid, start("m"));
+        m.on("touchstart", DL.v, start("v"));
+        m.on("touchstart", DL.mid, start("m"));
+        m.on("touchmove", e => { if (draw?.drag) { e.preventDefault(); drawDragTo(e.lngLat); } });
+        m.on("mouseup", () => drawEndDrag());
+        m.on("touchend", () => drawEndDrag());
+        m.on("contextmenu", DL.v, e => {
+            if (!draw) return;
+            e.preventDefault();
+            drawRemoveVertex(Number(e.features?.[0]?.properties?.i));
+        });
+        m.on("mouseenter", DL.v, () => { if (draw) m.getCanvas().style.cursor = "move"; });
+        m.on("mouseenter", DL.mid, () => { if (draw) m.getCanvas().style.cursor = "copy"; });
+        const back = () => { if (draw) m.getCanvas().style.cursor = draw.mode === "edit" ? "" : "crosshair"; };
+        m.on("mouseleave", DL.v, back);
+        m.on("mouseleave", DL.mid, back);
+        m.on("styledata", () => { if (draw) setTimeout(drawRender, 0); });
+    }
+    const snapshot = () => draw.coords.map(p => [...p]);
+    function pushHist() { draw.hist.push(snapshot()); if (draw.hist.length > 60) draw.hist.shift(); }
+    function drawClick(e) {
+        const m = window.map, p = [e.lngLat.lng, e.lngLat.lat];
+        if (draw.done || draw.mode === "edit") return;
+        const hit = m.queryRenderedFeatures(e.point, { layers: [DL.v] })[0];
+        if (hit) { // ilk təpəyə klik → poliqonu bağla; son təpəyə klik → bitir
+            const i = Number(hit.properties.i), n = draw.coords.length;
+            if ((draw.kind === "polygon" && i === 0 && n >= 3) || (draw.kind === "line" && i === n - 1 && n >= 2)) drawFinish();
+            return;
+        }
+        if (!ptInside(p)) return toast("⛔ Azərbaycan sərhədindən kənara nöqtə qoyulmur", "warning");
+        if (draw.kind === "point") { draw.coords = [p]; drawFinish(); return; }
+        const last = draw.coords[draw.coords.length - 1];
+        if (last) { const a = m.project(last), b = m.project(p); if (Math.hypot(a.x - b.x, a.y - b.y) < 5) return; }
+        pushHist();
+        draw.coords.push(p);
+        drawRender();
+    }
+    function drawStartDrag(e, type) {
+        if (!draw) return;
+        const f = e.features?.[0];
+        if (!f) return;
+        e.preventDefault();
+        let i = Number(f.properties.i);
+        pushHist();
+        if (type === "m") {
+            const P = draw.coords, a = P[i], b = P[(i + 1) % P.length];
+            P.splice(i + 1, 0, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]);
+            i += 1;
+        }
+        draw.drag = { i, orig: [...draw.coords[i]] };
+        try { window.map.dragPan.disable(); } catch (_) {}
+        drawRender();
+    }
+    function drawDragTo(ll) {
+        if (!draw?.drag) return;
+        draw.coords[draw.drag.i] = [ll.lng, ll.lat];
+        drawRenderSoon();
+    }
+    function drawEndDrag() {
+        if (!draw?.drag) return;
+        const { i, orig } = draw.drag;
+        if (!ptInside(draw.coords[i])) { draw.coords[i] = orig; toast("⛔ Sərhəddən kənara sürüşdürmək olmaz — əvvəlki yerə qaytarıldı", "warning"); }
+        draw.drag = null;
+        draw.dragEndAt = Date.now();
+        try { window.map.dragPan.enable(); } catch (_) {}
+        drawRender();
+    }
+    function drawRemoveVertex(i) {
+        if (!draw || !Number.isInteger(i)) return;
+        const min = draw.kind === "polygon" ? 3 : draw.kind === "line" ? 2 : 1;
+        if (draw.coords.length <= min && (draw.mode === "edit" || draw.done)) return toast(`Ən azı ${min} təpə qalmalıdır`, "warning");
+        pushHist();
+        draw.coords.splice(i, 1);
+        drawRender();
+    }
+    function drawUndo() {
+        if (!draw) return;
+        if (draw.hist.length) draw.coords = draw.hist.pop();
+        else if (draw.mode !== "edit") draw.coords.pop();
+        draw.done = draw.mode === "ruler" ? false : draw.done;
+        drawRender();
+    }
+    function drawKey(e) {
+        if (!draw || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.target.isContentEditable) return;
+        const k = e.key;
+        if (k === "Escape") { e.preventDefault(); e.stopPropagation(); drawStop(); }
+        else if (k === "Enter") { e.preventDefault(); e.stopPropagation(); drawFinish(); }
+        else if (k === "Backspace" || k === "Delete" || ((e.ctrlKey || e.metaKey) && k.toLowerCase() === "z")) { e.preventDefault(); e.stopPropagation(); drawUndo(); }
+    }
+    function drawStart(mode, opts = {}) {
+        const m = window.map;
+        if (!m) return;
+        if (mode !== "ruler" && !canEdit()) return toast("Xəritəyə yalnız admin çəkə bilər (Xətkeş hamı üçün açıqdır)", "warning");
+        if (!mapActive) return toast("Əvvəlcə HOME → Baza tabını açın", "warning");
+        drawStop(true);
+        closeMenu();
+        try { popup?.remove(); } catch (_) {}
+        let parentId = opts.parentId ?? null, scope = opts.scope || "mine";
+        if (mode !== "ruler" && mode !== "edit" && opts.parentId === undefined) {
+            parentId = firstSelectedFolder();
+            scope = selScope();
+        }
+        if (parentId && isLink(byId.get(parentId))) parentId = byId.get(parentId).parent_id || null;
+        if (parentId && byId.get(parentId)) scope = scopeOf(byId.get(parentId));
+        const kind = mode === "ruler" ? "line" : mode === "edit" ? opts.kind : mode;
+        draw = {
+            mode, kind, coords: (opts.coords || []).map(p => [...p]), editId: opts.id || null, parentId, scope,
+            color: opts.color || (mode === "ruler" ? "#f59e0b" : kind === "point" ? "#facc15" : kind === "polygon" ? "#22c55e" : "#ef4444"),
+            cursor: null, drag: null, hist: [], done: false
+        };
+        window.__bcgGlBusy = true;
+        try { m.doubleClickZoom.disable(); } catch (_) {}
+        m.getCanvas().style.cursor = mode === "edit" ? "" : "crosshair";
+        drawEnsure(m);
+        drawBindMap(m);
+        document.addEventListener("keydown", drawKey, true);
+        window.addEventListener("resize", drawHud);
+        if (mode === "edit") refreshMapData(); // orijinal obyekt redaktə zamanı gizlənir
+        renderTree();
+        drawRender();
+        if (mode === "edit" && draw.coords.length) {
+            if (draw.coords.length === 1) m.easeTo({ center: draw.coords[0], zoom: Math.max(m.getZoom(), 16), duration: 500 });
+            else { const b = new maplibregl.LngLatBounds(); draw.coords.forEach(p => b.extend(p)); m.fitBounds(b, { padding: 120, maxZoom: 18, duration: 500 }); }
+        }
+    }
+    function drawStop(silent) {
+        if (!draw) return;
+        const m = window.map;
+        draw = null;
+        window.__bcgGlBusy = false;
+        try { m?.getSource(DRAW_SRC)?.setData(EMPTY_FC); } catch (_) {}
+        try { m?.doubleClickZoom.enable(); m?.dragPan.enable(); } catch (_) {}
+        if (m) m.getCanvas().style.cursor = "";
+        document.removeEventListener("keydown", drawKey, true);
+        window.removeEventListener("resize", drawHud);
+        document.getElementById("glDrawHud")?.remove();
+        if (!silent) { refreshMapData(); renderTree(); }
+    }
+    const DEF_NAME = { point: "Adsız yer nişanı", line: "Adsız xətt", polygon: "Adsız poliqon" };
+    function drawFinish() {
+        if (!draw) return;
+        const d = draw, P = d.coords;
+        if (d.mode === "ruler") {
+            if (P.length < 2) return toast("Ölçmək üçün xəritədə ən azı 2 nöqtəyə klikləyin", "info");
+            d.done = true; d.cursor = null; drawRender(); return;
+        }
+        const min = d.kind === "polygon" ? 3 : d.kind === "line" ? 2 : 1;
+        if (P.length < min) return toast(d.kind === "polygon" ? "Poliqon üçün ən azı 3 nöqtə lazımdır" : d.kind === "line" ? "Xətt üçün ən azı 2 nöqtə lazımdır" : "Xəritəyə klikləyin", "warning");
+        const coords = d.kind === "point" ? P[0] : P.map(p => [+p[0].toFixed(7), +p[1].toFixed(7)]);
+        if (!insideAz(d.kind, coords)) return toast("⛔ Obyekt Azərbaycan sərhədindən kənara çıxır", "warning");
+        if (d.mode === "edit") {
+            const it = byId.get(d.editId);
+            drawStop(true);
+            if (it) { it.coords = coords; persist([it.id]); }
+            refreshMapData(); renderTree();
+            toast("✅ Həndəsə yadda saxlanıldı", "success");
+            return;
+        }
+        const style = d.kind === "point" ? { icon: "pin", color: "#facc15", scale: 1 }
+            : d.kind === "line" ? { color: d.color, width: 3 } : { color: d.color, width: 2, fillOpacity: 0.25 };
+        const it = { id: uid("glo"), parent_id: d.parentId || null, kind: d.kind, name: DEF_NAME[d.kind], description: "", style, coords, visible: true, open: false, sort_order: nextSort(d.parentId || null, d.scope), created_by: me(), scope: d.scope };
+        items.push(it); rebuildIndex();
+        if (it.parent_id && byId.get(it.parent_id)) byId.get(it.parent_id).open = true;
+        selected = new Set([it.id]);
+        drawStop(true);
+        refreshMapData(); renderTree();
+        persist([it.id, ...(it.parent_id ? [it.parent_id] : [])]);
+        openProperties(it.id); // Google Earth kimi: yarananda Xüsusiyyətlər açılır (ad, rəng, ikon)
+    }
+    function rulerToLine() {
+        if (!draw || draw.mode !== "ruler" || draw.coords.length < 2) return;
+        if (!canEdit()) return toast("Yalnız admin yadda saxlaya bilər", "warning");
+        const P = draw.coords;
+        draw.mode = "line"; draw.kind = "line"; draw.color = "#ef4444"; draw.done = false;
+        draw.parentId = firstSelectedFolder();
+        draw.scope = selScope();
+        if (draw.parentId && isLink(byId.get(draw.parentId))) draw.parentId = byId.get(draw.parentId).parent_id || null;
+        if (draw.parentId && byId.get(draw.parentId)) draw.scope = scopeOf(byId.get(draw.parentId));
+        draw.coords = P;
+        drawFinish();
+    }
+    function startEditGeometry(id) {
+        const it = byId.get(id);
+        if (!it || it.kind === "folder" || !Array.isArray(it.coords)) return;
+        if (!canEdit()) return toast("Yalnız admin redaktə edə bilər", "warning");
+        if (it.visible === false) { it.visible = true; }
+        drawStart("edit", { id, kind: it.kind, coords: it.kind === "point" ? [it.coords] : it.coords, color: it.style?.color || (it.kind === "point" ? "#facc15" : "#38bdf8") });
+    }
+    function hudMeasure() {
+        const d = draw, P = d.coords;
+        if (d.kind === "point") return P.length ? `${P[0][1].toFixed(6)}, ${P[0][0].toFixed(6)}` : "Xəritəyə klikləyin";
+        const live = d.cursor && !d.done && d.mode !== "edit" && !d.drag ? [...P, d.cursor] : P;
+        if (d.kind === "polygon") {
+            const ring = live.length >= 3 ? [...live, live[0]] : live;
+            return `Perimetr <b>${fmtM(lineLen(ring))}</b>${live.length >= 3 ? ` · Sahə <b>${fmtA(ringArea(live))}</b>` : ""}`;
+        }
+        const segs = live.length >= 2 ? `${live.length - 1} seqment` : "";
+        return `Uzunluq <b>${fmtM(lineLen(live))}</b>${segs ? ` <small>· ${segs}</small>` : ""}`;
+    }
+    function drawHud() {
+        let h = document.getElementById("glDrawHud");
+        if (!draw) { h?.remove(); return; }
+        if (!h) {
+            h = document.createElement("div");
+            h.id = "glDrawHud";
+            h.className = "gl-hud";
+            document.body.appendChild(h);
+            h.addEventListener("click", e => {
+                const b = e.target.closest("[data-gl-hud]");
+                if (!b || b.disabled) return;
+                const a = b.dataset.glHud;
+                if (a === "undo") drawUndo();
+                if (a === "finish") drawFinish();
+                if (a === "cancel") drawStop();
+                if (a === "clear") { draw.coords = []; draw.hist = []; draw.done = false; drawRender(); }
+                if (a === "save") rulerToLine();
+                if (a === "kind") { draw.kind = draw.kind === "line" ? "polygon" : "line"; drawRender(); }
+            });
+        }
+        const d = draw, n = d.coords.length, M = DRAW_META[d.mode];
+        const key = `${d.mode}|${d.kind}|${n}|${d.done}|${d.hist.length > 0}`;
+        if (h.dataset.key !== key) {
+            h.dataset.key = key;
+            const B = (a, ic, lbl, dis, cls = "") => `<button type="button" class="gl-hud-btn ${cls}" data-gl-hud="${a}" ${dis ? "disabled" : ""}><i class="fa-solid ${ic}"></i><span>${lbl}</span></button>`;
+            let btns = "", hint = "";
+            if (d.mode === "point") { hint = "Xəritədə yerə klikləyin · Esc — ləğv"; btns = B("cancel", "fa-xmark", "Ləğv"); }
+            else if (d.mode === "edit") {
+                hint = d.kind === "point" ? "Ağ dairəni dartıb yeni yerə aparın · Enter — saxla · Esc — ləğv" : "Ağ təpələri dartın · ara nöqtəni dartıb yeni təpə yaradın · təpəyə sağ klik — sil · Ctrl+Z — geri";
+                btns = B("undo", "fa-rotate-left", "Geri", !d.hist.length) + B("finish", "fa-check", "Yadda saxla", false, "primary") + B("cancel", "fa-xmark", "Ləğv");
+            } else if (d.mode === "ruler") {
+                hint = d.done ? "Təpələri dartıb düzəldə bilərsiniz" : "Klik — nöqtə · 2× klik / Enter — bitir · Backspace — geri · Esc — bağla";
+                btns = B("kind", d.kind === "line" ? "fa-draw-polygon" : "fa-route", d.kind === "line" ? "Sahə ölç" : "Məsafə ölç") + B("undo", "fa-rotate-left", "Geri", !n) + B("clear", "fa-eraser", "Təmizlə", !n)
+                    + (canEdit() && d.kind === "line" ? B("save", "fa-floppy-disk", "Xətt kimi saxla", n < 2) : "") + B("cancel", "fa-xmark", "Bağla");
+            } else {
+                hint = "Klik — nöqtə əlavə et · 2× klik / Enter — bitir · Backspace — geri · Esc — ləğv";
+                btns = B("undo", "fa-rotate-left", "Geri", !n) + B("finish", "fa-check", "Bitir", n < (d.kind === "polygon" ? 3 : 2), "primary") + B("cancel", "fa-xmark", "Ləğv");
+            }
+            const where = (d.mode === "point" || d.mode === "line" || d.mode === "polygon") ? `<span class="gl-hud-where"><i class="fa-regular fa-folder"></i> ${esc(d.parentId ? byId.get(d.parentId)?.name || "" : d.scope === "temp" ? "Müvəqqəti Yerlər" : "Mənim Xəritəm")}</span>` : "";
+            h.innerHTML = `<div class="gl-hud-top"><i class="fa-solid ${M.i}"></i><b>${M.t}</b>${where}</div>
+                <div class="gl-hud-m" id="glHudMeas"></div>
+                <div class="gl-hud-row">${btns}</div>
+                <div class="gl-hud-hint">${hint}</div>`;
+        }
+        const mEl = h.querySelector("#glHudMeas");
+        if (mEl) mEl.innerHTML = hudMeasure();
+        // Yer: xəritənin görünən hissəsinin yuxarı-ortası (sol panel və üst tablarla üst-üstə düşmür)
+        const mapEl = document.getElementById("map");
+        const mr = mapEl?.getBoundingClientRect();
+        if (!mr) return;
+        const dr = document.getElementById("adminHomeDrawer");
+        const drR = dr && !dr.classList.contains("collapsed") && dr.offsetParent ? dr.getBoundingClientRect() : null;
+        const top = document.querySelector(".admin-home-top")?.getBoundingClientRect();
+        const left = Math.max(mr.left, drR ? drR.right : mr.left) + 12;
+        const right = mr.right - 56; // sağdakı xəritə alətləri
+        h.style.maxWidth = `${Math.max(240, right - left)}px`;
+        h.style.left = `${(left + right) / 2}px`;
+        h.style.top = `${Math.max(mr.top, top ? top.bottom : mr.top) + 10}px`;
+    }
+
+    /* ================================================================
+       🔎 AXTARIŞ: yer adı (OpenStreetMap) · koordinat · öz obyektlər
+       ================================================================ */
+    let search = { q: "", coord: null, own: [], places: [], loading: false, err: "" };
+    let searchMarker = null, searchTimer = 0, searchSeq = 0;
+    function parseCoord(q) {
+        const s = String(q || "").trim().replace(/[°′″'"NnEeŞşBbSsWw]/g, " ");
+        const m = s.match(/^(-?\d{1,3}(?:[.,]\d+)?)\s*[,;\s]\s*(-?\d{1,3}(?:[.,]\d+)?)$/);
+        if (!m) return null;
+        let a = parseFloat(m[1].replace(",", ".")), b = parseFloat(m[2].replace(",", "."));
+        if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
+        // Azərbaycan üçün: enlik 38–42, uzunluq 44–51 — tərs yazılıbsa düzəlt
+        if (a > 43 && a < 52 && b > 37 && b < 43) [a, b] = [b, a];
+        if (Math.abs(a) > 90 || Math.abs(b) > 180) return null;
+        return [b, a]; // [lng, lat]
+    }
+    function ownMatches(q) {
+        const ql = q.toLowerCase(), out = [];
+        items.forEach(it => {
+            if (it.kind === "folder" || !Array.isArray(it.coords)) return;
+            if (String(it.name || "").toLowerCase().includes(ql)) out.push({ kind: "own", id: it.id, name: it.name, sub: it.kind === "line" ? "Xətt" : it.kind === "polygon" ? "Poliqon" : "Yer nişanı", icon: nodeIcon(it) });
+        });
+        items.filter(isLink).forEach(l => linkItems(l).forEach(o => {
+            if (out.length > 40) return;
+            if (String(o.name || "").toLowerCase().includes(ql) || String(o.typeLabel || "").toLowerCase() === ql) out.push({ kind: "field", id: o.id, name: o.name, sub: `${o.typeLabel || ""} · ${l.name}`, icon: fieldKindIcon(o) });
+        }));
+        const seen = new Set();
+        return out.filter(o => !seen.has(o.id) && seen.add(o.id)).slice(0, 8);
+    }
+    function runSearch(q, now) {
+        q = String(q || "").trim();
+        clearTimeout(searchTimer);
+        search = { q, coord: null, own: [], places: [], loading: false, err: "" };
+        if (!q) { renderSearch(); return; }
+        search.coord = parseCoord(q);
+        if (!search.coord) search.own = q.length >= 2 ? ownMatches(q) : [];
+        if (!search.coord && q.length >= 3) {
+            search.loading = true;
+            const seq = ++searchSeq;
+            searchTimer = setTimeout(async () => {
+                try {
+                    const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=7&countrycodes=az&accept-language=az&q=${encodeURIComponent(q)}`;
+                    const r = await fetch(url, { headers: { Accept: "application/json" } });
+                    const js = r.ok ? await r.json() : [];
+                    if (seq !== searchSeq) return;
+                    search.places = (Array.isArray(js) ? js : []).map(p => ({ kind: "place", name: p.name || String(p.display_name || "").split(",")[0], sub: String(p.display_name || "").split(",").slice(1, 4).join(",").trim(), coords: [+p.lon, +p.lat], bbox: p.boundingbox ? p.boundingbox.map(Number) : null, type: p.type || "" }))
+                        .filter(p => ptInside(p.coords));
+                } catch (_) { if (seq === searchSeq) search.err = "Yer axtarışı alınmadı (internet?)"; }
+                if (seq !== searchSeq) return;
+                search.loading = false;
+                renderSearch();
+            }, now ? 0 : 650); // OSM qaydası: saniyədə 1 sorğudan çox yox
+        }
+        renderSearch();
+    }
+    function runSearchSilent(q) { runSearch(q); }
+    function renderSearch() {
+        const box = hostEl && $("#glSearchRes", hostEl);
+        if (!box) return;
+        const s = search;
+        if (!s.q) { box.innerHTML = ""; box.hidden = true; return; }
+        const row = (attr, icon, name, sub) => `<button type="button" class="gl-sr" ${attr}><span class="gl-sr-ic">${icon}</span><span class="gl-sr-t"><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</span></button>`;
+        let html = "";
+        if (s.coord) {
+            const ok = ptInside(s.coord);
+            html += `<div class="gl-sr-h">Koordinat</div>` + (ok ? row(`data-gl-sr="coord"`, `<i class="fa-solid fa-crosshairs"></i>`, `${s.coord[1].toFixed(6)}, ${s.coord[0].toFixed(6)}`, "Bu nöqtəyə uç") : `<div class="gl-sr-empty">⛔ Koordinat Azərbaycan sərhədindən kənardadır</div>`);
+        }
+        if (s.own.length) html += `<div class="gl-sr-h">Mənim obyektlərim</div>` + s.own.map((o, i) => row(`data-gl-sr="own" data-i="${i}"`, o.icon, o.name, o.sub)).join("");
+        if (!s.coord && s.q.length >= 3) {
+            html += `<div class="gl-sr-h">Yerlər <small>OpenStreetMap</small></div>`;
+            html += s.loading ? `<div class="gl-sr-empty"><i class="fa-solid fa-spinner fa-spin"></i> Axtarılır…</div>`
+                : s.err ? `<div class="gl-sr-empty">${esc(s.err)}</div>`
+                : s.places.length ? s.places.map((p, i) => row(`data-gl-sr="place" data-i="${i}"`, `<i class="fa-solid fa-location-dot" style="color:#d93025"></i>`, p.name, p.sub)).join("")
+                : `<div class="gl-sr-empty">Tapılmadı</div>`;
+        }
+        if (!html) html = `<div class="gl-sr-empty">Ən azı 3 hərf yazın və ya koordinat daxil edin (40.4093, 49.8671)</div>`;
+        box.hidden = false;
+        box.innerHTML = html;
+    }
+    function goSearchResult(kind, i) {
+        const m = window.map;
+        if (!m) return;
+        if (kind === "own") {
+            const o = search.own[i];
+            if (!o) return;
+            if (o.kind === "own") { revealInTree(o.id); flyTo(o.id); } else bridge()?.openItem(o.id);
+            return;
+        }
+        const p = kind === "coord" ? { name: `${search.coord[1].toFixed(6)}, ${search.coord[0].toFixed(6)}`, sub: "Koordinat", coords: search.coord } : search.places[i];
+        if (!p) return;
+        if (p.bbox && p.type !== "house" && Math.abs(p.bbox[1] - p.bbox[0]) > 0.002) m.fitBounds([[p.bbox[2], p.bbox[0]], [p.bbox[3], p.bbox[1]]], { padding: 80, maxZoom: 16, duration: 700 });
+        else m.flyTo({ center: p.coords, zoom: Math.max(m.getZoom(), 16), duration: 700 });
+        placeSearchMarker(p);
+    }
+    function placeSearchMarker(p) {
+        const m = window.map;
+        try { searchMarker?.remove(); } catch (_) {}
+        const el = document.createElement("div");
+        el.className = "gl-search-pin";
+        el.innerHTML = `<svg viewBox="0 0 24 34" width="26" height="36"><path d="M12 33s11-11.6 11-20A11 11 0 0 0 1 13c0 8.4 11 20 11 20z" fill="#d93025" stroke="#fff" stroke-width="1.6"/><circle cx="12" cy="12.5" r="4.2" fill="#fff"/></svg>`;
+        searchMarker = new maplibregl.Marker({ element: el, anchor: "bottom" }).setLngLat(p.coords).addTo(m);
+        const pop = new maplibregl.Popup({ offset: 30, closeButton: true, className: "mft-pop gl-pop", maxWidth: "280px" })
+            .setHTML(`<div class="mft-pop-body"><div class="mft-pop-head"><b>${esc(p.name)}</b></div>${p.sub ? `<div class="mft-pop-row muted">${esc(p.sub)}</div>` : ""}
+                <div class="mft-pop-row" style="font-variant-numeric:tabular-nums">${p.coords[1].toFixed(6)}, ${p.coords[0].toFixed(6)}</div>
+                ${canEdit() ? `<button type="button" class="mft-pop-btn" data-gl-savepin><i class="fa-solid fa-thumbtack"></i> Yerlərimə əlavə et</button>` : ""}
+                <button type="button" class="mft-pop-btn" data-gl-clrpin><i class="fa-solid fa-xmark"></i> Nişanı götür</button></div>`);
+        searchMarker.setPopup(pop);
+        searchMarker.togglePopup();
+        setTimeout(() => {
+            const pe = pop.getElement();
+            pe?.querySelector("[data-gl-savepin]")?.addEventListener("click", () => {
+                const scope = selScope(), pid = firstSelectedFolder();
+                const it = { id: uid("glo"), parent_id: pid && !isLink(byId.get(pid)) ? pid : null, kind: "point", name: p.name, description: p.sub || "", style: { icon: "pin", color: "#ef4444", scale: 1 }, coords: p.coords, visible: true, open: false, sort_order: 0, created_by: me(), scope };
+                it.sort_order = nextSort(it.parent_id, scope);
+                items.push(it); rebuildIndex();
+                selected = new Set([it.id]);
+                try { searchMarker.remove(); } catch (_) {}
+                refreshMapData(); renderTree(); persist([it.id]);
+                toast(`📌 "${p.name}" ${scope === "temp" ? "Müvəqqəti Yerlərə" : "Mənim Xəritəmə"} əlavə olundu`, "success");
+            });
+            pe?.querySelector("[data-gl-clrpin]")?.addEventListener("click", () => { try { searchMarker.remove(); } catch (_) {} });
+        }, 0);
+    }
+    function sortFolder(id) {
+        const kidsL = childrenOf(id, id ? scopeOf(byId.get(id)) : "mine");
+        const sorted = [...kidsL].sort((a, b) => (a.kind === "folder") === (b.kind === "folder") ? String(a.name).localeCompare(String(b.name), "az", { numeric: true }) : a.kind === "folder" ? -1 : 1);
+        sorted.forEach((x, i) => { x.sort_order = i + 1; });
+        renderTree();
+        persist(sorted.map(x => x.id));
+        toast("🔤 A–Z sıralandı", "success");
+    }
+
     /* ---------------------------------------------------------------- public API */
     let pulled = false;
     window.BCG_GIS_LIB = {
@@ -1324,8 +1837,10 @@
             on = Boolean(on);
             if (on === mapActive) return;
             mapActive = on;
+            if (!on) { drawStop(true); try { searchMarker?.remove(); } catch (_) {} }
             refreshMapData();
         },
+        isBusy, drawStart, drawStop: () => drawStop(), startEditGeometry,
         refresh: refreshMapData,
         importFile, exportKmz, flyTo, openCustomMenu, importObjects,
         _items: () => items

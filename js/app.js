@@ -6093,6 +6093,7 @@ let lastMapPtPoint = null;
 let _multiRayonFlyTimer = null;
 
 function onMapDblClick(e) {
+    if (window.BCG_GIS_LIB?.isBusy?.()) return; // HOME → Baza: çəkmə/redaktə 2× kliki özü idarə edir
     if (tools.isActive()) return;
     if (_multiRayonFlyTimer) { clearTimeout(_multiRayonFlyTimer); _multiRayonFlyTimer = null; }
     // Əgər onMapClick 2-ci klikdə rayonu artıq parçalayıbsa, MapLibre-in doubleClickZoom hərəkətini blokla və təkrar bağlama!

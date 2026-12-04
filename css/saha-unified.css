@@ -3036,3 +3036,97 @@ body[data-workspace-mode="admin_home"] .gl-row { border-radius: 4px; margin-righ
 .gl-menu button.danger, .gl-menu button.danger i { color: #c5221f !important; }
 .mft-pop-btn.splice { background: #fff4e5; color: #9a4a00; border-color: #f5c48a; }
 .gl-ic-folder, body[data-workspace-mode="admin_home"] .gl-ic-folder { color: #6b7480 !important; font-size: 15px; width: 18px; text-align: center; }
+
+/* ============================================================================
+   HOME v4 — Google Earth: dar panel, fərqlənən zolaqlar, qovluq SVG, çəkmə alətləri, axtarış
+   ============================================================================ */
+/* 1) Üst APP zolağı tünd (GE alət paneli kimi) — aşağıdakı açıq tab zolağından aydın seçilir */
+body[data-workspace-mode="admin_home"] .appbar {
+    background: #243142 !important; border-bottom: 1px solid #0f1722 !important; color: #e6ecf2 !important;
+    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset !important;
+}
+body[data-workspace-mode="admin_home"] .appbar > .bar-btn,
+body[data-workspace-mode="admin_home"] .appbar .brand,
+body[data-workspace-mode="admin_home"] .appbar .brand strong,
+body[data-workspace-mode="admin_home"] .appbar .brand-sub { color: #e6ecf2 !important; }
+body[data-workspace-mode="admin_home"] .appbar .brand-sub { opacity: 0.72; border-color: rgba(255, 255, 255, 0.2) !important; }
+@media (min-width: 861px) {
+    body[data-workspace-mode="admin_home"] .appbar .top-actions .bar-btn,
+    body[data-workspace-mode="admin_home"] .appbar .top-actions .bar-item,
+    body[data-workspace-mode="admin_home"] .appbar .top-actions .user-text strong,
+    body[data-workspace-mode="admin_home"] .appbar .top-actions .user-text small { color: #e6ecf2 !important; }
+    body[data-workspace-mode="admin_home"] .appbar .top-actions .bar-btn:hover,
+    body[data-workspace-mode="admin_home"] .appbar .top-actions .bar-item:hover { background: rgba(255, 255, 255, 0.1) !important; }
+    body[data-workspace-mode="admin_home"] .appbar .bar-select,
+    body[data-workspace-mode="admin_home"] .appbar #rolePreviewSel { background: #2f3e52 !important; color: #e6ecf2 !important; border-color: #46566b !important; }
+    body[data-workspace-mode="admin_home"] .appbar .bar-select option,
+    body[data-workspace-mode="admin_home"] .appbar #rolePreviewSel option { color: #1f2933; background: #ffffff; }
+    body[data-workspace-mode="admin_home"] .appbar .bar-sep { background: rgba(255, 255, 255, 0.18) !important; }
+}
+/* 2) Tab zolağı: açıq, kölgəli, BİR sətir; sağda xəritə alətləri üçün yer saxlanır */
+body[data-workspace-mode="admin_home"] .admin-home-top { right: 52px !important; }
+body[data-workspace-mode="admin_home"] .ah-tabs {
+    flex-wrap: nowrap !important; overflow-x: auto; scrollbar-width: thin; width: 100%;
+    background: #f5f7fa !important; border-bottom: 1px solid #c3ccd6 !important; border-right: 1px solid #c3ccd6 !important;
+    box-shadow: 0 3px 8px rgba(15, 23, 34, 0.12) !important; border-radius: 0 0 10px 0 !important;
+}
+body[data-workspace-mode="admin_home"] .ah-tab { flex: none; white-space: nowrap; }
+@media (max-width: 1480px) { body[data-workspace-mode="admin_home"] .ah-lbl2 { display: none; } }
+@media (max-width: 1120px) { body[data-workspace-mode="admin_home"] .ah-lbl { display: none; } }
+/* 3) Sol panel: dar (Google Earth "Places" eni) və tab zolağının ALTINDAN başlayır */
+body[data-workspace-mode="admin_home"] .admin-home-drawer {
+    top: var(--ah-top-bottom, 96px) !important; width: 268px !important;
+    border-top: 0 !important; border-radius: 0 !important;
+}
+@media (max-width: 860px) {
+    body[data-workspace-mode="admin_home"] .admin-home-drawer { width: min(268px, 82vw) !important; top: calc(var(--ah-top-bottom, 140px) + 4px) !important; }
+}
+/* Xəritənin sağ alətləri tab zolağının altına düşür */
+body[data-workspace-mode="admin_home"] .toolbar { top: calc(var(--ah-top-in-map, 44px) + 10px) !important; }
+/* 4) Qovluq ikonu (SVG, açıq/bağlı) */
+.gl-fsvg { width: 18px; height: 16px; flex: none; display: block; }
+/* 5) Çəkmə alətləri zolağı (panel içində) */
+.gl-drawbar { display: flex; gap: 4px; padding: 0 2px 8px; }
+.gl-db {
+    flex: 1 1 0; min-width: 0; height: 46px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    border: 1px solid #c3ccd6; border-radius: 8px; background: #ffffff; color: #1f2933; cursor: pointer; font-size: 10.5px; font-weight: 600;
+}
+.gl-db i { font-size: 14px; color: #44546a; }
+.gl-db:hover { background: #eef3f8; border-color: #8f9aa6; }
+.gl-db.on { background: #1d5fbf; border-color: #174c99; color: #ffffff; }
+.gl-db.on i { color: #ffffff; }
+/* 6) Axtarış nəticələri (panel içində, ağacın üstündə — heç nəyi örtmür) */
+.gl-search { position: relative; }
+.gl-search-x { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 26px; height: 26px; border: 0; border-radius: 50%; background: transparent; color: #52606d; cursor: pointer; }
+.gl-search-x:hover { background: #e3e8ee; }
+.gl-sres { margin: -2px 0 8px; border: 1px solid #c3ccd6; border-radius: 10px; background: #ffffff; overflow: hidden; max-height: 46vh; overflow-y: auto; }
+.gl-sr-h { padding: 6px 10px 4px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #52606d; background: #f3f5f8; border-top: 1px solid #e3e8ee; }
+.gl-sr-h:first-child { border-top: 0; }
+.gl-sr-h small { text-transform: none; font-weight: 500; letter-spacing: 0; opacity: 0.8; }
+.gl-sr { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 10px; border: 0; background: transparent; text-align: left; cursor: pointer; color: #1f2933; }
+.gl-sr:hover, .gl-sr:focus-visible { background: #e8f0fe; outline: none; }
+.gl-sr-ic { width: 18px; display: flex; justify-content: center; flex: none; }
+.gl-sr-t { display: flex; flex-direction: column; min-width: 0; }
+.gl-sr-t b { font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gl-sr-t small { font-size: 11px; color: #52606d; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gl-sr-empty { padding: 8px 10px; font-size: 12px; color: #52606d; }
+.gl-search-pin { cursor: pointer; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.35)); }
+/* 7) Çəkmə HUD (xəritənin görünən hissəsinin yuxarı-ortası; ağır blur yoxdur) */
+.gl-hud {
+    position: fixed; z-index: 1500; transform: translateX(-50%);
+    min-width: 260px; padding: 8px 10px 7px; border-radius: 12px;
+    background: #ffffff; color: #1f2933; border: 1px solid #b9c2cc; box-shadow: 0 6px 22px rgba(15, 23, 34, 0.22);
+    font-size: 12.5px; display: flex; flex-direction: column; gap: 5px;
+}
+.gl-hud-top { display: flex; align-items: center; gap: 7px; }
+.gl-hud-top > i { color: #1d5fbf; }
+.gl-hud-where { margin-left: auto; font-size: 11px; color: #52606d; display: inline-flex; align-items: center; gap: 4px; max-width: 150px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.gl-hud-m { font-variant-numeric: tabular-nums; color: #1f2933; }
+.gl-hud-m b { color: #0b3d91; }
+.gl-hud-row { display: flex; gap: 5px; flex-wrap: wrap; }
+.gl-hud-btn { height: 30px; padding: 0 10px; display: inline-flex; align-items: center; gap: 6px; border: 1px solid #c3ccd6; border-radius: 8px; background: #f5f7fa; color: #1f2933; font-size: 12px; font-weight: 600; cursor: pointer; }
+.gl-hud-btn:hover:not(:disabled) { background: #e8eef5; }
+.gl-hud-btn:disabled { opacity: 0.45; cursor: default; }
+.gl-hud-btn.primary { background: #1d5fbf; border-color: #174c99; color: #ffffff; }
+.gl-hud-hint { font-size: 10.5px; color: #52606d; }
+@media (max-width: 640px) { .gl-hud-hint { display: none; } .gl-hud-btn span { display: none; } .gl-hud { min-width: 0; } }
