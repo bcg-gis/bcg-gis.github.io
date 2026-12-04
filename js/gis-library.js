@@ -398,9 +398,9 @@
         const st = it.style || {};
         if (isLink(it)) {
             const L = st.link;
-            return `<i class="fa-solid ${it.open ? "fa-folder-open" : "fa-folder"} gl-ic-folder"></i>`;
+            return `<i class="fa-regular ${it.open ? "fa-folder-open" : "fa-folder"} gl-ic-folder"></i>`;
         }
-        if (it.kind === "folder") return `<i class="fa-solid ${it.open ? "fa-folder-open" : "fa-folder"} gl-ic-folder"></i>`;
+        if (it.kind === "folder") return `<i class="fa-regular ${it.open ? "fa-folder-open" : "fa-folder"} gl-ic-folder"></i>`;
         if (it.kind === "point") { const u = ownPointIcon(st); return u ? `<img class="gl-pt-img" src="${u}" alt="">` : `<i class="fdot big" style="background:${esc(st.color || "#facc15")}"></i>`; }
         if (it.kind === "line") return `<i class="gl-ln-ic" style="--lc:${esc(st.color || "#38bdf8")}"></i>`;
         return `<i class="gl-pg-ic" style="border-color:${esc(st.color || "#38bdf8")};background:${esc(st.color || "#38bdf8")}40"></i>`;
@@ -432,8 +432,9 @@
         const list = linkItems(node).filter(o => !filterText || String(o.name || "").toLowerCase().includes(filterText.toLowerCase()) || String(o.typeLabel || "").toLowerCase().includes(filterText.toLowerCase()));
         if (!list.length) return `<div class="gl-vempty" style="padding-left:${26 + depth * IND}px">${linkMissing(node) ? "Bu layihə bazada artıq yoxdur" : "Boşdur"}</div>`;
         const row = (o, d) => `<div class="gl-node"><div class="gl-row gl-vrow" data-gl-v="${esc(o.id)}" style="padding-left:${6 + d * IND}px"><span class="gl-caret"></span>${fieldKindIcon(o)}<span class="gl-name">${esc(o.name || "Obyekt")}</span>${o.type === "line" && o.meters ? `<span class="gl-cnt">${o.meters} m</span>` : ""}</div></div>`;
-        const groupBlock = (key, label, arr, d, inner, icon) => {
+        const groupBlock = (key, label, arr, d, inner) => {
             const op = vOpen.has(key) || Boolean(filterText);
+            const icon = `<i class="fa-regular ${op ? "fa-folder-open" : "fa-folder"} gl-ic-folder"></i>`;
             return `<div class="gl-node"><div class="gl-row gl-vgrp" data-gl-vg="${esc(key)}" style="padding-left:${6 + d * IND}px">${CARET(op)}${icon}<span class="gl-name">${esc(label)}</span><span class="gl-cnt">${arr.length}</span></div>`
                 + (op ? `<div class="gl-kids" style="--pd:${d}">${inner()}</div>` : "") + `</div>`;
         };
@@ -441,12 +442,12 @@
             const types = new Map();
             arr.forEach(o => { const t = o.typeLabel || (o.type === "line" ? "Xətlər" : o.type === "polygon" ? "Poliqonlar" : "Nöqtələr"); if (!types.has(t)) types.set(t, []); types.get(t).push(o); });
             return [...types.entries()].sort((x, y) => x[0].localeCompare(y[0], "az")).map(([t, tArr]) =>
-                groupBlock(`${keyBase}|t:${t}`, t, tArr, d, () => tArr.slice(0, 500).map(o => row(o, d + 1)).join(""), `<i class="fa-solid fa-folder gl-ic-folder"></i>`)).join("");
+                groupBlock(`${keyBase}|t:${t}`, t, tArr, d, () => tArr.slice(0, 500).map(o => row(o, d + 1)).join(""))).join("");
         };
         const groups = new Map();
         list.forEach(o => { const g = o.group || ""; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(o); });
         if (groups.size <= 1) return byType(list, depth, node.id);
-        return [...groups.entries()].map(([g, arr]) => groupBlock(`${node.id}|${g}`, g || "Ümumi nöqtə", arr, depth, () => byType(arr, depth + 1, `${node.id}|${g}`), `<i class="fa-solid fa-folder gl-ic-folder"></i>`)).join("");
+        return [...groups.entries()].map(([g, arr]) => groupBlock(`${node.id}|${g}`, g || "Ümumi nöqtə", arr, depth, () => byType(arr, depth + 1, `${node.id}|${g}`))).join("");
     }
     function renderNodes(pid, depth, scope = "mine") {
         return childrenOf(pid, scope).filter(matchesFilter).map(it => {

@@ -3035,3 +3035,4 @@ body[data-workspace-mode="admin_home"] .gl-row { border-radius: 4px; margin-righ
 .gl-mini:hover { background: #eef2f6; }
 .gl-menu button.danger, .gl-menu button.danger i { color: #c5221f !important; }
 .mft-pop-btn.splice { background: #fff4e5; color: #9a4a00; border-color: #f5c48a; }
+.gl-ic-folder, body[data-workspace-mode="admin_home"] .gl-ic-folder { color: #6b7480 !important; font-size: 15px; width: 18px; text-align: center; }
