@@ -733,6 +733,10 @@
                     if (it.visible === false) return;
                     if (isOptic) {
                         if (!isMuftaItem) return;
+                        const wM = isWaitingMufta(it);
+                        if (activeOpticTab === "waiting" && !wM) return;
+                        if (activeOpticTab === "done" && wM) return;
+                        if (activeOpticTab !== "waiting" && activeOpticTab !== "done") return;
                         if (Array.isArray(it.coords) && !opticCanSeeCoord(it.coords[0], it.coords[1], it.createdBy)) return;
                     } else if (isFieldRole) {
                         if (it.sourceRole === "optic" || !visProjIds.has(it.projectId)) return;
@@ -918,8 +922,8 @@
         }
         m.getSource("saha-target-src").setData({ type: "FeatureCollection", features: targetFeats });
 
-        // Aktiv optik qəzalar: HOME Qəza tabında və Optikçidə HAMISI (🔴 Qəza + 🟠 FO çəkildi) görünür!
-        const showActiveFaults = (isHome && activeAdminHomeTab === "daily") || (isOptic && rt.mode === "field");
+        // Aktiv optik qəzalar: HOME Qəza tabında və Optikçidə YALNIZ Qəzalar tabı aktiv olanda görünür!
+        const showActiveFaults = (isHome && activeAdminHomeTab === "daily") || (isOptic && rt.mode === "field" && activeOpticTab === "faults");
         const activeFltList = showActiveFaults
             ? (store.faults || []).filter(f => f && f.status === "active" && Number.isFinite(Number(f.lat)) && Number.isFinite(Number(f.lng)) && (!isOptic || opticCanSeeCoord(Number(f.lng), Number(f.lat), f.reported_by)))
             : [];
@@ -948,8 +952,8 @@
         m.getSource("saha-faults-src")?.setData({ type: "FeatureCollection", features: faultFeats });
         m.getSource("saha-faults-line-src")?.setData({ type: "FeatureCollection", features: faultLineFeats });
 
-        // Təmir-Bərpa gündəlik nöqtələr (HOME-da hamısı; Optikçidə öz RM-inə düşən Optik nöqtələr!)
-        const showRepairs = (isHome && store.homeVis?.repairs !== false) || (isOptic && rt.mode === "field");
+        // Təmir-Bərpa gündəlik nöqtələr (HOME-da hamısı; Optikçidə YALNIZ Təmir-Bərpa tabı aktiv olanda!)
+        const showRepairs = (isHome && store.homeVis?.repairs !== false) || (isOptic && rt.mode === "field" && activeOpticTab === "repairs");
         const repairFeats = showRepairs ? (store.tasks || [])
             .filter(t => {
                 if (!t || t.target_role !== "repair" || t.status === "done") return false;
@@ -1144,6 +1148,21 @@
                         <button class="bcg-search-chip" data-sf="survey">Nöqtə Təyini</button>
                     </div>
                     <div class="bcg-search-list" id="bcgSearchList"></div>
+                </div>
+            </div>
+
+            <div class="optic-top-bar" id="opticTopBar">
+                <div class="ah-tabs" id="optTabs">
+                    <button class="ah-tab" id="optDrawerToggle" title="Siyahını aç/bağla"><i class="fa-solid fa-bars"></i></button>
+                    <button class="ah-tab active" data-opttab="waiting"><i class="fa-solid fa-hourglass-half" style="color:#fbbf24"></i> İcrada <span class="ah-cnt" id="optCntWait">0</span></button>
+                    <button class="ah-tab" data-opttab="done"><i class="fa-solid fa-circle-check" style="color:#4ade80"></i> İcra olunan <span class="ah-cnt" id="optCntDone">0</span></button>
+                    <button class="ah-tab" data-opttab="faults"><i class="fa-solid fa-triangle-exclamation" style="color:#f87171"></i> Qəzalar <span class="ah-cnt" id="optCntFault">0</span></button>
+                    <button class="ah-tab" data-opttab="repairs"><i class="fa-solid fa-screwdriver-wrench" style="color:#d8b4fe"></i> Təmir-Bərpa <span class="ah-cnt" id="optCntRep">0</span></button>
+                    <button class="ah-tab" data-opttab="tasks"><i class="fa-solid fa-list-check" style="color:#93c5fd"></i> Tapşırıq <span class="ah-cnt" id="optCntTask">0</span></button>
+                    <span class="optic-rm-pill" id="optRmBadgeTop">🌐 Ümumi</span>
+                    <button class="ah-tab" id="optSunBtn" title="Günəş / Tünd tema keçidi"><i class="fa-solid fa-sun"></i></button>
+                    <button class="ah-tab" id="optPushTopBtn" hidden style="border-color:rgba(251,191,36,0.5);color:#fde68a" title="Bildirişləri aktiv et"><i class="fa-solid fa-bell"></i></button>
+                    <button class="ah-tab" id="optRefreshTopBtn" style="border-color:rgba(74,222,128,0.45);color:#4ade80" title="Bazadan yenilə"><i class="fa-solid fa-rotate"></i></button>
                 </div>
             </div>
 
@@ -1718,29 +1737,33 @@
                     }).join("")}</div>` : ""}
                 </div>` : "";
 
-            wrap.innerHTML = `
-                ${rmBadgeText ? `<div style="margin-bottom:6px;padding:5px 8px;border-radius:7px;background:rgba(37,99,235,0.16);border:1px solid rgba(59,130,246,0.35);font-size:11px;font-weight:700;color:#93c5fd;display:flex;align-items:center;justify-content:space-between"><span>${esc(rmBadgeText)}</span><small style="color:#94a3b8;font-weight:600">RM filtri</small></div>` : ""}
-                ${renderMyTasksSidebarBlock("optic")}
-                ${opticRepairsHtml}
-                ${foReadyHtml}
-                <div>
-                    <div class="saha-node saha-node-proj active-proj" data-opt-toggle="waiting" style="border-left-color:#f59e0b">
-                        <span class="saha-caret">${store.opticOpen.waiting !== false ? "▾" : "▸"}</span>
-                        <i class="fa-solid fa-hourglass-half" style="color:#fbbf24"></i>
-                        <span class="saha-node-lbl">İcrada olan muftalar</span>
-                        <span class="saha-sub-metric">${waitingMuftas.length}</span>
-                    </div>
-                    ${waitTree}
-                </div>
-                <div style="margin-top:6px">
-                    <div class="saha-node saha-node-proj" data-opt-toggle="done" style="border-left-color:#22c55e">
-                        <span class="saha-caret">${store.opticOpen.done !== false ? "▾" : "▸"}</span>
-                        <i class="fa-solid fa-circle-check" style="color:#4ade80"></i>
-                        <span class="saha-node-lbl">İcra olunan muftalar</span>
-                        <span class="saha-sub-metric">${doneMuftas.length}</span>
-                    </div>
-                    ${doneTree}
-                </div>
+            // Optikçi yuxarı panelinin saylarını və aktiv tabını yenilə (eyni vaxtda YALNIZ 1 tab aktiv!)
+            const myEmailOpt = (rbac().getUserEmail() || "").toLowerCase();
+            const optTaskCnt = (store.tasks || []).filter(t => {
+                if (!t || t.status === "done" || t.target_role === "repair") return false;
+                if (t.assignee_email && t.assignee_email.toLowerCase() === myEmailOpt) return true;
+                if (t.target_role !== "optic") return false;
+                return (!Number.isFinite(Number(t.lat)) || !Number.isFinite(Number(t.lng))) || opticCanSeeCoord(Number(t.lng), Number(t.lat), t.created_by);
+            }).length;
+            const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = String(v); };
+            setTxt("optCntWait", waitingMuftas.length);
+            setTxt("optCntDone", doneMuftas.length);
+            setTxt("optCntFault", foReadyFaults.length + redActiveFaults.length);
+            setTxt("optCntRep", opticRepairs.length);
+            setTxt("optCntTask", optTaskCnt);
+            if (rmBadgeText) setTxt("optRmBadgeTop", rmBadgeText);
+            document.querySelectorAll("#optTabs .ah-tab[data-opttab]").forEach(t => t.classList.toggle("active", t.dataset.opttab === activeOpticTab));
+
+            if (activeOpticTab === "waiting") {
+                wrap.innerHTML = waitingMuftas.length
+                    ? buildMuftaTreeHtml(waitingMuftas, "waiting", store.opticOpen.nodes)
+                    : `<div class="saha-tree-empty" style="padding:14px">⏳ İcrada olan (gözləyən) mufta yoxdur.</div>`;
+            } else if (activeOpticTab === "done") {
+                wrap.innerHTML = doneMuftas.length
+                    ? buildMuftaTreeHtml(doneMuftas, "done", store.opticOpen.nodes)
+                    : `<div class="saha-tree-empty" style="padding:14px">✅ İcra olunan mufta hələ yoxdur.</div>`;
+            } else if (activeOpticTab === "faults") {
+                wrap.innerHTML = `${foReadyHtml || `<div class="saha-tree-empty" style="padding:10px">Aktiv qəza yoxdur.</div>`}
                 <div style="margin-top:6px">
                     <div class="saha-node saha-node-proj" data-opt-toggle="fault" style="border-left-color:#ef4444">
                         <span class="saha-caret">${store.opticOpen.fault === true ? "▾" : "▸"}</span>
@@ -1750,6 +1773,11 @@
                     </div>
                     ${faultRows}
                 </div>`;
+            } else if (activeOpticTab === "repairs") {
+                wrap.innerHTML = opticRepairsHtml || `<div class="saha-tree-empty" style="padding:14px">🛠️ Sizin RM-də aktiv optik təmir-bərpa yoxdur.</div>`;
+            } else if (activeOpticTab === "tasks") {
+                wrap.innerHTML = renderMyTasksSidebarBlock("optic") || `<div class="saha-tree-empty" style="padding:14px">📋 Aktiv tapşırıq yoxdur.</div>`;
+            }
 
             wrap.querySelectorAll("[data-opt-toggle]").forEach(row => row.onclick = e => {
                 if (e.target.closest("input,button")) return;
@@ -2249,10 +2277,9 @@
         updatePlacementUI();
         updateReticleCoords();
         refreshMap();
-        // Nöqtə Təyinində + basanda sol tərəfdə 1-toxunuşlu nöqtə seçicisi açılsın!
-        const isSvPt = ((rt.mode === "field" && rt.sahaSubmode === "survey") || (rt.mode === "admin_home" && Boolean(rt.editingSurveyId))) && rt.placeTool === "marker";
-        if (isSvPt && window.BCG_SURVEY_CATALOG) {
-            openSurveyLeftPointPalette();
+        // Sahə və Nöqtə Təyinində + basanda (marker) SAĞ tərəfdə 1-klik seçici açılsın!
+        if (rt.placeTool === "marker") {
+            openRightPointPicker();
         }
     }
 
@@ -2262,9 +2289,9 @@
         if (rt.trackWatchId !== null) { navigator.geolocation?.clearWatch(rt.trackWatchId); rt.trackWatchId = null; }
         document.body.classList.remove("mm-placing");
         const mdl = document.getElementById("sahaKmzModal");
-        if (mdl && mdl.classList.contains("dock-left")) {
+        if (mdl && (mdl.classList.contains("dock-left") || mdl.classList.contains("dock-right"))) {
             mdl.hidden = true;
-            mdl.classList.remove("dock-left");
+            mdl.classList.remove("dock-left", "dock-right");
         }
         refreshMap();
     }
@@ -2308,42 +2335,15 @@
             sub.innerHTML = `<span class="mm-place-chip active" style="background:#dc2626;color:#fff;border-color:#fca5a5">🚨 Qəza: Nöqtə üçün OK · Xətt çəkmək üçün + basın${segInfo}</span>`;
         } else if (rt.placeTool === "marker") {
             const isSurveyPointMode = (rt.mode === "field" && rt.sahaSubmode === "survey") || (rt.mode === "admin_home" && Boolean(rt.editingSurveyId));
-            if (isSurveyPointMode && window.BCG_SURVEY_CATALOG) {
-                const lastPick = rt.lastSurveyPointPick;
-                const repeatHtml = lastPick
-                    ? `<button class="mm-place-chip" data-sv-repeat="1" style="background:rgba(16,185,129,0.22);border-color:#34d399;color:#a7f3d0">⚡ Təkrarla: ${esc(lastPick.shortName)}</button>`
-                    : "";
-                sub.innerHTML = `<button class="mm-place-chip active" data-sv-leftpal="1" style="background:#0891b2;color:#fff;border-color:#22d3ee">📍 Nöqtə növləri (Sol panel)</button>${repeatHtml}`;
-            } else {
-                const pts = [
-                    ["pole6", "6m"], ["pole8", "8m"], ["well", "Quyu"],
-                    ["mufta12", "M12"], ["mufta24", "M24"], ["mufta48", "M48"],
-                    ["source", "Mənbə"], ["sp", "SP"], ["trafo", "TR"], ["antenna", "Ant"],
-                    ...custEntries.filter(([, m]) => m.kind === "point").map(([k, m]) => [k, m.label])
-                ];
-                if (getObjMeta(rt.placeObjType)?.kind !== "point") rt.placeObjType = "pole6";
-                sub.innerHTML = pts.map(([k, l]) => `<button class="mm-place-chip ${rt.placeObjType === k ? "active" : ""}" data-ot="${k}">${esc(l)}</button>`).join("")
-                    + `<button class="mm-place-chip ${rt.placeOwner === "bcg" ? "active" : ""}" data-own="1">${rt.placeOwner === "bcg" ? "□ BCG" : "■ Başqa"}</button>`
-                    + `<button class="mm-place-chip add-custom" data-new-type="point">+ Yeni</button>`;
-            }
+            const lastPick = isSurveyPointMode ? rt.lastSurveyPointPick : null;
+            const repeatHtml = lastPick
+                ? `<button class="mm-place-chip" data-sv-repeat="1" style="background:rgba(16,185,129,0.22);border-color:#34d399;color:#a7f3d0">⚡ Təkrarla: ${esc(lastPick.shortName)}</button>`
+                : "";
+            sub.innerHTML = `<button class="mm-place-chip active" data-sv-rightpal="1" style="background:#0891b2;color:#fff;border-color:#22d3ee">📍 Xəritədə yerini tut, sağdan növ seç</button>${repeatHtml}`;
         } else if (rt.placeTool === "line") {
-            const isSurveyLineMode = (rt.mode === "field" && rt.sahaSubmode === "survey") || (rt.mode === "admin_home" && Boolean(rt.editingSurveyId));
-            if (isSurveyLineMode && window.BCG_SURVEY_CATALOG) {
-                const segInfo = rt.draftPts.length >= 2 ? ` · ${Math.round(lineMeters(rt.draftPts))} m (${rt.draftPts.length} nöqtə)` : "";
-                sub.innerHTML = `<span class="mm-place-chip active" style="background:#0891b2;color:#fff;border-color:#22d3ee">📏 Xətti + ilə çəkin, OK basanda material seçin${segInfo}</span>`
-                    + `<button class="mm-place-chip ${rt.placeSnap ? "active" : ""}" data-snap="1">🧲 Snap</button>`;
-            } else {
-                const lns = [
-                    ["cable12", "FO 12"], ["cable24", "FO 24"], ["cable48", "FO 48"],
-                    ["trench", "Qazıntı"], ["hidden_pass", "Gizli keçid"],
-                    ["electric", "Elektrik"], ["copper", "Mis"],
-                    ...custEntries.filter(([, m]) => m.kind === "line").map(([k, m]) => [k, m.label])
-                ];
-                if (getObjMeta(rt.placeObjType)?.kind !== "line") rt.placeObjType = "cable24";
-                sub.innerHTML = lns.map(([k, l]) => `<button class="mm-place-chip ${rt.placeObjType === k ? "active" : ""}" data-ot="${k}">${esc(l)}</button>`).join("")
-                    + `<button class="mm-place-chip ${rt.placeSnap ? "active" : ""}" data-snap="1">🧲 Snap</button>`
-                    + `<button class="mm-place-chip add-custom" data-new-type="line">+ Yeni</button>`;
-            }
+            const segInfo = rt.draftPts.length >= 2 ? ` · ${Math.round(lineMeters(rt.draftPts))} m (${rt.draftPts.length} nöqtə)` : "";
+            sub.innerHTML = `<span class="mm-place-chip active" style="background:#0891b2;color:#fff;border-color:#22d3ee">📏 Xətti + ilə çəkin, OK basanda sağdan növ seçin${segInfo}</span>`
+                + `<button class="mm-place-chip ${rt.placeSnap ? "active" : ""}" data-snap="1">🧲 Snap</button>`;
         } else {
             sub.innerHTML = `<span class="mm-place-chip active">⬟ Poliqon · ${rt.draftPts.length} nöqtə (${Math.round(polyAreaM2(rt.draftPts))} m²)</span>`
                 + `<button class="mm-place-chip ${rt.placeSnap ? "active" : ""}" data-snap="1">🧲 Snap</button>`;
@@ -2351,12 +2351,8 @@
         sub.querySelectorAll("[data-ot]").forEach(b => b.onclick = () => {
             rt.placeObjType = b.dataset.ot;
             updatePlacementUI();
-            // Sahə rejimində dirək/quyu/nöqtə seçən kimi 1 kliklə xəritəyə düşsün (əlavə OK lazım olmasın!)
-            if (rt.placeTool === "marker") {
-                commitPlacement(true);
-            }
         });
-        sub.querySelector("[data-sv-leftpal]")?.addEventListener("click", () => openSurveyLeftPointPalette());
+        sub.querySelector("[data-sv-rightpal]")?.addEventListener("click", () => openRightPointPicker());
         sub.querySelector("[data-own]")?.addEventListener("click", () => { rt.placeOwner = rt.placeOwner === "bcg" ? "other" : "bcg"; updatePlacementUI(); });
         sub.querySelector("[data-snap]")?.addEventListener("click", () => { rt.placeSnap = !rt.placeSnap; updatePlacementUI(); });
         sub.querySelector("[data-new-type]")?.addEventListener("click", e => promptCreateCustomType(e.currentTarget.dataset.newType));
@@ -2495,15 +2491,14 @@
             const snapped = snapPoint(rawPt);
             const pts = rt.draftPts.length >= 2 ? rt.draftPts.slice() : [...rt.draftPts, snapped];
             if (pts.length < 2) return notify("Ən azı 2 nöqtə qoyun (+ düyməsi ilə)", "warning");
-            // Nöqtə Təyini rejimində xətt bitəndə təmiz material seçim pəncərəsi açılsın (xəritədə yer tutmadan!)
+            // Həm İcra, həm Nöqtə Təyinində xətti OK edəndə SAĞ panel açılır — 1 kliklə növ seçib avtomatik bağlanır!
+            exitPlacement();
             if (isSurveyTarget && window.BCG_SURVEY_CATALOG) {
-                exitPlacement();
                 openSurveyLineTypePicker(pts, targetList, author, ptLbl);
-                return;
+            } else {
+                openExecRightLinePicker(pts, targetList, prj, author, ptLbl, isHomeInvEdit);
             }
-            const ot = getObjMeta(rt.placeObjType)?.kind === "line" ? rt.placeObjType : "cable24";
-            const nm = isSurveyTarget ? nextDraftName(ot, "bcg") : nextItemName(prj.id, ot, "bcg");
-            item = { id: uid("ln"), projectId: prj?.id || "survey", type: "line", objType: ot, owner: "bcg", name: nm, pointLabel: ptLbl, coords: pts, visible: true, verified: false, createdBy: author, createdAt: new Date().toISOString() };
+            return;
         }
 
         if (isHomeInvEdit && item) {
@@ -3299,70 +3294,166 @@
         notify(`✓ Nöqtə əlavə edildi: ${item.name}`, "success");
     }
 
-    function openSurveyLeftPointPalette() {
-        const cat = window.BCG_SURVEY_CATALOG;
-        if (!cat) return;
+    function openRightPointPicker() {
+        const isSurveyMode = (rt.mode === "field" && rt.sahaSubmode === "survey") || (rt.mode === "admin_home" && Boolean(rt.editingSurveyId));
         let chosenOwner = rt.placeOwner || "bcg";
-        const groupsHtml = (cat.POINT_GROUPS || []).map(g => {
-            const items = (cat.POINT_ITEMS || []).filter(x => x.ptGroup === g.id);
-            if (!items.length) return "";
-            return `<div class="sv-lp-group">
-                <div class="sv-lp-gtitle">${esc(g.title)}</div>
-                <div style="display:flex;flex-wrap:wrap;gap:5px">${items.map(it => `
-                    <button type="button" class="sv-quick-pt-btn" data-qpt-key="${esc(it.key)}" title="${esc(it.label)}">
-                        <span class="sv-lp-dot" style="background:${it.color || "#38bdf8"};border:1px solid rgba(15,23,42,0.5)"></span>
-                        <span>${esc(it.short || it.label)}</span>
-                    </button>`).join("")}
+
+        if (isSurveyMode && window.BCG_SURVEY_CATALOG) {
+            const cat = window.BCG_SURVEY_CATALOG;
+            const groupsHtml = (cat.POINT_GROUPS || []).map(g => {
+                const items = (cat.POINT_ITEMS || []).filter(x => x.ptGroup === g.id);
+                if (!items.length) return "";
+                return `<div class="sv-lp-group">
+                    <div class="sv-lp-gtitle">${esc(g.title)}</div>
+                    <div style="display:flex;flex-wrap:wrap;gap:5px">${items.map(it => `
+                        <button type="button" class="sv-quick-pt-btn" data-qpt-key="${esc(it.key)}" title="${esc(it.label)}">
+                            <span class="sv-lp-dot" style="background:${it.color || "#38bdf8"};border:1px solid rgba(15,23,42,0.5)"></span>
+                            <span>${esc(it.short || it.label)}</span>
+                        </button>`).join("")}
+                    </div>
+                </div>`;
+            }).join("");
+            const refHtml = `<div class="sv-lp-group">
+                <div class="sv-lp-gtitle">📌 Köməkçi İşarələr</div>
+                <div style="display:flex;flex-wrap:wrap;gap:5px">
+                    ${[["source", "Mövcud mənbə"], ["sp", "SP"], ["trafo", "Transf."], ["antenna", "Antena"]].map(([k, lbl]) => `
+                        <button type="button" class="sv-quick-pt-btn" data-qpt-ref="${k}" data-lbl="${esc(lbl)}">
+                            <span class="sv-lp-dot" style="background:#94a3b8"></span>
+                            <span>${esc(lbl)}</span>
+                        </button>`).join("")}
                 </div>
             </div>`;
-        }).join("");
-        const refHtml = `<div class="sv-lp-group">
-            <div class="sv-lp-gtitle">📌 Köməkçi İşarələr</div>
-            <div style="display:flex;flex-wrap:wrap;gap:5px">
-                ${[["source", "Mövcud mənbə"], ["sp", "SP"], ["trafo", "Transf."], ["antenna", "Antena"]].map(([k, lbl]) => `
-                    <button type="button" class="sv-quick-pt-btn" data-qpt-ref="${k}" data-lbl="${esc(lbl)}">
-                        <span class="sv-lp-dot" style="background:#94a3b8"></span>
-                        <span>${esc(lbl)}</span>
-                    </button>`).join("")}
-            </div>
-        </div>`;
 
-        openModal("📍 Nöqtə At (1 Kliklə)", `
+            openModal("📍 Nöqtə Növü Seç (1 Klik = OK)", `
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:11px;color:#67e8f9;background:rgba(8,145,178,0.16);border:1px solid rgba(34,211,238,0.32);padding:6px 8px;border-radius:8px">
+                    <span>Xəritədə yerini tut, növə <b>klik et</b>:</span>
+                    <div style="display:flex;gap:4px">
+                        <button type="button" class="mm-place-chip ${chosenOwner !== "other" ? "active" : ""}" id="svRqOwnBcg" style="font-size:10.5px;padding:3px 7px">□ BCG</button>
+                        <button type="button" class="mm-place-chip ${chosenOwner === "other" ? "active" : ""}" id="svRqOwnOther" style="font-size:10.5px;padding:3px 7px">■ Mövcud</button>
+                    </div>
+                </div>
+                <div class="sv-lp-wrap">${groupsHtml}${refHtml}</div>`, body => {
+                const bBcg = body.querySelector("#svRqOwnBcg");
+                const bOth = body.querySelector("#svRqOwnOther");
+                bBcg.onclick = () => { chosenOwner = "bcg"; rt.placeOwner = "bcg"; bBcg.classList.add("active"); bOth.classList.remove("active"); };
+                bOth.onclick = () => { chosenOwner = "other"; rt.placeOwner = "other"; bOth.classList.add("active"); bBcg.classList.remove("active"); };
+
+                const dropAndClose = pick => {
+                    if (!window.map) return;
+                    const c = window.map.getCenter();
+                    const rawPt = [Number(c.lng.toFixed(6)), Number(c.lat.toFixed(6))];
+                    if (!assertInsideAzerbaijan("point", rawPt).ok) return;
+                    const activeSubNow = getSubPoints(store.config.activePmoProjId, store.config.activeRayonId).find(s => String(s.id) === String(store.config.activeSubId));
+                    rt.lastSurveyPointPick = pick;
+                    exitPlacement();
+                    addSurveyPointItem(rawPt, getActiveEditList(), rbac().getUserEmail(), activeSubNow?.label || "", pick);
+                };
+
+                body.querySelectorAll("[data-qpt-key]").forEach(btn => btn.onclick = () => {
+                    const key = btn.dataset.qptKey;
+                    const it = cat.BY_KEY.get(key);
+                    const base = it?.short || it?.label || key;
+                    const ownPrefix = chosenOwner === "other" && key !== "movcud_mufta" ? "Mövcud " : "";
+                    dropAndClose({ excelKeys: [key], refObjType: "", owner: chosenOwner, shortName: `${ownPrefix}${base}` });
+                });
+                body.querySelectorAll("[data-qpt-ref]").forEach(btn => btn.onclick = () => {
+                    dropAndClose({ excelKeys: [], refObjType: btn.dataset.qptRef, owner: chosenOwner, shortName: btn.dataset.lbl || btn.dataset.qptRef });
+                });
+            }, { dock: "right" });
+            return;
+        }
+
+        // Sahə İcra rejimi: bütün nöqtə növləri SAĞ paneldə — 1 klik = OK + avtomatik bağlanır!
+        const custEntries = Object.entries(store.customTypes || {}).filter(([, m]) => m.kind === "point");
+        const execPts = [
+            ["pole6", "Dirək 6 m", "#ffffff"],
+            ["pole8", "Dirək 8 m", "#facc15"],
+            ["well", "Quyu (KKS)", "#38bdf8"],
+            ["mufta12", "Mufta 12", "#22c55e"],
+            ["mufta24", "Mufta 24", "#4ade80"],
+            ["mufta48", "Mufta 48", "#f97316"],
+            ["source", "Mövcud mənbə", "#94a3b8"],
+            ["sp", "SP", "#c084fc"],
+            ["trafo", "Transf.", "#fbbf24"],
+            ["antenna", "Antena", "#f472b6"],
+            ...custEntries.map(([k, m]) => [k, m.label, "#38bdf8"])
+        ];
+        openModal("📍 Nöqtə Növü Seç (1 Klik = OK)", `
             <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:11px;color:#67e8f9;background:rgba(8,145,178,0.16);border:1px solid rgba(34,211,238,0.32);padding:6px 8px;border-radius:8px">
-                <span>Xəritəni nişanla və növə <b>1 klik</b> et:</span>
+                <span>Xəritədə yerini tut, növə <b>klik et</b>:</span>
                 <div style="display:flex;gap:4px">
-                    <button type="button" class="mm-place-chip ${chosenOwner !== "other" ? "active" : ""}" id="svLqOwnBcg" style="font-size:10.5px;padding:3px 7px">□ BCG</button>
-                    <button type="button" class="mm-place-chip ${chosenOwner === "other" ? "active" : ""}" id="svLqOwnOther" style="font-size:10.5px;padding:3px 7px">■ Mövcud</button>
+                    <button type="button" class="mm-place-chip ${chosenOwner !== "other" ? "active" : ""}" id="exRqOwnBcg" style="font-size:10.5px;padding:3px 7px">□ BCG</button>
+                    <button type="button" class="mm-place-chip ${chosenOwner === "other" ? "active" : ""}" id="exRqOwnOther" style="font-size:10.5px;padding:3px 7px">■ Başqa</button>
                 </div>
             </div>
-            <div class="sv-lp-wrap">${groupsHtml}${refHtml}</div>`, body => {
-            const bBcg = body.querySelector("#svLqOwnBcg");
-            const bOth = body.querySelector("#svLqOwnOther");
+            <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:4px">
+                ${execPts.map(([k, lbl, col]) => `
+                    <button type="button" class="sv-quick-pt-btn" data-expt-key="${esc(k)}">
+                        <span class="sv-lp-dot" style="background:${col};border:1px solid rgba(15,23,42,0.5)"></span>
+                        <span>${esc(lbl)}</span>
+                    </button>`).join("")}
+                <button type="button" class="sv-quick-pt-btn" id="exPtAddCustomBtn" style="border-style:dashed;color:#67e8f9">+ Yeni növ</button>
+            </div>`, body => {
+            const bBcg = body.querySelector("#exRqOwnBcg");
+            const bOth = body.querySelector("#exRqOwnOther");
             bBcg.onclick = () => { chosenOwner = "bcg"; rt.placeOwner = "bcg"; bBcg.classList.add("active"); bOth.classList.remove("active"); };
             bOth.onclick = () => { chosenOwner = "other"; rt.placeOwner = "other"; bOth.classList.add("active"); bBcg.classList.remove("active"); };
-
-            const dropQuick = pick => {
-                if (!window.map) return;
-                const c = window.map.getCenter();
-                const rawPt = [Number(c.lng.toFixed(6)), Number(c.lat.toFixed(6))];
-                if (!assertInsideAzerbaijan("point", rawPt).ok) return;
-                const activeSubNow = getSubPoints(store.config.activePmoProjId, store.config.activeRayonId).find(s => String(s.id) === String(store.config.activeSubId));
-                rt.lastSurveyPointPick = pick;
-                addSurveyPointItem(rawPt, getActiveEditList(), rbac().getUserEmail(), activeSubNow?.label || "", pick);
-                updatePlacementUI();
-            };
-
-            body.querySelectorAll("[data-qpt-key]").forEach(btn => btn.onclick = () => {
-                const key = btn.dataset.qptKey;
-                const it = cat.BY_KEY.get(key);
-                const base = it?.short || it?.label || key;
-                const ownPrefix = chosenOwner === "other" && key !== "movcud_mufta" ? "Mövcud " : "";
-                dropQuick({ excelKeys: [key], refObjType: "", owner: chosenOwner, shortName: `${ownPrefix}${base}` });
+            body.querySelectorAll("[data-expt-key]").forEach(btn => btn.onclick = () => {
+                rt.placeObjType = btn.dataset.exptKey;
+                rt.placeOwner = chosenOwner;
+                commitPlacement(false);
             });
-            body.querySelectorAll("[data-qpt-ref]").forEach(btn => btn.onclick = () => {
-                dropQuick({ excelKeys: [], refObjType: btn.dataset.qptRef, owner: chosenOwner, shortName: btn.dataset.lbl || btn.dataset.qptRef });
+            body.querySelector("#exPtAddCustomBtn")?.addEventListener("click", () => {
+                promptCreateCustomType("point");
+                openRightPointPicker();
             });
-        }, { dock: "left" });
+        }, { dock: "right" });
+    }
+
+    function openExecRightLinePicker(pts, targetList, prj, author, ptLbl, isHomeInvEdit) {
+        const lenM = Math.round(lineMeters(pts));
+        const custEntries = Object.entries(store.customTypes || {}).filter(([, m]) => m.kind === "line");
+        const execLns = [
+            ["cable12", "FO 12", "#22c55e"],
+            ["cable24", "FO 24", "#3b82f6"],
+            ["cable48", "FO 48", "#f97316"],
+            ["trench", "Qazıntı", "#d97706"],
+            ["hidden_pass", "Gizli keçid", "#a855f7"],
+            ["electric", "Elektrik", "#ef4444"],
+            ["copper", "Mis", "#ea580c"],
+            ...custEntries.map(([k, m]) => [k, m.label, m.color || "#38bdf8"])
+        ];
+        openModal(`📏 Xətt Növü Seç (${lenM} m)`, `
+            <div style="font-size:11.5px;color:#67e8f9;background:rgba(8,145,178,0.16);border:1px solid rgba(34,211,238,0.32);padding:6px 8px;border-radius:8px">
+                Uzunluq: <b>${lenM} m</b>. Növə <b>1 klik</b> et — dərhal yaddaşa düşüb bağlanacaq:
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:4px">
+                ${execLns.map(([k, lbl, col]) => `
+                    <button type="button" class="sv-quick-pt-btn" data-exln-key="${esc(k)}">
+                        <span class="sv-lp-dot" style="background:${col}"></span>
+                        <span>${esc(lbl)}</span>
+                    </button>`).join("")}
+                <button type="button" class="sv-quick-pt-btn" id="exLnAddCustomBtn" style="border-style:dashed;color:#67e8f9">+ Yeni növ</button>
+            </div>`, body => {
+            body.querySelectorAll("[data-exln-key]").forEach(btn => btn.onclick = () => {
+                const ot = btn.dataset.exlnKey;
+                const nm = nextItemName(prj.id, ot, "bcg");
+                const item = { id: uid("ln"), projectId: prj.id, type: "line", objType: ot, owner: "bcg", name: nm, pointLabel: ptLbl, coords: pts, visible: true, verified: Boolean(isHomeInvEdit), approvalStatus: isHomeInvEdit ? "map_ok" : undefined, createdBy: author, createdAt: new Date().toISOString() };
+                pushUndo();
+                targetList.push(item);
+                saveStore();
+                document.getElementById("sahaKmzModal").hidden = true;
+                if (rt.mode === "admin_home" && rt.editingInventoryProjId) renderAdminHome();
+                renderLeftTree();
+                refreshMap();
+                selectItem(item.id, false, 5000, false);
+                notify(`✓ Əlavə edildi: ${item.name} (${lenM} m)`, "success");
+            });
+            body.querySelector("#exLnAddCustomBtn")?.addEventListener("click", () => {
+                promptCreateCustomType("line");
+                openExecRightLinePicker(pts, targetList, prj, author, ptLbl, isHomeInvEdit);
+            });
+        }, { dock: "right" });
     }
 
     function openSurveyPointTypePicker(rawPt, targetList, author, ptLbl) {
@@ -4455,6 +4546,7 @@
        7C) HOME İNVENTAR — CANLI XƏRİTƏ + SAHƏ / MUFTA / QƏZA + BİTMİŞ STATUS LAYİHƏLƏRİ
        ======================================================================== */
     let activeAdminHomeTab = "projects";
+    let activeOpticTab = "waiting"; // waiting | done | faults | repairs | tasks
 
     function getCompletedStatusProjects() {
         const live = (window.state && Array.isArray(window.state.projects)) ? window.state.projects : [];
@@ -6100,12 +6192,11 @@
             rt.placeTool = b.dataset.tool;
             rt.draftPts = [];
             const mdl = document.getElementById("sahaKmzModal");
-            const isSvPt = ((rt.mode === "field" && rt.sahaSubmode === "survey") || (rt.mode === "admin_home" && Boolean(rt.editingSurveyId))) && rt.placeTool === "marker";
-            if (isSvPt && window.BCG_SURVEY_CATALOG) {
-                openSurveyLeftPointPalette();
-            } else if (mdl && mdl.classList.contains("dock-left")) {
+            if (rt.placeTool === "marker") {
+                openRightPointPicker();
+            } else if (mdl && (mdl.classList.contains("dock-left") || mdl.classList.contains("dock-right"))) {
                 mdl.hidden = true;
-                mdl.classList.remove("dock-left");
+                mdl.classList.remove("dock-left", "dock-right");
             }
             updatePlacementUI(); updateReticleCoords(); refreshMap();
         });
@@ -7330,6 +7421,28 @@
         document.getElementById("ahOpenPermitsBtn")?.addEventListener("click", openPermitsModal);
         document.getElementById("ahOpenRepairsBtn")?.addEventListener("click", openRepairsModal);
         document.getElementById("sahaPermitReqBtn")?.addEventListener("click", openFieldPermitRequestModal);
+
+        // Optikçi yuxarı tab paneli (HOME üslubu — eyni vaxtda yalnız 1 bölmə aktiv!)
+        document.getElementById("optDrawerToggle")?.addEventListener("click", () => {
+            const side = document.getElementById("sahaSide");
+            setSideOpen(Boolean(side?.classList.contains("collapsed")));
+        });
+        document.querySelectorAll("#optTabs .ah-tab[data-opttab]").forEach(btn => {
+            btn.addEventListener("click", () => {
+                activeOpticTab = btn.dataset.opttab || "waiting";
+                setSideOpen(true);
+                renderLeftTree();
+                refreshMap();
+            });
+        });
+        document.getElementById("optSunBtn")?.addEventListener("click", toggleSunMode);
+        document.getElementById("optRefreshTopBtn")?.addEventListener("click", () => {
+            pullSupabaseFieldData(true);
+            notify("🔄 Bazadan yeniləndi", "info");
+        });
+        document.getElementById("optPushTopBtn")?.addEventListener("click", () => {
+            document.getElementById("sahaOpticPushBtn")?.click();
+        });
         updateHomeToolDots();
     }
 

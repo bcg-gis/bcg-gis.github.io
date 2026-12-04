@@ -3622,11 +3622,12 @@ function mapStyle() {
         version: 8,
         glyphs: "https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf",
         sources: {
-            googleSat: raster(["0", "1", "2", "3"].map(s => `https://mt${s}.google.com/vt/lyrs=s&hl=az&x={x}&y={y}&z={z}`), 256, 20, "Peyk &copy; Google"),
+            googleSat: raster(["0", "1", "2", "3"].map(s => `https://mt${s}.google.com/vt/lyrs=s&hl=az&x={x}&y={y}&z={z}`), 256, 21, "Peyk &copy; Google"),
+            googleHybrid: raster(["0", "1", "2", "3"].map(s => `https://mt${s}.google.com/vt/lyrs=y&hl=az&x={x}&y={y}&z={z}`), 256, 21, "Peyk &copy; Google"),
             esri: raster(esriTiles("World_Imagery"), 256, 18, "Imagery &copy; Esri, Maxar, Earthstar Geographics"),
             "esri-transport": raster(esriTiles("Reference/World_Transportation"), 256, 18),
             "esri-places": raster(esriTiles("Reference/World_Boundaries_and_Places"), 256, 18),
-            osm: raster(["0", "1", "2", "3"].map(s => `https://mt${s}.google.com/vt/lyrs=m&hl=az&x={x}&y={y}&z={z}`), 256, 20, "Xəritə məlumatları &copy; Google"),
+            osm: raster(["0", "1", "2", "3"].map(s => `https://mt${s}.google.com/vt/lyrs=m&hl=az&x={x}&y={y}&z={z}`), 256, 21, "Xəritə məlumatları &copy; Google"),
             carto: raster(esriTiles("Canvas/World_Dark_Gray_Base"), 256, 18, "Xəritə &copy; Esri"),
             routes: empty,
             "route-labels": empty,
@@ -3634,7 +3635,7 @@ function mapStyle() {
         },
         layers: [
             { id: "bg", type: "background", paint: { "background-color": "#1c2a30" } },
-            rasterLayer("googleSat"), rasterLayer("esri"), rasterLayer("esri-transport"), rasterLayer("esri-places"), rasterLayer("osm"), rasterLayer("carto"),
+            rasterLayer("googleSat"), rasterLayer("googleHybrid"), rasterLayer("esri"), rasterLayer("esri-transport"), rasterLayer("esri-places"), rasterLayer("osm"), rasterLayer("carto"),
             /* ALT QAT (Underlay): Poliqon sahələri (məs: Xəzər dənizi), poliqon sərhədləri (rayon sərhədləri) və Digər qovluğunun xətləri — bütün magistral xətlər və nöqtələr bunların üzərinə düşür */
             { id: "routes-poly-fill", type: "fill", source: "routes", filter: ["all", ["==", ["geometry-type"], "Polygon"], ["==", ["get", "polyFilled"], true]],
                 paint: {
@@ -3980,7 +3981,14 @@ function flyToCoords(coords) {
 function switchBaseLayer(name) {
     const base = BASE_MAPS[name];
     currentBase = name;
-    ["googleSat", "esri", "osm", "carto"].forEach(id => map.setLayoutProperty(id, "visibility", id === base.raster ? "visible" : "none"));
+    const isSat = name === "satellite";
+    ["googleSat", "googleHybrid", "esri", "osm", "carto"].forEach(id => {
+        if (!map.getLayer(id)) return;
+        const vis = isSat
+            ? (namesOn ? id === "googleHybrid" : id === "googleSat")
+            : id === base.raster;
+        map.setLayoutProperty(id, "visibility", vis ? "visible" : "none");
+    });
     map.setPaintProperty("bg", "background-color", base.bg);
 
     applyNames();
@@ -3990,9 +3998,16 @@ function switchBaseLayer(name) {
 }
 
 function applyNames() {
-    const visible = namesOn && BASE_MAPS[currentBase].names;
-    NAME_LAYERS.forEach(id => map.setLayoutProperty(id, "visibility", visible ? "visible" : "none"));
-    $("namesBtn").classList.toggle("active", namesOn);
+    const isSat = currentBase === "satellite";
+    if (isSat && map.getLayer("googleHybrid") && map.getLayer("googleSat")) {
+        map.setLayoutProperty("googleHybrid", "visibility", namesOn ? "visible" : "none");
+        map.setLayoutProperty("googleSat", "visibility", namesOn ? "none" : "visible");
+        NAME_LAYERS.forEach(id => { if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", "none"); });
+    } else {
+        const visible = namesOn && BASE_MAPS[currentBase].names;
+        NAME_LAYERS.forEach(id => { if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", visible ? "visible" : "none"); });
+    }
+    $("namesBtn")?.classList.toggle("active", namesOn);
 }
 
 /* Google Earth tərzi: sağ düymə yuxarı-aşağı yaxınlaşdırır, orta düymə fırladır və əyir */
