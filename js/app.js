@@ -14305,6 +14305,7 @@ document.addEventListener("DOMContentLoaded", init);
             updatePmoLiveIndicators(true, cfg.url);
             pmoLiveTimer = setInterval(async () => {
                 if (pmoPollInFlight || document.hidden || geomEditState || (window.map && window.map.isMoving())) return;
+                if (window.BCG_RBAC?.getRole?.() === "optic") return;
                 pmoPollInFlight = true;
                 try {
                     const wb = await fetchPmoWorkbookFromUrl(cfg.url, cfg.useDomainAuth);

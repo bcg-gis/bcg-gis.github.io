@@ -7482,16 +7482,19 @@
                 renderAdminHome();
             }
         }, 1200);
-        // Aktiv qəza işarəsinin yüngül yanıb-sönən animasiyası (Sahə və HOME-da)
+        // Aktiv qəza işarəsinin yüngül yanıb-sönən animasiyası — yalnız qəza ekranda görünəndə və xəritə hərəkət etməyəndə!
         let pulseOn = false;
         setInterval(() => {
-            if ((rt.mode !== "field" && rt.mode !== "admin_home") || !(store.faults || []).length || !window.map?.getLayer?.("saha-faults-ring")) return;
+            if (document.hidden || !window.map || window.map.isMoving?.()) return;
+            const roleNow = rbac().getRole();
+            const faultsVisible = (rt.mode === "admin_home" && activeAdminHomeTab === "daily") || (roleNow === "optic" && rt.mode === "field" && activeOpticTab === "faults");
+            if (!faultsVisible || !(store.faults || []).length || !window.map.getLayer?.("saha-faults-ring")) return;
             pulseOn = !pulseOn;
             try {
                 window.map.setPaintProperty("saha-faults-ring", "circle-radius", pulseOn ? 21 : 14);
                 window.map.setPaintProperty("saha-faults-ring", "circle-opacity", pulseOn ? 0.45 : 0.18);
             } catch (_) {}
-        }, 700);
+        }, 900);
         // Çox-istifadəçili optimizasiya: Realtime ani yeniləyir, ehtiyat sorğu isə jitter-lə 18-22 san aralıqla (tab gizli olanda 0 yük)
         const pollMs = 18000 + Math.floor(Math.random() * 4000);
         setInterval(() => {

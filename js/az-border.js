@@ -87,6 +87,7 @@
         }
     }
 
+    const rmCache = new Map();
     function findRm(lng, lat) {
         const x = Number(lng), y = Number(lat);
         if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
@@ -94,18 +95,25 @@
             return null;
         }
         if (!loaded) return "Azərbaycan";
+        const cKey = `${x.toFixed(4)},${y.toFixed(4)}`;
+        if (rmCache.has(cKey)) return rmCache.get(cKey);
+        let found = null;
         for (let i = 0; i < rings.length; i++) {
             const r = rings[i];
             if (x < r.bbox.minLng - BORDER_TOL_DEG || x > r.bbox.maxLng + BORDER_TOL_DEG || y < r.bbox.minLat - BORDER_TOL_DEG || y > r.bbox.maxLat + BORDER_TOL_DEG) continue;
-            if (pointInRing(x, y, r.ring)) return r.name;
+            if (pointInRing(x, y, r.ring)) { found = r.name; break; }
         }
         // Sərhəd xəttinin və ya Xəzər sahilinin tam üzərində olan nöqtələr üçün ~350m tolerans
-        for (let i = 0; i < rings.length; i++) {
-            const r = rings[i];
-            if (x < r.bbox.minLng - BORDER_TOL_DEG || x > r.bbox.maxLng + BORDER_TOL_DEG || y < r.bbox.minLat - BORDER_TOL_DEG || y > r.bbox.maxLat + BORDER_TOL_DEG) continue;
-            if (pointNearRingEdge(x, y, r.ring, BORDER_TOL_DEG)) return r.name;
+        if (!found) {
+            for (let i = 0; i < rings.length; i++) {
+                const r = rings[i];
+                if (x < r.bbox.minLng - BORDER_TOL_DEG || x > r.bbox.maxLng + BORDER_TOL_DEG || y < r.bbox.minLat - BORDER_TOL_DEG || y > r.bbox.maxLat + BORDER_TOL_DEG) continue;
+                if (pointNearRingEdge(x, y, r.ring, BORDER_TOL_DEG)) { found = r.name; break; }
+            }
         }
-        return null;
+        if (rmCache.size > 4000) rmCache.clear();
+        rmCache.set(cKey, found);
+        return found;
     }
 
     function isPointInside(lng, lat) {
