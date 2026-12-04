@@ -10730,21 +10730,30 @@ document.addEventListener("DOMContentLoaded", init);
         if (!body) return;
         const list = loadUsersRegistry();
         const roleLabels = {
-            admin: `<span class="pill" style="--tone:#22C55E">👑 Admin (Tam icazə)</span>`,
-            editor: `<span class="pill" style="--tone:#F59E0B">✏️ Redaktə (Status / Qeyd)</span>`,
-            viewer: `<span class="pill" style="--tone:#3B82F6">👁️ Yalnız Baxış</span>`
+            admin:  `<span class="pill" style="--tone:#22C55E">👑 GIS Admin</span>`,
+            pmo:    `<span class="pill" style="--tone:#F59E0B">📊 PMO Excel</span>`,
+            editor: `<span class="pill" style="--tone:#F59E0B">📊 PMO Excel</span>`,
+            field:  `<span class="pill" style="--tone:#06B6D4">👷 Sahə Mühəndisi</span>`,
+            optic:  `<span class="pill" style="--tone:#A855F7">🔧 Optikçi</span>`,
+            view:   `<span class="pill" style="--tone:#3B82F6">👁️ Baxış</span>`,
+            viewer: `<span class="pill" style="--tone:#3B82F6">👁️ Baxış</span>`
         };
-        body.innerHTML = list.map(u => `
+        body.innerHTML = list.map(u => {
+            const normR = normalizeUserRole(u.role);
+            const rmTag = normR === "optic" && window.BCG_OPTIC_RM?.getUserRmLabel
+                ? ` <small style="color:#93c5fd;font-weight:700">(${esc(window.BCG_OPTIC_RM.getUserRmLabel(u.name, u.email))})</small>`
+                : "";
+            return `
             <tr>
-                <td><b>${esc(u.name)}</b></td>
+                <td><b>${esc(u.name)}</b>${rmTag}</td>
                 <td class="mono">${esc(u.email)}</td>
                 <td><span class="invoice-pill">${esc(u.authMode)}</span></td>
-                <td>${roleLabels[u.role] || esc(u.role)}</td>
+                <td>${roleLabels[u.role] || roleLabels[normR] || esc(u.role)}</td>
                 <td class="num">
                     <button class="icon-btn small" data-del-user="${u.id}" title="Sil"><i class="fa-solid fa-trash"></i></button>
                 </td>
-            </tr>
-        `).join("");
+            </tr>`;
+        }).join("");
     }
 
     function populateNoteRecipients() {

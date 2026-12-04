@@ -757,9 +757,10 @@
                     if (it.visible === false) return;
                     if (isOptic) {
                         if (!isMuftaItem) return;
+                        const ov = store.opticVis || {};
                         const wM = isWaitingMufta(it);
-                        if (wM && !activeOpticTabs.has("waiting")) return;
-                        if (!wM && !activeOpticTabs.has("done")) return;
+                        if (wM && ov.waiting === false) return;
+                        if (!wM && ov.done === false) return;
                         if (!Array.isArray(it.coords) || !opticCanSeeCoord(it.coords[0], it.coords[1])) return;
                     } else if (isFieldRole) {
                         if (it.sourceRole === "optic" || !visProjIds.has(it.projectId)) return;
@@ -948,10 +949,21 @@
         }
         m.getSource("saha-target-src").setData({ type: "FeatureCollection", features: targetFeats });
 
-        // Aktiv optik qəzalar: HOME Qəza tabında və Optikçidə Qəzalar tabı seçili olanda (yalnız Azərbaycan/RM daxili!)
-        const showActiveFaults = isHomeDailyTab || (isOptic && rt.mode === "field" && activeOpticTabs.has("faults"));
+        // Aktiv optik qəzalar: HOME Qəza tabında və Optikçidə aktiv qəza qovluqlarına görə (yalnız Azərbaycan/RM daxili!)
+        const ovOpt = store.opticVis || {};
+        const showActiveFaults = isHomeDailyTab || (isOptic && rt.mode === "field");
         const activeFltList = showActiveFaults
-            ? (store.faults || []).filter(f => f && f.status === "active" && Number.isFinite(Number(f.lat)) && Number.isFinite(Number(f.lng)) && isPointInsideAzDisplay(Number(f.lng), Number(f.lat)) && (!isOptic || opticCanSeeCoord(Number(f.lng), Number(f.lat))))
+            ? (store.faults || []).filter(f => {
+                if (!f || f.status !== "active" || !Number.isFinite(Number(f.lat)) || !Number.isFinite(Number(f.lng))) return false;
+                if (!isPointInsideAzDisplay(Number(f.lng), Number(f.lat))) return false;
+                if (isOptic) {
+                    const stg = getFaultStage(f);
+                    if (stg === "fo_pulled" && ovOpt.foReady === false) return false;
+                    if (stg !== "fo_pulled" && ovOpt.redActive === false) return false;
+                    if (!opticCanSeeCoord(Number(f.lng), Number(f.lat))) return false;
+                }
+                return true;
+            })
             : [];
         const faultFeats = activeFltList.map(f => {
             const stg = getFaultStage(f);
@@ -978,8 +990,8 @@
         m.getSource("saha-faults-src")?.setData({ type: "FeatureCollection", features: faultFeats });
         m.getSource("saha-faults-line-src")?.setData({ type: "FeatureCollection", features: faultLineFeats });
 
-        // Təmir-Bərpa gündəlik nöqtələr (HOME-da hamısı; Optikçidə Təmir-Bərpa tabı seçili olanda öz RM-i!)
-        const showRepairs = (isHome && store.homeVis?.repairs !== false) || (isOptic && rt.mode === "field" && activeOpticTabs.has("repairs"));
+        // Təmir-Bərpa gündəlik nöqtələr (HOME-da hamısı; Optikçidə sol Təmir-Bərpa qovluğu açıq olanda öz RM-i!)
+        const showRepairs = (isHome && store.homeVis?.repairs !== false) || (isOptic && rt.mode === "field" && ovOpt.repairs !== false);
         const repairFeats = showRepairs ? (store.tasks || [])
             .filter(t => {
                 if (!t || t.target_role !== "repair" || t.status === "done") return false;
@@ -1017,7 +1029,7 @@
         m.getSource("saha-permits-src")?.setData({ type: "FeatureCollection", features: permitFeats });
 
         // HOME & Optikçi → Tapşırıq nöqtələri xəritədə (📋)
-        const showTasksMap = (isHome && store.homeVis?.tasks !== false) || (isOptic && rt.mode === "field" && activeOpticTabs.has("tasks"));
+        const showTasksMap = (isHome && store.homeVis?.tasks !== false) || (isOptic && rt.mode === "field" && ovOpt.tasks !== false);
         const taskFeats = showTasksMap ? (store.tasks || [])
             .filter(t => {
                 if (!t || t.target_role === "repair" || t.status === "done") return false;
@@ -1206,21 +1218,6 @@
                         <button class="bcg-search-chip" data-sf="survey">Nöqtə Təyini</button>
                     </div>
                     <div class="bcg-search-list" id="bcgSearchList"></div>
-                </div>
-            </div>
-
-            <div class="optic-top-bar" id="opticTopBar">
-                <div class="ah-tabs" id="optTabs">
-                    <button class="ah-tab" id="optDrawerToggle" title="Siyahını aç/bağla"><i class="fa-solid fa-bars"></i></button>
-                    <button class="ah-tab active" data-opttab="waiting"><i class="fa-solid fa-hourglass-half" style="color:#fbbf24"></i> İcrada <span class="ah-cnt" id="optCntWait">0</span></button>
-                    <button class="ah-tab" data-opttab="done"><i class="fa-solid fa-circle-check" style="color:#4ade80"></i> İcra olunan <span class="ah-cnt" id="optCntDone">0</span></button>
-                    <button class="ah-tab" data-opttab="faults"><i class="fa-solid fa-triangle-exclamation" style="color:#f87171"></i> Qəzalar <span class="ah-cnt" id="optCntFault">0</span></button>
-                    <button class="ah-tab" data-opttab="repairs"><i class="fa-solid fa-screwdriver-wrench" style="color:#d8b4fe"></i> Təmir-Bərpa <span class="ah-cnt" id="optCntRep">0</span></button>
-                    <button class="ah-tab" data-opttab="tasks"><i class="fa-solid fa-list-check" style="color:#93c5fd"></i> Tapşırıq <span class="ah-cnt" id="optCntTask">0</span></button>
-                    <span class="optic-rm-pill" id="optRmBadgeTop">🌐 Ümumi</span>
-                    <button class="ah-tab" id="optSunBtn" title="Günəş / Tünd tema keçidi"><i class="fa-solid fa-sun"></i></button>
-                    <button class="ah-tab" id="optPushTopBtn" hidden style="border-color:rgba(251,191,36,0.5);color:#fde68a" title="Bildirişləri aktiv et"><i class="fa-solid fa-bell"></i></button>
-                    <button class="ah-tab" id="optRefreshTopBtn" style="border-color:rgba(74,222,128,0.45);color:#4ade80" title="Bazadan yenilə"><i class="fa-solid fa-rotate"></i></button>
                 </div>
             </div>
 
@@ -1708,25 +1705,27 @@
         const wrap = document.getElementById("sahaTreeWrap");
         if (!wrap) return;
 
-        // OPTİKÇİ PANELİ: 🟠 FO çəkildi (qəza muftası) + 2 bölməli Mufta (⏳ İcrada olan | ✅ İcra olunan) + 🚨 Qəza (Arxiv)
+        // OPTİKÇİ PANELİ: Sol qovluqlar (hər qovluqda aç/bağla + xəritə checkbox-u, RM & AZ sərhəd filtri ilə)
         if (rbac().getRole() === "optic") {
-            store.opticOpen = store.opticOpen || { waiting: true, done: true, fault: false, repairs: true, nodes: {} };
+            store.opticOpen = store.opticOpen || { waiting: true, done: true, fault: false, repairs: true, foReady: true, redActive: true, nodes: {} };
             store.opticOpen.nodes = store.opticOpen.nodes || {};
+            store.opticVis = store.opticVis || { waiting: true, done: true, foReady: true, redActive: true, repairs: true, tasks: true };
+            const ov = store.opticVis;
             const rmBadgeText = window.BCG_OPTIC_RM ? window.BCG_OPTIC_RM.getUserRmLabel(rbac().getUserName(), rbac().getUserEmail()) : "";
             const allMuftas = store.items
-                .filter(it => isMuftaItemObj(it) && (!Array.isArray(it.coords) || opticCanSeeCoord(it.coords[0], it.coords[1], it.createdBy)))
+                .filter(it => isMuftaItemObj(it) && Array.isArray(it.coords) && opticCanSeeCoord(it.coords[0], it.coords[1]))
                 .slice()
                 .sort((a, b) => String(a.createdAt || "").localeCompare(String(b.createdAt || "")));
             const waitingMuftas = allMuftas.filter(isWaitingMufta);
             const doneMuftas = allMuftas.filter(it => !isWaitingMufta(it));
-            const foReadyFaults = (store.faults || []).filter(f => f && f.status === "active" && getFaultStage(f) === "fo_pulled" && opticCanSeeCoord(Number(f.lng), Number(f.lat), f.reported_by));
-            const redActiveFaults = (store.faults || []).filter(f => f && f.status === "active" && getFaultStage(f) !== "fo_pulled" && opticCanSeeCoord(Number(f.lng), Number(f.lat), f.reported_by));
+            const foReadyFaults = (store.faults || []).filter(f => f && f.status === "active" && getFaultStage(f) === "fo_pulled" && opticCanSeeCoord(Number(f.lng), Number(f.lat)));
+            const redActiveFaults = (store.faults || []).filter(f => f && f.status === "active" && getFaultStage(f) !== "fo_pulled" && opticCanSeeCoord(Number(f.lng), Number(f.lat)));
             const opticRepairs = (store.tasks || []).filter(t => {
                 if (!t || t.target_role !== "repair" || t.status === "done") return false;
                 if (parseRepairMeta(t).probType !== "Optik") return false;
-                return opticCanSeeCoord(Number(t.lng), Number(t.lat), t.created_by);
+                return opticCanSeeCoord(Number(t.lng), Number(t.lat));
             });
-            const faults = getOpticArchivedFaults().filter(f => opticCanSeeCoord(Number(f.lng), Number(f.lat), f.reported_by));
+            const faults = getOpticArchivedFaults().filter(f => opticCanSeeCoord(Number(f.lng), Number(f.lat)));
 
             const foReadyOpen = store.opticOpen.foReady !== false;
             const redActiveOpen = store.opticOpen.redActive !== false;
@@ -1734,6 +1733,7 @@
                 <div style="margin-bottom:6px">
                     <div class="saha-node saha-node-proj active-proj" data-opt-toggle="foReady" style="border-left-color:#f59e0b;background:rgba(245,158,11,0.22)">
                         <span class="saha-caret">${foReadyOpen ? "▾" : "▸"}</span>
+                        <input type="checkbox" data-opt-vis="foReady" ${ov.foReady !== false ? "checked" : ""} title="Xəritədə göstər/gizlət">
                         <i class="fa-solid fa-bolt" style="color:#fbbf24"></i>
                         <span class="saha-node-lbl">🟠 FO Çəkildi (Mufta vur!)</span>
                         <span class="saha-sub-metric">${foReadyFaults.length}</span>
@@ -1748,6 +1748,7 @@
                 <div style="margin-bottom:6px">
                     <div class="saha-node saha-node-proj active-proj" data-opt-toggle="redActive" style="border-left-color:#ef4444;background:rgba(239,68,68,0.18)">
                         <span class="saha-caret">${redActiveOpen ? "▾" : "▸"}</span>
+                        <input type="checkbox" data-opt-vis="redActive" ${ov.redActive !== false ? "checked" : ""} title="Xəritədə göstər/gizlət">
                         <i class="fa-solid fa-triangle-exclamation" style="color:#f87171"></i>
                         <span class="saha-node-lbl">🔴 Aktiv Qəzalar (FO gözləyir)</span>
                         <span class="saha-sub-metric">${redActiveFaults.length}</span>
@@ -1781,6 +1782,7 @@
                 <div style="margin-bottom:6px">
                     <div class="saha-node saha-node-proj active-proj" data-opt-toggle="repairs" style="border-left-color:#a855f7;background:rgba(168,85,247,0.18)">
                         <span class="saha-caret">${optRepOpen ? "▾" : "▸"}</span>
+                        <input type="checkbox" data-opt-vis="repairs" ${ov.repairs !== false ? "checked" : ""} title="Xəritədə göstər/gizlət">
                         <i class="fa-solid fa-screwdriver-wrench" style="color:#d8b4fe"></i>
                         <span class="saha-node-lbl">🛠️ Təmir-Bərpa (Optik)</span>
                         <span class="saha-sub-metric">${opticRepairs.length}</span>
@@ -1795,36 +1797,32 @@
                     }).join("")}</div>` : ""}
                 </div>` : "";
 
-            // Optikçi yuxarı panelinin saylarını və aktiv tabını yenilə (eyni vaxtda YALNIZ 1 tab aktiv!)
-            const myEmailOpt = (rbac().getUserEmail() || "").toLowerCase();
-            const optTaskCnt = (store.tasks || []).filter(t => {
-                if (!t || t.status === "done" || t.target_role === "repair") return false;
-                if (t.assignee_email && t.assignee_email.toLowerCase() === myEmailOpt) return true;
-                if (t.target_role !== "optic") return false;
-                return (!Number.isFinite(Number(t.lat)) || !Number.isFinite(Number(t.lng))) || opticCanSeeCoord(Number(t.lng), Number(t.lat), t.created_by);
-            }).length;
-            const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = String(v); };
-            setTxt("optCntWait", waitingMuftas.length);
-            setTxt("optCntDone", doneMuftas.length);
-            setTxt("optCntFault", foReadyFaults.length + redActiveFaults.length);
-            setTxt("optCntRep", opticRepairs.length);
-            setTxt("optCntTask", optTaskCnt);
-            if (rmBadgeText) setTxt("optRmBadgeTop", rmBadgeText);
-            document.querySelectorAll("#optTabs .ah-tab[data-opttab]").forEach(t => t.classList.toggle("active", activeOpticTabs.has(t.dataset.opttab)));
-
-            const sections = [];
-            if (activeOpticTabs.has("waiting")) {
-                sections.push(`<div class="baza-sec-hdr"><span>⏳ İcrada Olan Muftalar</span><small>${waitingMuftas.length}</small></div>`
-                    + (waitingMuftas.length ? buildMuftaTreeHtml(waitingMuftas, "waiting", store.opticOpen.nodes) : `<div class="saha-tree-empty" style="padding:8px">Gözləyən mufta yoxdur.</div>`));
-            }
-            if (activeOpticTabs.has("done")) {
-                sections.push(`<div class="baza-sec-hdr"><span>✅ İcra Olunan Muftalar</span><small>${doneMuftas.length}</small></div>`
-                    + (doneMuftas.length ? buildMuftaTreeHtml(doneMuftas, "done", store.opticOpen.nodes) : `<div class="saha-tree-empty" style="padding:8px">İcra olunan mufta yoxdur.</div>`));
-            }
-            if (activeOpticTabs.has("faults")) {
-                sections.push(`<div class="baza-sec-hdr"><span>🚨 Qəzalar</span><small>${foReadyFaults.length + redActiveFaults.length}</small></div>`
-                    + `${foReadyHtml || `<div class="saha-tree-empty" style="padding:8px">Aktiv qəza yoxdur.</div>`}
-                <div style="margin-top:4px">
+            wrap.innerHTML = `
+                ${rmBadgeText ? `<div style="margin-bottom:6px;padding:5px 8px;border-radius:7px;background:rgba(37,99,235,0.16);border:1px solid rgba(59,130,246,0.35);font-size:11px;font-weight:700;color:#93c5fd;display:flex;align-items:center;justify-content:space-between"><span>${esc(rmBadgeText)}</span><small style="color:#94a3b8;font-weight:600">RM filtri</small></div>` : ""}
+                ${renderMyTasksSidebarBlock("optic")}
+                ${opticRepairsHtml}
+                ${foReadyHtml}
+                <div>
+                    <div class="saha-node saha-node-proj active-proj" data-opt-toggle="waiting" style="border-left-color:#f59e0b">
+                        <span class="saha-caret">${store.opticOpen.waiting !== false ? "▾" : "▸"}</span>
+                        <input type="checkbox" data-opt-vis="waiting" ${ov.waiting !== false ? "checked" : ""} title="Xəritədə göstər/gizlət">
+                        <i class="fa-solid fa-hourglass-half" style="color:#fbbf24"></i>
+                        <span class="saha-node-lbl">İcrada olan muftalar</span>
+                        <span class="saha-sub-metric">${waitingMuftas.length}</span>
+                    </div>
+                    ${waitTree}
+                </div>
+                <div style="margin-top:6px">
+                    <div class="saha-node saha-node-proj" data-opt-toggle="done" style="border-left-color:#22c55e">
+                        <span class="saha-caret">${store.opticOpen.done !== false ? "▾" : "▸"}</span>
+                        <input type="checkbox" data-opt-vis="done" ${ov.done !== false ? "checked" : ""} title="Xəritədə göstər/gizlət">
+                        <i class="fa-solid fa-circle-check" style="color:#4ade80"></i>
+                        <span class="saha-node-lbl">İcra olunan muftalar</span>
+                        <span class="saha-sub-metric">${doneMuftas.length}</span>
+                    </div>
+                    ${doneTree}
+                </div>
+                <div style="margin-top:6px">
                     <div class="saha-node saha-node-proj" data-opt-toggle="fault" style="border-left-color:#ef4444">
                         <span class="saha-caret">${store.opticOpen.fault === true ? "▾" : "▸"}</span>
                         <i class="fa-solid fa-triangle-exclamation" style="color:#f87171"></i>
@@ -1832,20 +1830,16 @@
                         <span class="saha-sub-metric">${faults.length}</span>
                     </div>
                     ${faultRows}
-                </div>`);
-            }
-            if (activeOpticTabs.has("repairs")) {
-                sections.push(`<div class="baza-sec-hdr"><span>🛠️ Təmir-Bərpa (Optik)</span><small>${opticRepairs.length}</small></div>`
-                    + (opticRepairsHtml || `<div class="saha-tree-empty" style="padding:8px">Sizin RM-də aktiv optik təmir-bərpa yoxdur.</div>`));
-            }
-            if (activeOpticTabs.has("tasks")) {
-                sections.push(`<div class="baza-sec-hdr"><span>📋 Tapşırıqlar</span><small>${optTaskCnt}</small></div>`
-                    + (renderMyTasksSidebarBlock("optic") || `<div class="saha-tree-empty" style="padding:8px">Aktiv tapşırıq yoxdur.</div>`));
-            }
-            wrap.innerHTML = sections.length
-                ? sections.join("")
-                : `<div class="saha-tree-empty" style="padding:16px">Yuxarıdan istədiyiniz 1 və ya bir neçə bölməni seçin.</div>`;
+                </div>`;
 
+            wrap.querySelectorAll("[data-opt-vis]").forEach(cb => cb.onchange = e => {
+                e.stopPropagation();
+                const k = cb.dataset.optVis;
+                store.opticVis = store.opticVis || {};
+                store.opticVis[k] = cb.checked;
+                saveStore();
+                refreshMap();
+            });
             wrap.querySelectorAll("[data-opt-toggle]").forEach(row => row.onclick = e => {
                 if (e.target.closest("input,button")) return;
                 const k = row.dataset.optToggle;
@@ -6910,18 +6904,22 @@
             return true;
         });
         if (!myTasks.length) return "";
+        const isOpt = roleKey === "optic";
+        const tOpen = !isOpt || store.opticOpen?.tasks !== false;
+        const tVis = !isOpt || store.opticVis?.tasks !== false;
         return `<div style="margin-bottom:6px">
-            <div class="saha-node saha-node-proj active-proj" style="border-left-color:#a855f7;background:rgba(168,85,247,0.2)">
-                <i class="fa-solid fa-list-check" style="color:#d8b4fe"></i>
+            <div class="saha-node saha-node-proj active-proj" ${isOpt ? 'data-opt-toggle="tasks"' : ""} style="border-left-color:#3b82f6;background:rgba(59,130,246,0.18)">
+                ${isOpt ? `<span class="saha-caret">${tOpen ? "▾" : "▸"}</span><input type="checkbox" data-opt-vis="tasks" ${tVis ? "checked" : ""} title="Xəritədə göstər/gizlət">` : ""}
+                <i class="fa-solid fa-list-check" style="color:#93c5fd"></i>
                 <span class="saha-node-lbl">📋 Tapşırıqlarım</span>
                 <span class="saha-sub-metric">${myTasks.length}</span>
             </div>
-            <div class="saha-node-items">${myTasks.map(t => `
-                <div class="saha-node saha-node-itemrow" data-my-task="${esc(t.id)}" style="border-left:2px solid ${t.priority === "urgent" ? "#ef4444" : "#a855f7"}">
+            ${tOpen ? `<div class="saha-node-items">${myTasks.map(t => `
+                <div class="saha-node saha-node-itemrow" data-my-task="${esc(t.id)}" style="border-left:2px solid ${t.priority === "urgent" ? "#ef4444" : "#3b82f6"}">
                     <span>${t.priority === "urgent" ? "🔴" : "📋"}</span>
                     <span class="saha-node-lbl">${esc(t.title)}${t.due_date ? ` (${esc(t.due_date)})` : ""}</span>
                     <span class="saha-sub-metric" style="color:#4ade80">Bax</span>
-                </div>`).join("")}</div>
+                </div>`).join("")}</div>` : ""}
         </div>`;
     }
 
@@ -7532,37 +7530,10 @@
         document.getElementById("ahOpenRepairsBtn")?.addEventListener("click", openRepairsModal);
         document.getElementById("sahaPermitReqBtn")?.addEventListener("click", openFieldPermitRequestModal);
 
-        // Optikçi yuxarı tab paneli (HOME üslubu — eyni vaxtda yalnız 1 bölmə aktiv!)
-        document.getElementById("optDrawerToggle")?.addEventListener("click", () => {
-            const side = document.getElementById("sahaSide");
-            setSideOpen(Boolean(side?.classList.contains("collapsed")));
-        });
-        document.querySelectorAll("#optTabs .ah-tab[data-opttab]").forEach(btn => {
-            btn.addEventListener("click", () => {
-                const k = btn.dataset.opttab || "waiting";
-                if (activeOpticTabs.has(k)) activeOpticTabs.delete(k);
-                else activeOpticTabs.add(k);
-                // 0ms ani rəng dəyişikliyi (donmadan!)
-                btn.classList.toggle("active", activeOpticTabs.has(k));
-                if (activeOpticTabs.size > 0) setSideOpen(true);
-                requestAnimationFrame(() => {
-                    renderLeftTree();
-                    refreshMap();
-                });
-            });
-        });
         window.addEventListener("bcg-az-border-loaded", () => {
             renderLeftTree();
             if (rt.mode === "admin_home") renderAdminHome();
             refreshMap();
-        });
-        document.getElementById("optSunBtn")?.addEventListener("click", toggleSunMode);
-        document.getElementById("optRefreshTopBtn")?.addEventListener("click", () => {
-            pullSupabaseFieldData(true);
-            notify("🔄 Bazadan yeniləndi", "info");
-        });
-        document.getElementById("optPushTopBtn")?.addEventListener("click", () => {
-            document.getElementById("sahaOpticPushBtn")?.click();
         });
         updateHomeToolDots();
     }
@@ -7595,7 +7566,7 @@
         setInterval(() => {
             if (document.hidden || !window.map || window.map.isMoving?.()) return;
             const roleNow = rbac().getRole();
-            const faultsVisible = (rt.mode === "admin_home" && activeAdminHomeTab === "daily") || (roleNow === "optic" && rt.mode === "field" && activeOpticTabs.has("faults"));
+            const faultsVisible = (rt.mode === "admin_home" && activeHomeTabs.has("daily")) || (roleNow === "optic" && rt.mode === "field" && (store.opticVis?.foReady !== false || store.opticVis?.redActive !== false));
             if (!faultsVisible || !(store.faults || []).length || !window.map.getLayer?.("saha-faults-ring")) return;
             pulseOn = !pulseOn;
             try {

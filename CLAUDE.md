@@ -1,0 +1,92 @@
+# CLAUDE.md — BCG Fiber-Optik GIS Layihə Yaddaşı & Qaydaları
+
+> **DİQQƏT (AI Agent / Claude Code üçün):** Bu fayl layihənin rəsmi əməliyyat yaddaşıdır. Əlavə olaraq bütün texniki sxem, fayl xəritəsi, SQL strukturu, Edge Function protokolları və daxili məlumat formatları **[docs/SYSTEM_BLUEPRINT.md](docs/SYSTEM_BLUEPRINT.md)** faylında yazılıb — işə başlamazdan əvvəl onu da nəzərdən keçirin. Mövcud işləyən sistemi sıfırlamayın və icazəsiz strukturu dəyişməyin.
+
+## 1. İstifadəçi & Ünsiyyət Qaydası
+- **Layihə sahibi:** **Turan bəy**.
+- **Dil:** Həmişə **Azərbaycan dilində**, konkret, praktik və qısa cavab verin; dəyişdiyiniz faylları link/yol ilə göstərin.
+- **Keş & Deploy Qaydası:** Hər JS/CSS dəyişikliyindən sonra:
+  1. [index.html](index.html)-də müvafiq `?v=YYYYMMDDx` query-sini yeniləyin.
+  2. [sw.js](sw.js)-də `CACHE_NAME` versiyasını (`bcg-gis-pwa-vXXX`) 1 vahid artırın.
+  3. İstifadəçi canlıya atmaq üçün `Sayti-Yenile-GitHub.cmd` faylını işə salır (`git push origin main` → GitHub Pages).
+- **Təhlükəsizlik:** Parolları, `SUPABASE_SERVICE_ROLE_KEY`, `VAPID_PRIVATE_KEY` və `GPS_AZ_LOGIN` / `GPS_AZ_PASSWORD` dəyərlərini heç vaxt koda/sənədə yazmayın (yalnız Supabase Secrets-də saxlanır).
+
+---
+
+## 2. QIZIL QAYDALAR (Heç vaxt pozmayın!)
+1. **UI Üst-Üstə Düşmə Qadağası:** Heç bir panel, alt-panel, düymə, tab və ya modal başqa bir UI elementinin üstünə düşməməlidir. Nöqtə/Xətt seçiciləri xəritəni örtməmək üçün **sağ kənarda (`dock-right`)** açılır.
+2. **PMO Status Mənbəyi:** Status layihələrində status yalnız Google Sheets **A sütunundan** oxunur (`Bitmiş`, `İcrada`, `Layihə`, `Təhvil`).
+3. **Azərbaycan Sərhəd Kilidi ([js/az-border.js](js/az-border.js) + [rm_F.json](rm_F.json)):**
+   - Sərhəddən kənarda olan heç bir nöqtə, xətt, poliqon, mufta, qəza, təmir-bərpa, icazə və ya nöqtə təyini **xəritədə göstərilməməli** (`isPointInsideAzDisplay`), nə də **yaddaşa/bazaya yazılmamalıdır** (`assertInsideAzerbaijan`). Sürüşdürmə (`endDrag`) zamanı da bloklanıb əvvəlki koordinata qaytarılır.
+4. **4 Rejimin Tam İzolyasiyası:** `Status`, `Sahə` (İcra + Nöqtə Təyini), `Optikçi`, `HOME` bir-birinə qarışmamalıdır.
+5. **Dizayn Standartı ([DESIGN.md](DESIGN.md)):** *Impeccable Enterprise GIS* — təmiz Obsidian tonları, `tabular-nums`, sol `3px` status zolaqlı kartlar, **Günəş rejimi (`body.saha-sun-mode`)** tam dəstəyi. Xəritə üstündəki panellərə ağır `backdrop-filter: blur()` qoymayın (WebGL xəritəni dondurur!).
+
+---
+
+## 3. RBAC: 5 İstifadəçi Rolu & User Verilməsi
+Rəsmi rollar ([js/app.js](js/app.js) `window.BCG_RBAC` + [index.html](index.html) `#newUserPerm`):
+
+| Rol | Admin Dropdown | Kimə verilir & Nə görür |
+|---|---|---|
+| `admin` | **👑 GIS Admin** | **Turan Bağırov** / Rəhbərlik: `Status` + `HOME` (tam nəzarət, Baza redaktə/silmə, Təsdiq, User paneli, Maşınlar GPS, KMZ). |
+| `pmo` | **📊 PMO Excel** | PMO operatoru: `Status` (Google Sheets yazmaq/redaktə/geri almaq) + `HOME` (baxış + `🚗 Maşınlar GPS`). |
+| `field` | **👷 Sahə Mühəndisi** | Sahə mühəndisləri: Yalnız `Sahə` (`1) İcra` + `2) Nöqtə Təyini`) + `HOME → Nöqtə Təyini (Baxış)`. Öz yaratdıqlarını təsdiqə (`map_ok`) qədər düzəldə bilir. |
+| `optic` | **🔧 Optikçi** | Optikçilər: Yalnız `Sahə` daxilində **Optikçi sol-qovluq rejimi** (RM filtri aktiv). Gözləyən muftanı vurur (`Hazırdır`), svarka sxemi yazır, `🔴 Qəza bildir` göndərir (max 2 redaktə limiti). |
+| `view` | **👁️ Yalnız Baxış** | Müşahidəçilər: `Status` + `HOME` (yalnız oxuma). |
+
+---
+
+## 4. Rəsmi Optikçi Heyəti & RM (Regional Mərkəz) Bölgüsü
+> [rm_F.json](rm_F.json) faylında tarixən `Aran RM` yazılan poliqon sistemdə avtomatik **`Cənub RM`** kimi tanınır ([js/az-border.js](js/az-border.js)). İstifadəçi yaradanda **Ad və Soyad** və ya **email** hissəsində aşağıdakı adın olması kifayətdir (`BCG_OPTIC_RM.getUserRmLabel`):
+
+| Ad / Soyad | Rol | Təyin olunmuş RM | Görünüş |
+|---|---|---|---|
+| **Rəhim Ağamirzəyev** | `optic` | **🌐 Ümumi** (`null`) | Bütün Azərbaycan RM-ləri |
+| **Elizamin Həbillahov** | `optic` | **🌐 Ümumi** (`null`) | Bütün Azərbaycan RM-ləri |
+| **Elmir Bayramov** | `optic` | **📍 Bakı RM1, Bakı RM2** | Yalnız Bakı RM1 & Bakı RM2 |
+| **Teymur Hüseynov** | `optic` | **📍 Bakı RM1, Bakı RM2** | Yalnız Bakı RM1 & Bakı RM2 |
+| **Şakir Muxtarov** | `optic` | **📍 Qərb RM** | Yalnız Qərb RM |
+| **Turan Məmmədov** | `optic` | **📍 Şimal Qərb RM** | Yalnız Şimal Qərb RM |
+| **Emil Bağırov** | `optic` | **📍 Şimal RM** | Yalnız Şimal RM |
+| **İsmayıl Ağamalıyev** | `optic` | **📍 Cənub RM** | Yalnız Cənub RM |
+| **Nicat** | `optic` | **📍 Qarabağ RM** | Yalnız Qarabağ RM |
+| **Xəyyam** | `optic` | **📍 Qarabağ RM** | Yalnız Qarabağ RM |
+
+---
+
+## 5. Hər Rejimin Dəqiq Qaydaları (Qırılmamalı olan davranışlar!)
+
+### A) Status Rejimi ([js/app.js](js/app.js) + [js/tools.js](js/tools.js))
+- **4 Fiber Qovluğu (`#sideCatTabs`):** `🏢 BCG`, `🚦 NİİM` (işıqfor/kontroller), `🌐 Azərconnect` (xətlər), `🗂️ Digər` (köməkçi, qeyri-admin import bura düşür). `1x klik` aktiv/deaktiv, `2x klik` hamısını söndürür; **Fiber Qövs Çarxı** (`#rollerModeBtn`) və 5 status filtri (`bitmis` `#22C55E`, `icrada` `#F59E0B`, `tehvil` `#3B82F6`, `layihe` `#EF4444`, `lif_goturulen` `#94A3B8`).
+- **PMO Google Sheets Canlı Sinxronizasiya & 2x Klik Parçalanma:** Status yalnız **A sütunundan** oxunur; rayon nöqtəsinə **2x klik** (`Parçala`/`Birləşdir`) TŞ alt-nöqtələrini öz koordinatına açır (`15.3 Təmir-Bərpa` RM-i rayonlara paylayır). `pmo` və `admin` üçün 25 addımlıq `Ctrl+Z` Undo + Apps Script geri yazma (`pmoWebhookUrl`) + Canlı Bildiriş zəngi (`#pmoNotifModal`: 100% bitənlər, yeni layihələr, standart xətaları). `pmoLiveTimer` `optic` rolunda **işləmir** (donmaya qarşı).
+- **Altlıqlar & Alətlər:** **Google Hybrid (`lyrs=y&hl=az`, Adlar ON)**, **Google Satellite (`lyrs=s`, Adlar OFF)**, Google Street (`lyrs=m`), ESRI Dark — **maxZoom `21–23`** (ESRI transport/places Peyk üstünə vurulmur!). `💡 Fokus işıqlandırma`, Google Earth siçan jestləri (sağ düymə zoom, orta düymə 3D tilt), **Ölçmə/Çəkmə (`js/tools.js`)** (`Alt`/`Shift`/`F8` snap), **Alt Cədvəl (`#drawer`)**, **KMZ/KML/GeoJSON İmport**, **PDF/KMZ İxrac**, **Paylaşım Linkləri**, **5 Tema (`light/dark/ocean/forest/graphite`)** və **AZ/EN/RU**.
+
+### B) Sahə — 1) İcra & 2) Nöqtə Təyini ([js/saha-unified.js](js/saha-unified.js))
+- **Alt panel:** Koordinat (kopyalama + konuma get) **solda**, `Cancel` / `−` / `+` / `OK` **sağda**.
+- **Sağ kənar 1-klik seçici (`dock-right`):**
+  - `+` basıb **Nöqtə** seçəndə yalnız **sağda** panel açılır; nöqtə növünə **1 klik** edən kimi birbaşa OK kimi xəritəyə düşür və pəncərə bağlanır.
+  - **Xətti** `+` ilə çəkib **OK** basanda **sağda** xətt seçicisi açılır; növə **1 klik** edən kimi yaddaşa düşüb bağlanır (Nöqtə Təyinində `☑ Çoxlu seçim` ilə birdən çox material seçmək olur).
+- **Görünmə qaydası:** Yeni nöqtə/xətt əlavə olunanda qovluq avtomatik `visible=true` olur. Sönülü qovluqlarda artıq mavi PMO hədəf nöqtələri görünmür (yalnız konkret `activeSubId` seçiləndə 1 yaşıl hədəf görünür).
+- **`📁+` Yeni Qovluq & Çox Mühəndis:** Mühəndis istənilən vaxt yeni qovluq yarada bilir; eyni layihədə işləyən müxtəlif mühəndislər göndərəndə bazada eyni layihə adı altında toplanır.
+- **Nöqtə Təyini 51-material kataloqu ([js/survey-excel-catalog.js](js/survey-excel-catalog.js)):** 5 qrup (`fundament`, `elektrik`, `fo`, `boru`, `qazinti`), `−`/`+` stepper düymələri, `||SMAT||` packing, `Optik/Elektrik mənbə` sahələri çıxarılıb, Excel `Sheet2` CSV + KMZ ixracı var.
+
+### C) Optikçi Rejimi ([js/saha-unified.js](js/saha-unified.js))
+- **Sol qovluq quruluşu (Üst HOME-tipli bar YOXDUR!):** Bütün bölmələr sol panelin (`#sahaSide`) içində açılıb-bağlanan qovluqlardır və **hər qovluqda xəritə checkbox-u (`☑`)** var (eyni anda 2–3 qovluğu yandırıb-söndürmək olur):
+  - `📍 RM nişanı` | `📋 Tapşırıqlarım` | `🛠️ Təmir-Bərpa (Optik)` | `🟠 FO Çəkildi (Mufta vur!)` | `🔴 Aktiv Qəzalar (FO gözləyir)` | `⏳ İcrada olan muftalar` (`Layihə → FO-12/24/48`) | `✅ İcra olunan muftalar` | `🚨 Qəza (Arxiv)`.
+- **2 Mərhələli Qəza:** `🔴 Qəza` → sahə FO çəkəndə `🟠 FO çəkildi` → optikçi muftanı vuranda `🟢 Hazırdır` (+ avtomatik `✅ İcra olunan muftalar`-a düşür + HOME-da `ahGreenBlink` yaşıl bildiriş).
+
+### D) HOME (Ofis / Admin)
+- **Üst tablar (eyni anda 2–3-ü seçilə bilir):** `Baza` (əvvəl *İnventar*), `Təsdiq`, `Qəza / Gündəlik`, `Nöqtə Təyini`, + sol paneldən ayrı müstəqil pəncərə düymələri: `Tapşırıq`, `İcazə`, `Təmir-Bərpa` (üçü də açanda əvvəl siyahı, altda `+` düyməsi), `🚗 Maşınlar` (`admin`/`pmo`), `🔍` (`Ctrl+K`), `☀️`, `🔔`, `🔄`.
+- **Baza:** Yuxarıda **Ümumi Baza** (`İcrada olan muftalar`, `İcra olunan muftalar`, `Ümumi FO Xətlər` — yalnız FO kabellər), aşağıda **Ərazidən Gələn Layihələr** (PMO `239 Region` kimi status layihələri Baza-da ÇIXMIR). Google Earth tipli `⋮⋮` dartıb sıralama, `🗑️` silmə, hər qovluqda `☑`, uzaq zoom-da GPS.az-tipli nöqtə klasterləşməsi.
+- **Təsdiq:** Təsdiqləmədən əvvəl **📍 Xəritədə Bax** və ya konkret **📍 Nöqtəyə** klikləyib xəritədə baxmaq olur.
+- **Təmir-Bərpa:** Qəzadan ayrı rənglərlə (`🧵 Optik` = bənövşəyi `#a855f7`, `⚡ Enerji` = çəhrayı `#ec4899`) xəritədə göstərilir; **İcazə (`🚧`)** və **Tapşırıq (`📋`)** nöqtələri də xəritədə görünür.
+
+---
+
+## 6. Performans, Donmaya Qarşı Tədbirlər & İnteqrasiyalar
+- `ensureMapLayers()` qatlar yarandıqdan sonra peyk şəkillərinin yüklənməsini gözləmir (əks halda yeni nöqtələr görünməyə bilərdi!).
+- `ensureLabelImg()` eyni mətnlər üçün GPU teksturasını paylaşır; `applyModeLayerVisibility()` yalnız dəyişən qatları yeniləyir; `az-border.js` `rmCache` işlədir.
+- `saveStore()` 250ms debounce + `pagehide`/`beforeunload` flush istifadə edir.
+- `pullSupabaseFieldData()` signature fərqi yoxdursa DOM-u yeniləmir və `draggingVert` / `editingSurveyId` / `editingInventoryProjId` zamanı sürüşdürülən obyekti geri qaytarmır.
+- **Edge Functions ([supabase/functions](supabase/functions)):** `gps-vehicles` (`baku.gps.az` API v3 `{ vehiclesIds }`) və `send-push` (Web Push RFC 8291/8292) — **Verify JWT = OFF**.
+- **Tam texniki detallar:** Bax [docs/SYSTEM_BLUEPRINT.md](docs/SYSTEM_BLUEPRINT.md).
