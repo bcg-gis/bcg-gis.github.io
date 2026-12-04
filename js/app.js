@@ -3705,18 +3705,20 @@ function registerPulsingBeacon() {
 
 function mapStyle() {
     const raster = (tiles, tileSize, maxzoom, attribution = "") => ({ type: "raster", tiles, tileSize, maxzoom, attribution });
+    // RETINA (planşet/telefon, DPR > 1): Google kafelləri 2x keyfiyyətdə (512px) — yer adları bulanıq yox, TƏMİZ oxunur
+    const gScale = (window.devicePixelRatio || 1) > 1 ? "&scale=2" : "";
     const empty = { type: "geojson", data: { type: "FeatureCollection", features: [] } };
     const rasterLayer = id => ({ id, type: "raster", source: id, layout: { visibility: "none" } });
     return {
         version: 8,
         glyphs: "https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf",
         sources: {
-            googleSat: raster(["0", "1", "2", "3"].map(s => `https://mt${s}.google.com/vt/lyrs=s&hl=az&x={x}&y={y}&z={z}`), 256, 21, "Peyk &copy; Google"),
-            googleHybrid: raster(["0", "1", "2", "3"].map(s => `https://mt${s}.google.com/vt/lyrs=y&hl=az&x={x}&y={y}&z={z}`), 256, 21, "Peyk &copy; Google"),
+            googleSat: raster(["0", "1", "2", "3"].map(s => `https://mt${s}.google.com/vt/lyrs=s&hl=az${gScale}&x={x}&y={y}&z={z}`), 256, 21, "Peyk &copy; Google"),
+            googleHybrid: raster(["0", "1", "2", "3"].map(s => `https://mt${s}.google.com/vt/lyrs=y&hl=az${gScale}&x={x}&y={y}&z={z}`), 256, 21, "Peyk &copy; Google"),
             esri: raster(esriTiles("World_Imagery"), 256, 18, "Imagery &copy; Esri, Maxar, Earthstar Geographics"),
             "esri-transport": raster(esriTiles("Reference/World_Transportation"), 256, 18),
             "esri-places": raster(esriTiles("Reference/World_Boundaries_and_Places"), 256, 18),
-            osm: raster(["0", "1", "2", "3"].map(s => `https://mt${s}.google.com/vt/lyrs=m&hl=az&x={x}&y={y}&z={z}`), 256, 21, "Xəritə məlumatları &copy; Google"),
+            osm: raster(["0", "1", "2", "3"].map(s => `https://mt${s}.google.com/vt/lyrs=m&hl=az${gScale}&x={x}&y={y}&z={z}`), 256, 21, "Xəritə məlumatları &copy; Google"),
             carto: raster(esriTiles("Canvas/World_Dark_Gray_Base"), 256, 18, "Xəritə &copy; Esri"),
             routes: empty,
             "route-labels": empty,

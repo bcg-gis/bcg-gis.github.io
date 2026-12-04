@@ -2785,3 +2785,6 @@ body.saha-sun-mode .sp2-modlbl { color: #334155 !important; }
 @media (max-width: 700px) {
     .sp2-fibers { grid-template-columns: repeat(6, minmax(0, 1fr)) !important; }
 }
+.mft-pop-btn.move { border-color: rgba(251, 191, 36, 0.55); background: rgba(217, 119, 6, 0.2); color: #fbbf24; }
+.mft-pop-btn.move:hover { background: rgba(217, 119, 6, 0.32); }
+.mft-pop-btn small { font-weight: 600; opacity: 0.85; }

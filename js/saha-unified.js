@@ -113,6 +113,44 @@
     function opticEditsLeft(it) {
         return Math.max(0, OPTIC_EDIT_LIMIT - getItemEditCount(it));
     }
+    // YER DƏYİŞMƏ ayrıca limit: hər mufta üçün 2 dəfə (məlumat/svarka düzəlişlərindən asılı deyil)
+    function getItemMoveCount(it) {
+        if (!it || !it.id) return 0;
+        const mapCnt = (store.opticMoveCounts && Number(store.opticMoveCounts[it.id])) || 0;
+        let metaCnt = 0;
+        if (isMuftaItemObj(it)) { try { metaCnt = Number(unpackMuftaMeta(it.note).meta.moveCount) || 0; } catch (_) {} }
+        return Math.max(Number(it.moveCount) || 0, mapCnt, metaCnt);
+    }
+    function incItemMoveCount(it) {
+        if (!it || !it.id) return 0;
+        store.opticMoveCounts = store.opticMoveCounts || {};
+        const next = getItemMoveCount(it) + 1;
+        it.moveCount = next;
+        store.opticMoveCounts[it.id] = next;
+        if (isMuftaItemObj(it)) {
+            const { text, meta } = unpackMuftaMeta(it.note);
+            it.note = packMuftaMeta(text, { ...meta, moveCount: next });
+        }
+        return next;
+    }
+    function opticMovesLeft(it) {
+        return Math.max(0, OPTIC_EDIT_LIMIT - getItemMoveCount(it));
+    }
+    function isOwnOpticItem(it) {
+        if (!it) return true;
+        const me = String(rbac().getUserEmail() || "").toLowerCase();
+        let mine = !it.createdBy || !me || String(it.createdBy).toLowerCase() === me;
+        if (!mine && isMuftaItemObj(it)) {
+            const { meta } = unpackMuftaMeta(it.note);
+            mine = [meta.placedByEmail, meta.completedByEmail].some(x => x && String(x).toLowerCase() === me);
+        }
+        return mine;
+    }
+    function canMoveItem(it) {
+        if (!rbac().can("editMap")) return false;
+        if (rbac().getRole() === "optic") return Boolean(it) && isOwnOpticItem(it) && getItemMoveCount(it) < OPTIC_EDIT_LIMIT;
+        return canModifyItem(it);
+    }
 
     function canModifyItem(it) {
         if (!rbac().can("editMap")) return false;
@@ -120,14 +158,8 @@
         if (r === "admin") return true;
         if (r === "optic") {
             if (!it) return true;
-            const me = String(rbac().getUserEmail() || "").toLowerCase();
             // Öz muftası: yaradan, yerini qoyan və ya vuran (Hazırdır edən) optikçi
-            let mine = !it.createdBy || !me || String(it.createdBy).toLowerCase() === me;
-            if (!mine && isMuftaItemObj(it)) {
-                const { meta } = unpackMuftaMeta(it.note);
-                mine = [meta.placedByEmail, meta.completedByEmail].some(x => x && String(x).toLowerCase() === me);
-            }
-            if (!mine) return false;
+            if (!isOwnOpticItem(it)) return false;
             // HƏR NÖQTƏ/MUFTA üçün ayrıca 2 dəfə redaktə şansı!
             return getItemEditCount(it) < OPTIC_EDIT_LIMIT;
         }
@@ -1870,11 +1902,20 @@
                 </div>
                 ${!waiting && meta.completedBy ? `<div class="mft-pop-row muted">Vuran: ${esc(meta.completedBy)}${meta.completedAt ? ` · ${fmtTs(meta.completedAt)}` : ""}</div>` : ""}
                 ${note ? `<div class="mft-pop-row muted">📝 ${esc(note).slice(0, 120)}</div>` : ""}
+                ${rt.mode === "field" && rbac().getRole() === "optic" && isOwnOpticItem(it) ? (canMoveItem(it)
+                    ? `<button type="button" class="mft-pop-btn move" data-mft-move="${esc(it.id)}"><i class="fa-solid fa-up-down-left-right"></i> Yerini dəyiş <small>(qalan ${opticMovesLeft(it)}/${OPTIC_EDIT_LIMIT})</small></button>`
+                    : `<div class="mft-pop-row muted">🔒 Yer dəyişmə hüququ bitib (2/2) — admin</div>`) : ""}
                 <button type="button" class="mft-pop-btn" data-mft-more="${esc(it.id)}"><i class="fa-solid fa-circle-info"></i> Ətraflı${canModifyItem(it) || (waiting && rbac().can("opticActions")) ? " / Əməliyyat" : ""}</button>
             </div>`;
         try { muftaPopup?.remove(); } catch (_) {}
         muftaPopup = new maplibregl.Popup({ closeButton: true, closeOnClick: true, maxWidth: "310px", offset: 14, className: "mft-pop" })
             .setLngLat(it.coords).setHTML(html).addTo(window.map);
+        muftaPopup.getElement()?.querySelector("[data-mft-move]")?.addEventListener("click", () => {
+            try { muftaPopup.remove(); } catch (_) {}
+            selectItem(it.id, false, 0, true);
+            openEditWin(it.id);
+            notify("✋ Yaşıl tutacağı tutub muftanı düzgün yerə sürüşdürün", "info");
+        });
         muftaPopup.getElement()?.querySelector("[data-mft-more]")?.addEventListener("click", () => {
             try { muftaPopup.remove(); } catch (_) {}
             openMuftaDetailCard(it.id);
@@ -1922,7 +1963,7 @@
                 ${canComplete ? `<button class="saha-foot-btn primary" id="mdCompleteBtn" style="width:100%;height:42px;font-size:13.5px"><i class="fa-solid fa-check-double"></i> ✓ Hazırdır (Vuruldu)</button>` : ""}
                 ${canEditSplice ? `<button class="saha-foot-btn" id="mdSpliceBtn" style="width:100%;border-color:rgba(56,189,248,0.45);color:#67e8f9"><i class="fa-solid fa-diagram-project"></i> 🧵 Svarka / Lif Sxemini Redaktə Et${isOpticUser ? ` <small style="opacity:.8">(qalan: ${opticEditsLeft(it)})</small>` : ""}</button>` : ""}
                 ${isOpticUser && !canEditSplice && rbac().can("opticActions") ? `<div class="sp2-limit" style="text-align:center">🔒 ${opticEditsLeft(it) === 0 ? "Bu mufta üçün 2 düzəliş hüququ istifadə olunub" : "Bu muftanı başqa optikçi qoyub / vurub"} — dəyişiklik üçün admin</div>` : ""}
-                ${canModifyItem(it) ? `<button class="saha-foot-btn" id="mdEditPosBtn" style="width:100%"><i class="fa-solid fa-pen"></i> Yerini / Adını düzəlt</button>` : ""}
+                ${canModifyItem(it) || canMoveItem(it) ? `<button class="saha-foot-btn" id="mdEditPosBtn" style="width:100%"><i class="fa-solid fa-pen"></i> Yerini / Adını düzəlt${isOpticUser ? ` <small style="opacity:.8">(yer: ${opticMovesLeft(it)}/${OPTIC_EDIT_LIMIT} · məlumat: ${opticEditsLeft(it)}/${OPTIC_EDIT_LIMIT})</small>` : ""}</button>` : ""}
             </div>`, body => {
             bindPhotoClicks(body);
             body.querySelector("#mdCompleteBtn")?.addEventListener("click", () => openMuftaCompleteConfirmModal(it.id));
@@ -2535,7 +2576,7 @@
             }
         }
         // Nöqtə üzərinə klik edəndə sürüşdürmə (Edit) dərhal aktiv olsun
-        if (enableQuickDrag && canModifyItem(it)) {
+        if (enableQuickDrag && (rbac().getRole() === "optic" ? canMoveItem(it) : canModifyItem(it))) {
             rt.editingId = it.id;
             rt.editVertIdx = -1;
         }
@@ -2554,8 +2595,11 @@
     function openEditWin(id) {
         const it = findEditableItem(id);
         if (!it) return;
-        if (!canModifyItem(it)) return notify("Bu rolda redaktə icazəsi yoxdur (və ya təsdiqlənib)", "warning");
-        rt.editingId = id;
+        if (!canModifyItem(it) && !canMoveItem(it)) {
+            if (rbac().getRole() === "optic" && isOwnOpticItem(it)) return notify("Bu mufta üçün 2 yer dəyişmə və 2 düzəliş hüququ bitib — admin ilə əlaqə saxlayın", "warning");
+            return notify("Bu rolda redaktə icazəsi yoxdur (və ya təsdiqlənib)", "warning");
+        }
+        rt.editingId = canMoveItem(it) ? id : null;
         rt.editVertIdx = -1;
         refreshMap();
 
@@ -2591,15 +2635,22 @@
         });
         body.querySelector("#edCancel").onclick = closeEditWin;
         body.querySelector("#edSave").onclick = () => {
-            pushUndo();
-            it.name = body.querySelector("#edName").value.trim() || it.name;
-            it.objType = body.querySelector("#edType").value;
-            if (isPt) it.owner = body.querySelector("#edOwner").value;
+            const newName = body.querySelector("#edName").value.trim() || it.name;
+            const newType = body.querySelector("#edType").value;
+            const newOwner = isPt ? body.querySelector("#edOwner").value : it.owner;
+            const infoChanged = newName !== it.name || newType !== it.objType || (isPt && newOwner !== it.owner);
             let extraMsg = "";
-            if (rbac().getRole() === "optic") {
+            if (rbac().getRole() === "optic" && infoChanged) {
+                if (!canModifyItem(it)) return notify("Bu mufta üçün məlumat düzəlişi hüququ bitib (2/2) — yer dəyişməsi isə ayrıca hesablanır", "warning");
+            }
+            pushUndo();
+            it.name = newName;
+            it.objType = newType;
+            if (isPt) it.owner = newOwner;
+            if (rbac().getRole() === "optic" && infoChanged) {
                 const cnt = incItemEditCount(it);
-                const left = Math.max(0, 2 - cnt);
-                extraMsg = left > 0 ? ` (bu nöqtə üçün qalan redaktə: ${left})` : " (bu nöqtə üçün son redaktə istifadə olundu)";
+                const left = Math.max(0, OPTIC_EDIT_LIMIT - cnt);
+                extraMsg = left > 0 ? ` (qalan məlumat düzəlişi: ${left})` : " (son məlumat düzəlişi istifadə olundu)";
             }
             if (it.fromDb) {
                 syncDbUpdate(it.id, {
@@ -6744,6 +6795,10 @@
             e.preventDefault();
             const idx = Number(hit[0].properties?.idx ?? 0);
             const curEd = findEditableItem(rt.editingId);
+            if (rbac().getRole() === "optic" && curEd && !canMoveItem(curEd)) {
+                rt.editingId = null; refreshMap();
+                return notify("Bu mufta üçün 2 yer dəyişmə hüququ bitib — admin ilə əlaqə saxlayın", "warning");
+            }
             const origCoords = curEd ? JSON.parse(JSON.stringify(curEd.coords)) : null;
             pushUndo();
             rt.editVertIdx = idx;
@@ -6781,15 +6836,17 @@
                 return;
             }
             if (ed && ed.fromDb && rt.mode === "field" && rt.sahaSubmode === "exec") {
-                if (rbac().getRole() === "optic") {
-                    const cnt = incItemEditCount(ed);
-                    const left = Math.max(0, 2 - cnt);
-                    notify(left > 0 ? `Mufta yeri yeniləndi (bu nöqtə üçün qalan redaktə: ${left})` : "Mufta yeri yeniləndi (bu nöqtə üçün son redaktə istifadə olundu)", "success");
+                const movedOptic = rbac().getRole() === "optic" && JSON.stringify(origCoords) !== JSON.stringify(ed.coords);
+                if (movedOptic) {
+                    const cnt = incItemMoveCount(ed);
+                    const left = Math.max(0, OPTIC_EDIT_LIMIT - cnt);
+                    notify(left > 0 ? `📍 Mufta yeri yeniləndi (qalan yer dəyişmə: ${left})` : "📍 Mufta yeri yeniləndi (son yer dəyişmə istifadə olundu)", "success");
                     if (left === 0) { rt.editingId = null; }
                 }
                 syncDbUpdate(ed.id, {
                     coords: ed.coords,
-                    length_m: ed.type === "line" ? Math.round(lineMeters(ed.coords)) : 0
+                    length_m: ed.type === "line" ? Math.round(lineMeters(ed.coords)) : 0,
+                    ...(movedOptic ? { note: ed.note } : {})
                 });
             }
             saveStore(); selectItem(id, false);
