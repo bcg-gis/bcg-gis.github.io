@@ -1301,8 +1301,8 @@
                     <button class="ah-tab" data-ahtab="daily"><i class="fa-solid fa-triangle-exclamation" style="color:#fca5a5"></i> <span class="ah-lbl">Qəza / Gündəlik</span> <span class="ah-cnt" id="ahCntFault">0</span></button>
                     <button class="ah-tab" data-ahtab="surveys" id="ahTabSurveys"><i class="fa-solid fa-compass-drafting" style="color:#38bdf8"></i> <span class="ah-lbl">Nöqtə Təyini</span> <span class="ah-cnt" id="ahCntSurvey">0</span></button>
                     <span class="ah-sep" aria-hidden="true"></span>
-                    <button class="ah-tab" id="ahOpenTasksBtn" title="Sahə və Optikçi iş tapşırıqları"><i class="fa-solid fa-list-check" style="color:#c084fc"></i> <span class="ah-lbl ah-lbl2">Tapşırıq</span> <span class="ah-cnt" id="ahTasksDot" hidden>0</span></button>
-                    <button class="ah-tab" id="ahOpenPermitsBtn" title="Qazıntı / Bələdiyyə / Azərişıq icazələri"><i class="fa-solid fa-road-barrier" style="color:#fbbf24"></i> <span class="ah-lbl ah-lbl2">İcazə</span> <span class="ah-cnt" id="ahPermitsDot" hidden>0</span></button>
+                    <button class="ah-tab" id="ahOpenTasksBtn" data-ahtab="tasks" title="Sahə və Optikçi iş tapşırıqları"><i class="fa-solid fa-list-check" style="color:#c084fc"></i> <span class="ah-lbl ah-lbl2">Tapşırıq</span> <span class="ah-cnt" id="ahTasksDot" hidden>0</span></button>
+                    <button class="ah-tab" id="ahOpenPermitsBtn" data-ahtab="permits" title="Qazıntı / Bələdiyyə / Azərişıq icazələri"><i class="fa-solid fa-road-barrier" style="color:#fbbf24"></i> <span class="ah-lbl ah-lbl2">İcazə</span> <span class="ah-cnt" id="ahPermitsDot" hidden>0</span></button>
                     <button class="ah-tab" id="ahOpenRepairsBtn" title="Təmir-Bərpa gündəlik nöqtələr (Optik / Enerji)"><i class="fa-solid fa-screwdriver-wrench" style="color:#d946ef"></i> <span class="ah-lbl ah-lbl2">Təmir-Bərpa</span> <span class="ah-cnt" id="ahRepairsDot" hidden>0</span></button>
                     <button class="ah-tab gps-vehicles-btn" id="ahGpsVehiclesBtn" hidden title="Maşınların canlı GPS mövqeyini xəritədə göstər/gizlət"><i class="fa-solid fa-car-side"></i> <span class="ah-lbl ah-lbl2">Maşınlar</span> <span class="ah-cnt" id="gpsVehiclesCount" hidden>0</span></button>
                     <span class="ah-sep" aria-hidden="true"></span>
@@ -5039,7 +5039,7 @@
     const activeHomeTabs = new Set(["projects"]); // HOME çoxlu seçim: projects | pending | daily | surveys
     // Baza (Mənim Xəritəm) açıq olanda sol pəncərə BAĞLANMIR (Google Earth kimi); mobil ekranda bağlanır
     function collapseHomeDrawer(force) {
-        if (!force && activeHomeTabs.has("projects") && window.innerWidth > 760) return;
+        if (!force && (activeHomeTabs.has("projects") || activeHomeTabs.has("tasks") || activeHomeTabs.has("permits")) && window.innerWidth > 760) return;
         document.getElementById("adminHomeDrawer")?.classList.add("collapsed");
     }
     const activeOpticTabs = new Set(["waiting"]); // Optikçi çoxlu seçim: waiting | done | faults | repairs | tasks
@@ -5446,6 +5446,17 @@
 
         document.querySelectorAll("#ahTabs .ah-tab[data-ahtab]").forEach(t => t.classList.toggle("active", activeHomeTabs.has(t.dataset.ahtab)));
 
+        if (activeAdminHomeTab === "tasks" || activeAdminHomeTab === "permits") {
+            // 📋 Tapşırıq / 🚧 İcazə — sol paneldə siyahı + "＋ Yeni" (hamısı xəritədə də görünür)
+            body.innerHTML = `<div class="ah-panel-head"><b>${activeAdminHomeTab === "tasks" ? "İş tapşırıqları" : "İcazələr"}</b>${canAdmin ? `<button type="button" class="ah-plus" title="${activeAdminHomeTab === "tasks" ? "Yeni tapşırıq" : "Yeni icazə"}"><i class="fa-solid fa-plus"></i></button>` : ""}</div><div class="ah-panel-body"></div>`;
+            const pb = body.querySelector(".ah-panel-body");
+            if (activeAdminHomeTab === "tasks") openTasksModal(pb); else openPermitsModal(pb);
+            body.querySelector(".ah-plus")?.addEventListener("click", () => {
+                pb.querySelector("#ntOpenFormBtn, #pmOpenFormBtn")?.click();
+                setTimeout(() => pb.querySelector("#ntCreateWrap, #pmCreateWrap, input")?.scrollIntoView({ block: "center", behavior: "smooth" }), 50);
+            });
+            return;
+        }
         if (activeAdminHomeTab === "projects") {
             store.homeOpen = store.homeOpen || { mufta: true, allLines: false, prj: {}, pt: {}, sub: {} };
             store.homeOpen.pt = store.homeOpen.pt || {};
@@ -7090,10 +7101,10 @@
         m.on("click", "saha-repair-dot", () => { if (rbac().can("viewHome")) openRepairsModal(); });
         m.on("mouseenter", "saha-repair-dot", () => { m.getCanvas().style.cursor = "pointer"; });
         m.on("mouseleave", "saha-repair-dot", () => { if (!rt.draggingVert) m.getCanvas().style.cursor = ""; });
-        m.on("click", "saha-permits-dot", () => { if (rbac().can("viewHome")) openPermitsModal(); });
+        m.on("click", "saha-permits-dot", () => { if (rbac().can("viewHome") && !window.BCG_GIS_LIB?.isBusy?.()) openHomePanelTab("permits"); });
         m.on("mouseenter", "saha-permits-dot", () => { m.getCanvas().style.cursor = "pointer"; });
         m.on("mouseleave", "saha-permits-dot", () => { if (!rt.draggingVert) m.getCanvas().style.cursor = ""; });
-        m.on("click", "saha-tasks-dot", () => { if (rbac().can("viewHome")) openTasksModal(); });
+        m.on("click", "saha-tasks-dot", () => { if (rbac().can("viewHome") && !window.BCG_GIS_LIB?.isBusy?.()) openHomePanelTab("tasks"); });
         m.on("mouseenter", "saha-tasks-dot", () => { m.getCanvas().style.cursor = "pointer"; });
         m.on("mouseleave", "saha-tasks-dot", () => { if (!rt.draggingVert) m.getCanvas().style.cursor = ""; });
 
@@ -7685,7 +7696,14 @@
         });
     }
 
-    function openTasksModal() {
+    function openHomePanelTab(k) {
+        activeHomeTabs.add(k);
+        activeAdminHomeTab = k;
+        document.querySelectorAll("#ahTabs .ah-tab[data-ahtab]").forEach(t => t.classList.toggle("active", activeHomeTabs.has(t.dataset.ahtab)));
+        document.getElementById("adminHomeDrawer")?.classList.remove("collapsed");
+        renderAdminHome(); refreshMap();
+    }
+    function openTasksModal(target) {
         const canCreate = rbac().can("verifyMap");
         let showForm = false;
         const drawTasks = body => {
@@ -7792,11 +7810,12 @@
                 saveStore(); updateHomeToolDots(); drawTasks(body);
             });
         };
+        if (target instanceof Element) { drawTasks(target); return; } // sol panel
         openModal("📋 İş Tapşırıqları (Sahə & Optikçi)", "", drawTasks, { wide: true });
     }
 
     /* --- #17 İCAZƏ & QAZINTI MÜDDƏTİ İZLƏMƏSİ --- */
-    function openPermitsModal() {
+    function openPermitsModal(target) {
         const canEdit = rbac().can("verifyMap");
         let showForm = false;
         const drawPermits = body => {
@@ -7920,6 +7939,7 @@
                 saveStore(); updateHomeToolDots(); drawPermits(body);
             });
         };
+        if (target instanceof Element) { drawPermits(target); return; } // sol panel
         openModal("🚧 İcazə & Qazıntı Müddətləri", "", drawPermits, { wide: true });
     }
 
@@ -8240,8 +8260,7 @@
                 closeGlobalSearch();
             }
         });
-        document.getElementById("ahOpenTasksBtn")?.addEventListener("click", openTasksModal);
-        document.getElementById("ahOpenPermitsBtn")?.addEventListener("click", openPermitsModal);
+        // Tapşırıq və İcazə artıq SOL paneldə açılır (data-ahtab ilə) — ayrıca pəncərə yoxdur
         document.getElementById("ahOpenRepairsBtn")?.addEventListener("click", openRepairsModal);
         document.getElementById("sahaPermitReqBtn")?.addEventListener("click", openFieldPermitRequestModal);
 

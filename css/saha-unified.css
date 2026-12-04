@@ -3247,10 +3247,7 @@ body[data-workspace-mode="admin_home"] #ahTabs .ah-tab.ah-alarm .ah-cnt { backgr
 /* Status-da sağ aşağı "+" (yeni nöqtə/xətt əlavə et) aləti ləğv edildi */
 #mapMarkerDock, .map-marker-dock, #mmFabToggle { display: none !important; }
 /* HOME: Status-un xətkeşi (ölçmə qrupu) — öz yaddaşı ilə, Status-a düşmür */
-body[data-workspace-mode="admin_home"] #toolDock { display: flex !important; }
-body[data-workspace-mode="admin_home"] #toolDock .fly-group:not([data-fly="measure"]) { display: none !important; }
-body[data-workspace-mode="admin_home"] .tool-area { display: flex !important; }
-body[data-workspace-mode="admin_home"] .tool-area #saveMenu { display: none !important; }
+/* v148: HOME-un öz peşəkar xətkeşi var (gis-library) — Status ölçmə aləti HOME-da gizlidir */
 /* Nişan / Xətt / Poliqon — sağdakı köməkçi alət sütununda */
 .gl-tool-group .tool.on { background: #1d5fbf; color: #ffffff; }
 .gl-tool-group .tool.on i { color: #ffffff; }
@@ -3282,3 +3279,78 @@ body[data-workspace-mode="admin_home"] #ahTabs #ahSearchBtn:hover,
 body[data-workspace-mode="admin_home"] #ahTabs #ahNotifPermBtn:hover,
 body[data-workspace-mode="admin_home"] #ahTabs #ahRefreshBtn:hover { color: #1d5fbf !important; border-color: #1d5fbf !important; background: #eef3f8 !important; }
 body[data-workspace-mode="admin_home"] #ahTabs > .ah-sep:last-of-type { display: none; }
+
+/* ============================================================================
+   v148 — Google Earth ölçüləri (kiçik mətn/ikon), peşəkar Xətkeş paneli, Tapşırıq/İcazə sol paneldə
+   ============================================================================ */
+body[data-workspace-mode="admin_home"] #ahTabs #ahSearchBtn { display: none !important; }
+body[data-workspace-mode="admin_home"] #ahTabs #ahRefreshBtn { margin-left: auto; }
+body[data-workspace-mode="admin_home"] #ahTabs #ahNotifPermBtn:not([hidden]) { margin-left: auto; }
+body[data-workspace-mode="admin_home"] #ahTabs #ahNotifPermBtn:not([hidden]) ~ #ahRefreshBtn { margin-left: 4px; }
+/* Kiçik, səliqəli (Google Earth "Places" ölçüsü) */
+body[data-workspace-mode="admin_home"] .ah-tab { height: 28px !important; padding: 0 9px !important; font-size: 11.5px !important; font-weight: 600 !important; gap: 5px !important; border-radius: 7px !important; }
+body[data-workspace-mode="admin_home"] .ah-tab i { font-size: 12px; }
+body[data-workspace-mode="admin_home"] .ah-tab .ah-cnt { font-size: 10px; padding: 0 5px; }
+body[data-workspace-mode="admin_home"] #ahTabs #ahRefreshBtn, body[data-workspace-mode="admin_home"] #ahTabs #ahNotifPermBtn { width: 28px !important; min-width: 28px; }
+body[data-workspace-mode="admin_home"] .ah-tabs { padding: 4px 6px !important; gap: 4px !important; }
+body[data-workspace-mode="admin_home"] .gl-search { height: 32px; margin-bottom: 6px; padding: 0 10px; }
+body[data-workspace-mode="admin_home"] .gl-search input { font-size: 12px; }
+body[data-workspace-mode="admin_home"] .gl-sec-h { font-size: 10px; padding: 4px 6px; gap: 6px; }
+body[data-workspace-mode="admin_home"] .gl-row { min-height: 24px !important; gap: 4px; }
+body[data-workspace-mode="admin_home"] .gl-name { font-size: 12px; }
+body[data-workspace-mode="admin_home"] .gl-cnt { font-size: 10px; }
+body[data-workspace-mode="admin_home"] .gl-caret { font-size: 9.5px !important; }
+body[data-workspace-mode="admin_home"] .gl-row input[type=checkbox] { width: 13px; height: 13px; }
+body[data-workspace-mode="admin_home"] .gl-fsvg { width: 16px; height: 14px; }
+body[data-workspace-mode="admin_home"] .gl-pt-img { width: 14px; height: 14px; }
+body[data-workspace-mode="admin_home"] .gl-ln-ic { width: 14px; height: 3px; }
+body[data-workspace-mode="admin_home"] .gl-live-dot { width: 7px; height: 7px; }
+body[data-workspace-mode="admin_home"] .gl-kids > .gl-node:last-child::before { height: 12px; }
+body[data-workspace-mode="admin_home"] .gl-kids > .gl-node::after { top: 12px; }
+body[data-workspace-mode="admin_home"] .gl-hint { font-size: 10px; }
+#ahBody.ah-tree-mode .saha-node { min-height: 24px !important; padding: 2px 6px !important; font-size: 12px !important; }
+#ahBody.ah-tree-mode .saha-node-lbl { font-size: 12px !important; }
+#ahBody.ah-tree-mode .saha-caret { font-size: 9.5px !important; }
+#ahBody.ah-tree-mode .gl-fsvg { width: 16px; height: 14px; }
+/* Tapşırıq / İcazə — sol panel başlığı və ＋ */
+.ah-panel-head { display: flex; align-items: center; justify-content: space-between; padding: 4px 6px 8px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: #52606d; }
+.ah-plus { width: 28px; height: 28px; border-radius: 8px; border: 1px solid #174c99; background: #1d5fbf; color: #fff; cursor: pointer; font-size: 13px; }
+.ah-plus:hover { background: #174c99; }
+.ah-panel-body .bcg-task-card, .ah-panel-body .ah-card { font-size: 11.5px; }
+/* 📏 Xətkeş paneli (kompakt, üzən; xəritənin boş hissəsinin yuxarı-ortası) */
+.gl-rpanel {
+    position: fixed; z-index: 1500; transform: translateX(-50%); width: 430px;
+    background: #ffffff; color: #1f2933; border: 1px solid #b9c2cc; border-radius: 12px; box-shadow: 0 6px 22px rgba(15, 23, 34, 0.22);
+    padding: 6px 8px 7px; font-size: 12px; display: flex; flex-direction: column; gap: 6px;
+}
+.gl-rhead { display: flex; align-items: center; gap: 6px; }
+.gl-rtabs { display: flex; flex: 1; gap: 2px; background: #eef1f5; border-radius: 8px; padding: 2px; }
+.gl-rtab { flex: 1; height: 26px; border: 0; border-radius: 6px; background: transparent; color: #44546a; font-size: 11.5px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; }
+.gl-rtab i { font-size: 11px; }
+.gl-rtab.on { background: #ffffff; color: #1d5fbf; box-shadow: 0 1px 2px rgba(15, 23, 34, 0.18); }
+.gl-rx { width: 26px; height: 26px; border: 0; border-radius: 6px; background: transparent; color: #52606d; cursor: pointer; }
+.gl-rx:hover { background: #fee2e2; color: #b91c1c; }
+.gl-rread { font-variant-numeric: tabular-nums; font-size: 13px; padding: 2px 4px; color: #1f2933; }
+.gl-rread b { color: #0b3d91; }
+.gl-rrow { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.gl-rbtn { height: 26px; padding: 0 8px; border: 1px solid #c3ccd6; border-radius: 7px; background: #f5f7fa; color: #1f2933; font-size: 11.5px; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }
+.gl-rbtn:hover { background: #e8eef5; }
+.gl-rgrp { display: inline-flex; border: 1px solid #c3ccd6; border-radius: 7px; overflow: hidden; margin-left: auto; }
+.gl-rstyle .gl-rgrp { margin-left: 0; }
+.gl-rseg { height: 24px; min-width: 30px; padding: 0 7px; border: 0; border-right: 1px solid #c3ccd6; background: #ffffff; color: #44546a; font-size: 11px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.gl-rseg:last-child { border-right: 0; }
+.gl-rseg.on { background: #1d5fbf; color: #ffffff; }
+.gl-rw { display: block; width: 18px; background: currentColor; border-radius: 2px; }
+.gl-rsw { display: inline-flex; align-items: center; gap: 3px; }
+.gl-rc { width: 18px; height: 18px; border-radius: 50%; border: 1px solid rgba(0, 0, 0, 0.25); cursor: pointer; padding: 0; }
+.gl-rc.on { outline: 2px solid #1d5fbf; outline-offset: 1px; }
+#glRlColor { width: 24px; height: 20px; padding: 0; border: 1px solid #c3ccd6; border-radius: 4px; background: #fff; cursor: pointer; }
+.gl-rfill { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: #52606d; }
+.gl-rfill input { width: 70px; }
+.gl-rhint { font-size: 10px; color: #6b7785; }
+/* Xəritə üzərində ölçü etiketləri (kiçik, oxunaqlı) */
+.gl-rl { pointer-events: none; white-space: nowrap; font: 600 11px/1.2 Inter, system-ui, sans-serif; color: #ffffff; background: rgba(15, 23, 34, 0.82); padding: 2px 6px; border-radius: 6px; font-variant-numeric: tabular-nums; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); }
+.gl-rl.tot { background: #1d5fbf; font-size: 12px; padding: 3px 8px; border: 1px solid rgba(255, 255, 255, 0.6); }
+.gl-rl.tot.area { background: rgba(29, 95, 191, 0.92); }
+.gl-rl.cur { background: rgba(250, 204, 21, 0.95); color: #1f2933; }
+@media (max-width: 640px) { .gl-rpanel { width: calc(100vw - 24px); } .gl-rtab { font-size: 0; } .gl-rtab i { font-size: 13px; } .gl-rhint { display: none; } }

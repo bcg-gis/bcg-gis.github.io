@@ -374,7 +374,7 @@
         if (!m.__glBound) {
             m.__glBound = true;
             [LYR.pts, LYR.line, LYR.fill].forEach(l => {
-                m.on("click", l, e => { const id = e.features?.[0]?.properties?.id; if (id && !draw) { showPopup(id, e.lngLat); revealInTree(id, true); } });
+                m.on("click", l, e => { const id = e.features?.[0]?.properties?.id; if (id && !isBusy()) { showPopup(id, e.lngLat); revealInTree(id, true); } });
                 m.on("mouseenter", l, () => { m.getCanvas().style.cursor = "pointer"; });
                 m.on("mouseleave", l, () => { m.getCanvas().style.cursor = ""; });
             });
@@ -445,7 +445,7 @@
 
     function showPopup(id, lngLat) {
         const it = byId.get(id), m = window.map;
-        if (!it || !m || draw) return;
+        if (!it || !m || isBusy()) return;
         const st = it.style || {};
         let meas = "";
         if (it.kind === "point") meas = `${it.coords[1].toFixed(6)}, ${it.coords[0].toFixed(6)}`;
@@ -1487,7 +1487,7 @@
         ruler: { t: "Xətkeş", i: "fa-ruler" },
         edit: { t: "Yerini / təpələri redaktə et", i: "fa-bezier-curve" }
     };
-    const isBusy = () => Boolean(draw);
+    const isBusy = () => Boolean(draw || ruler);
     const ptInside = p => insideAz("point", p);
     function drawFeat(t, coords, k, extra) { return { type: "Feature", geometry: { type: t, coordinates: coords }, properties: { k, c: draw.color, ...(extra || {}) } }; }
     function drawEnsure(m) {
@@ -1681,6 +1681,7 @@
         if (mode !== "ruler" && !canEdit()) return toast("Xəritəyə yalnız admin çəkə bilər (Xətkeş hamı üçün açıqdır)", "warning");
         if (!mapActive) return toast("Əvvəlcə HOME → Baza tabını açın", "warning");
         drawStop(true);
+        rulerStop();
         closeMenu();
         try { popup?.remove(); } catch (_) {}
         let parentId = opts.parentId ?? null, scope = opts.scope || "mine";
@@ -1833,7 +1834,7 @@
         document.getElementById("glMapTools")?.remove(); // köhnə ayrıca zolaq
         const host = document.querySelector(".toolbar .toolbar-main");
         let grp = document.getElementById("glToolGroup");
-        const show = mapActive && canEdit() && hostEl && hostEl.isConnected && host;
+        const show = mapActive && hostEl && hostEl.isConnected && host;
         if (!show) { grp?.remove(); return; }
         if (!grp) {
             grp = document.createElement("div");
@@ -1845,11 +1846,13 @@
                 if (!b) return;
                 e.stopPropagation();
                 const mode = b.dataset.glDraw;
+                if (mode === "ruler") { if (ruler) rulerStop(); else rulerStart(); return; }
                 if (draw && draw.mode === mode) drawStop(); else drawStart(mode);
             });
         }
         const B = (mode, ic, t) => `<button type="button" class="tool ${draw?.mode === mode ? "on" : ""}" data-gl-draw="${mode}" title="${t}" aria-label="${t}"><i class="fa-solid ${ic}"></i></button>`;
-        grp.innerHTML = B("point", "fa-location-dot", "Nişan əlavə et") + B("line", "fa-route", "Xətt çək") + B("polygon", "fa-draw-polygon", "Poliqon çək");
+        grp.innerHTML = (canEdit() ? B("point", "fa-location-dot", "Nişan əlavə et") + B("line", "fa-route", "Xətt çək") + B("polygon", "fa-draw-polygon", "Poliqon çək") : "")
+            + `<button type="button" class="tool ${ruler ? "on" : ""}" data-gl-draw="ruler" title="Xətkeş — məsafə, sahə, dairə ölç (Esc — bağla)" aria-label="Xətkeş"><i class="fa-solid fa-ruler"></i></button>`;
     }
     function drawerRect() {
         const dr = document.getElementById("adminHomeDrawer");
@@ -2084,6 +2087,363 @@
         toast("🔤 A–Z sıralandı", "success");
     }
 
+    /* ================================================================
+       📏 XƏTKEŞ (ÖLÇMƏ ALƏTİ) — yalnız HOME → Baza, müstəqil, müvəqqəti
+       4 rejim: Düz xətt (azimut) · Marşrut · Sahə · Dairə
+       Canlı lastik xətt, seqment etiketləri, "Ümumi" etiketi, snap, təpə sürüşdürmə
+       ================================================================ */
+    const RL_KEY = "bcg.glruler.style.v1";
+    const RL_SRC = "gl-ruler-src";
+    const RL = { fill: "gl-ruler-fill", line: "gl-ruler-line", dash: "gl-ruler-dash", rb: "gl-ruler-rb", v: "gl-ruler-v", snap: "gl-ruler-snap" };
+    const RL_COLORS = ["#facc15", "#38bdf8", "#22c55e", "#ef4444", "#f97316", "#a855f7", "#ffffff"];
+    const RL_MODES = [["line", "Düz xətt", "fa-slash"], ["path", "Marşrut", "fa-route"], ["area", "Sahə", "fa-draw-polygon"], ["circle", "Dairə", "fa-circle-notch"]];
+    let ruler = null; // { mode, pts, cursor, snap, done, drag, dragEndAt, unit, hist }
+    let rlMarkers = [];
+    let rlCursorMk = null;
+    function rlStyle() {
+        let s = {};
+        try { s = JSON.parse(localStorage.getItem(RL_KEY) || "{}") || {}; } catch (_) {}
+        return { color: s.color || "#facc15", width: s.width || 3.5, dash: Boolean(s.dash), fill: Number.isFinite(s.fill) ? s.fill : 0.2, unit: s.unit === "km" ? "km" : "m", mode: s.mode || "path" };
+    }
+    function rlSaveStyle(patch) {
+        const s = { ...rlStyle(), ...patch };
+        try { localStorage.setItem(RL_KEY, JSON.stringify(s)); } catch (_) {}
+        return s;
+    }
+    const grp3 = n => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+    function rlLen(m) {
+        if (ruler?.unit === "km") return `${(m / 1000).toFixed(m < 10000 ? 3 : 2)} km`;
+        return m >= 1000 ? `${grp3(m)} m (${(m / 1000).toFixed(2)} km)` : `${m < 10 ? m.toFixed(1) : grp3(m)} m`;
+    }
+    const rlShort = m => (ruler?.unit === "km" ? `${(m / 1000).toFixed(m < 10000 ? 3 : 2)} km` : m >= 1000 ? `${(m / 1000).toFixed(2)} km` : `${m < 10 ? m.toFixed(1) : grp3(m)} m`);
+    function rlArea(a) {
+        if (a >= 1e6) return `${(a / 1e6).toFixed(3)} km²`;
+        if (a >= 1e4) return `${(a / 1e4).toFixed(2)} ha (${grp3(a)} m²)`;
+        return `${grp3(a)} m²`;
+    }
+    function bearing(a, b) {
+        const r = x => x * Math.PI / 180;
+        const y = Math.sin(r(b[0] - a[0])) * Math.cos(r(b[1]));
+        const x = Math.cos(r(a[1])) * Math.sin(r(b[1])) - Math.sin(r(a[1])) * Math.cos(r(b[1])) * Math.cos(r(b[0] - a[0]));
+        return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+    }
+    function circlePoly(c, rM, n = 72) {
+        const out = [], R = 6371008.8, lat = c[1] * Math.PI / 180;
+        for (let i = 0; i <= n; i++) {
+            const t = (i / n) * Math.PI * 2;
+            out.push([c[0] + (rM * Math.sin(t)) / (R * Math.cos(lat)) * 180 / Math.PI, c[1] + (rM * Math.cos(t)) / R * 180 / Math.PI]);
+        }
+        return out;
+    }
+    function rlEnsure(m) {
+        if (!m?.getStyle?.()) return false;
+        if (!m.getSource(RL_SRC)) m.addSource(RL_SRC, { type: "geojson", data: EMPTY_FC });
+        const add = l => { if (!m.getLayer(l.id)) m.addLayer(l); };
+        add({ id: RL.fill, type: "fill", source: RL_SRC, filter: ["==", ["get", "k"], "poly"], paint: { "fill-color": ["get", "c"], "fill-opacity": ["get", "fo"] } });
+        add({ id: RL.line, type: "line", source: RL_SRC, filter: ["all", ["==", ["get", "k"], "path"], ["!=", ["get", "dash"], true]], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": ["get", "c"], "line-width": ["get", "w"] } });
+        add({ id: RL.dash, type: "line", source: RL_SRC, filter: ["all", ["==", ["get", "k"], "path"], ["==", ["get", "dash"], true]], paint: { "line-color": ["get", "c"], "line-width": ["get", "w"], "line-dasharray": [2.2, 1.6] } });
+        add({ id: RL.rb, type: "line", source: RL_SRC, filter: ["==", ["get", "k"], "rb"], paint: { "line-color": ["get", "c"], "line-width": 2, "line-opacity": 0.85, "line-dasharray": [1.5, 1.5] } });
+        add({ id: RL.v, type: "circle", source: RL_SRC, filter: ["==", ["get", "k"], "v"], paint: { "circle-radius": 4.5, "circle-color": "#ffffff", "circle-stroke-color": ["get", "c"], "circle-stroke-width": 2.5 } });
+        add({ id: RL.snap, type: "circle", source: RL_SRC, filter: ["==", ["get", "k"], "snap"], paint: { "circle-radius": 9, "circle-color": "rgba(0,0,0,0)", "circle-stroke-color": "#22c55e", "circle-stroke-width": 2.5 } });
+        Object.values(RL).forEach(id => { try { m.moveLayer(id); } catch (_) {} });
+        return true;
+    }
+    function rlMk(i, cls, html, ll, anchor = "center", offset = [0, 0]) {
+        let mk = rlMarkers[i];
+        if (!mk) {
+            const el = document.createElement("div");
+            mk = new maplibregl.Marker({ element: el, anchor, offset });
+            rlMarkers[i] = mk;
+            mk.addTo(window.map);
+        }
+        const el = mk.getElement();
+        if (el.className !== `gl-rl ${cls}`) el.className = `gl-rl ${cls}`;
+        if (el.innerHTML !== html) el.innerHTML = html;
+        mk.setLngLat(ll);
+        return mk;
+    }
+    function rlClearMarkers(from = 0) {
+        rlMarkers.slice(from).forEach(mk => { try { mk.remove(); } catch (_) {} });
+        rlMarkers = rlMarkers.slice(0, from);
+    }
+    let rlRaf = 0;
+    const rlRenderSoon = () => { if (!rlRaf) rlRaf = requestAnimationFrame(() => { rlRaf = 0; rlRender(); }); };
+    function rlStats() {
+        const r = ruler, P = r.pts;
+        const live = !r.done && r.cursor && !r.drag ? [...P, r.cursor] : P;
+        if (r.mode === "circle") {
+            const c = P[0], e = P[1] || (!r.done ? r.cursor : null);
+            const rad = c && e ? hav(c, e) : 0;
+            return { live, rad, center: c, edge: e, txt: c && e ? `Radius <b>${rlLen(rad)}</b> · Çevrə <b>${rlShort(2 * Math.PI * rad)}</b> · Sahə <b>${rlArea(Math.PI * rad * rad)}</b>` : "Mərkəzə klikləyin, sonra radiusu seçin" };
+        }
+        if (r.mode === "area") {
+            const ring = live.length >= 3 ? [...live, live[0]] : live;
+            const per = lineLen(ring), ar = live.length >= 3 ? ringArea(live) : 0;
+            return { live, per, ar, txt: live.length >= 3 ? `Sahə <b>${rlArea(ar)}</b> · Perimetr <b>${rlLen(per)}</b>` : `Perimetr <b>${rlLen(per)}</b> <small>· sahə üçün ən azı 3 nöqtə</small>` };
+        }
+        const tot = lineLen(live);
+        const az = live.length >= 2 ? bearing(live[live.length - 2], live[live.length - 1]) : null;
+        if (r.mode === "line") return { live, tot, az, txt: live.length >= 2 ? `Məsafə <b>${rlLen(tot)}</b> · Azimut <b>${az.toFixed(1)}°</b>` : "Başlanğıc nöqtəyə klikləyin" };
+        return { live, tot, az, txt: live.length >= 2 ? `Ümumi <b>${rlLen(tot)}</b> <small>· ${live.length - 1} seqment</small>` : "Nöqtələrə ardıcıl klikləyin · 2× klik / Enter — bitir" };
+    }
+    function rlRender() {
+        const m = window.map;
+        if (!m || !ruler || !rlEnsure(m)) return;
+        const r = ruler, st = rlStyle(), P = r.pts, f = [];
+        const F = (t, c, k, ex) => ({ type: "Feature", geometry: { type: t, coordinates: c }, properties: { k, c: st.color, w: st.width, dash: st.dash, fo: st.fill, ...(ex || {}) } });
+        const S = rlStats();
+        let labels = [];
+        if (r.mode === "circle") {
+            if (S.center && S.edge && S.rad > 0) {
+                const poly = circlePoly(S.center, S.rad);
+                f.push(F("Polygon", [poly], "poly"), F("LineString", poly, "path"), F("LineString", [S.center, S.edge], "rb"));
+                labels.push(["seg", rlShort(S.rad), [(S.center[0] + S.edge[0]) / 2, (S.center[1] + S.edge[1]) / 2]]);
+                labels.push(["tot", `R: ${rlShort(S.rad)} · S: ${rlArea(Math.PI * S.rad * S.rad).split(" (")[0]}`, S.edge, "left"]);
+            }
+            P.forEach((p, i) => f.push(F("Point", p, "v", { i })));
+        } else {
+            const closed = r.mode === "area";
+            if (closed && S.live.length >= 3) f.push(F("Polygon", [[...S.live, S.live[0]]], "poly"));
+            if (P.length >= 2) f.push(F("LineString", closed && r.done && P.length >= 3 ? [...P, P[0]] : P, "path"));
+            if (!r.done && r.cursor && P.length && !r.drag) {
+                const rb = [P[P.length - 1], r.cursor];
+                if (closed && P.length >= 2) rb.push(P[0]);
+                f.push(F("LineString", rb, "rb"));
+            }
+            P.forEach((p, i) => f.push(F("Point", p, "v", { i })));
+            // A–B aralıq məsafələr: hər seqmentin ortasında
+            const segPts = closed && r.done && P.length >= 3 ? [...P, P[0]] : P;
+            for (let i = 1; i < segPts.length; i++) {
+                const a = segPts[i - 1], b = segPts[i];
+                labels.push(["seg", rlShort(hav(a, b)), [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]]);
+            }
+            if (P.length >= 2 && r.mode !== "area") {
+                const last = P[P.length - 1], tot = lineLen(P);
+                const totTxt = r.mode === "line" ? `${rlShort(tot)} · ${bearing(P[P.length - 2], last).toFixed(1)}°` : `Ümumi: ${rlLen(tot)}`;
+                labels.push(["tot", totTxt, last, "left"]);
+            }
+            if (r.mode === "area" && P.length >= 3) {
+                const c = P.reduce((s, p) => [s[0] + p[0] / P.length, s[1] + p[1] / P.length], [0, 0]);
+                labels.push(["tot area", `${rlArea(ringArea(P)).split(" (")[0]}`, c]);
+            }
+        }
+        if (r.snap) f.push(F("Point", r.snap, "snap"));
+        m.getSource(RL_SRC)?.setData({ type: "FeatureCollection", features: f });
+        // DOM etiketləri (kiçik, oxunaqlı)
+        labels.forEach(([cls, txt, ll, side], i) => rlMk(i, cls, esc(txt), ll, side === "left" ? "left" : "center", side === "left" ? [12, 0] : [0, 0]));
+        rlClearMarkers(labels.length);
+        // kursor yanında cari aralıq məsafə
+        const showCur = r.cursor && !r.done && !r.drag && P.length && r.mode !== "circle";
+        if (showCur) {
+            const last = P[P.length - 1], d = hav(last, r.cursor);
+            const txt = r.mode === "line" ? `${rlShort(d)} · ${bearing(last, r.cursor).toFixed(1)}°` : rlShort(d);
+            if (!rlCursorMk) { const el = document.createElement("div"); el.className = "gl-rl cur"; rlCursorMk = new maplibregl.Marker({ element: el, anchor: "left", offset: [16, 14] }).setLngLat(r.cursor).addTo(m); }
+            rlCursorMk.getElement().textContent = txt;
+            rlCursorMk.setLngLat(r.cursor);
+        } else if (rlCursorMk) { try { rlCursorMk.remove(); } catch (_) {} rlCursorMk = null; }
+        rlPanel(S);
+    }
+    function rlSnapAt(pt) {
+        const m = window.map;
+        try {
+            const layers = (m.getStyle().layers || []).filter(l => (/^saha-/.test(l.id) || l.id === LYR.pts) && (l.type === "symbol" || l.type === "circle") && !/lbl|label|cluster|ring/.test(l.id)).map(l => l.id);
+            const fs = m.queryRenderedFeatures([[pt.x - 12, pt.y - 12], [pt.x + 12, pt.y + 12]], { layers });
+            let best = null, bd = Infinity;
+            fs.forEach(f => {
+                if (f.geometry?.type !== "Point") return;
+                const q = m.project(f.geometry.coordinates), d = Math.hypot(q.x - pt.x, q.y - pt.y);
+                if (d < bd) { bd = d; best = f.geometry.coordinates; }
+            });
+            return best ? [best[0], best[1]] : null;
+        } catch (_) { return null; }
+    }
+    function rlBind(m) {
+        if (m.__glRulerBound) return;
+        m.__glRulerBound = true;
+        m.on("mousemove", e => {
+            if (!ruler) return;
+            const snap = ruler.drag || ruler.done ? null : rlSnapAt(e.point);
+            ruler.snap = snap;
+            const p = snap || [e.lngLat.lng, e.lngLat.lat];
+            if (ruler.drag) { ruler.pts[ruler.drag.i] = rlSnapAt(e.point) || p; rlRenderSoon(); return; }
+            ruler.cursor = p;
+            rlRenderSoon();
+        });
+        m.on("click", e => {
+            if (!ruler || ruler.drag || Date.now() - (ruler.dragEndAt || 0) < 300) return;
+            const p = rlSnapAt(e.point) || [e.lngLat.lng, e.lngLat.lat];
+            if (!ptInside(p)) return toast("⛔ Azərbaycan sərhədindən kənarda ölçülmür", "warning");
+            const r = ruler;
+            const hit = m.queryRenderedFeatures(e.point, { layers: [RL.v] })[0];
+            if (hit && !r.done) { // son nöqtəyə / (sahədə) ilk nöqtəyə klik → bitir
+                const i = Number(hit.properties.i);
+                if ((r.mode === "path" && i === r.pts.length - 1 && r.pts.length >= 2) || (r.mode === "area" && i === 0 && r.pts.length >= 3)) { rlFinish(); return; }
+            }
+            r.hist.push(r.pts.map(x => [...x]));
+            if (r.mode === "line") { if (r.done || r.pts.length >= 2) { r.pts = [p]; r.done = false; } else { r.pts.push(p); if (r.pts.length === 2) r.done = true; } }
+            else if (r.mode === "circle") { if (r.done || !r.pts.length) { r.pts = [p]; r.done = false; } else { r.pts = [r.pts[0], p]; r.done = true; } }
+            else {
+                if (r.done) { r.pts = [p]; r.done = false; }
+                else {
+                    const last = r.pts[r.pts.length - 1];
+                    if (last) { const a = m.project(last), b = m.project(p); if (Math.hypot(a.x - b.x, a.y - b.y) < 5) return; }
+                    r.pts.push(p);
+                }
+            }
+            rlRender();
+        });
+        m.on("dblclick", e => { if (!ruler) return; e.preventDefault(); if (ruler.mode === "path" || ruler.mode === "area") rlFinish(); });
+        m.on("contextmenu", e => { if (!ruler) return; e.preventDefault(); rlUndo(); });
+        const start = e => {
+            if (!ruler) return;
+            const f = e.features?.[0];
+            if (!f) return;
+            e.preventDefault();
+            ruler.hist.push(ruler.pts.map(x => [...x]));
+            ruler.drag = { i: Number(f.properties.i) };
+            try { m.dragPan.disable(); } catch (_) {}
+        };
+        m.on("mousedown", RL.v, start);
+        m.on("touchstart", RL.v, start);
+        m.on("touchmove", e => { if (ruler?.drag) { e.preventDefault(); ruler.pts[ruler.drag.i] = [e.lngLat.lng, e.lngLat.lat]; rlRenderSoon(); } });
+        const end = () => {
+            if (!ruler?.drag) return;
+            const i = ruler.drag.i;
+            if (!ptInside(ruler.pts[i])) { const h = ruler.hist.pop(); if (h) ruler.pts = h; toast("⛔ Sərhəddən kənara sürüşdürmək olmaz", "warning"); }
+            ruler.drag = null; ruler.dragEndAt = Date.now();
+            try { m.dragPan.enable(); } catch (_) {}
+            rlRender();
+        };
+        m.on("mouseup", end);
+        m.on("touchend", end);
+        m.on("mouseenter", RL.v, () => { if (ruler) m.getCanvas().style.cursor = "move"; });
+        m.on("mouseleave", RL.v, () => { if (ruler) m.getCanvas().style.cursor = "crosshair"; });
+        m.on("styledata", () => { if (ruler) setTimeout(rlRender, 0); });
+    }
+    function rlFinish() { if (!ruler) return; if (ruler.mode === "area" && ruler.pts.length < 3) return toast("Sahə üçün ən azı 3 nöqtə", "info"); ruler.done = true; ruler.cursor = null; rlRender(); }
+    function rlUndo() {
+        if (!ruler) return;
+        if (ruler.hist.length) ruler.pts = ruler.hist.pop(); else ruler.pts.pop();
+        ruler.done = ruler.mode === "line" ? ruler.pts.length >= 2 : ruler.mode === "circle" ? ruler.pts.length >= 2 : false;
+        rlRender();
+    }
+    function rlKey(e) {
+        if (!ruler || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+        if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); rulerStop(); }
+        else if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); rlFinish(); }
+        else if (e.key === "Backspace" || e.key === "Delete" || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z")) { e.preventDefault(); e.stopPropagation(); rlUndo(); }
+    }
+    function rulerStart() {
+        const m = window.map;
+        if (!m || !mapActive) return;
+        drawStop(true);
+        try { popup?.remove(); } catch (_) {}
+        const st = rlStyle();
+        ruler = { mode: st.mode, pts: [], cursor: null, snap: null, done: false, drag: null, unit: st.unit, hist: [] };
+        window.__bcgGlBusy = true;
+        try { m.doubleClickZoom.disable(); } catch (_) {}
+        m.getCanvas().style.cursor = "crosshair";
+        rlEnsure(m); rlBind(m);
+        document.addEventListener("keydown", rlKey, true);
+        window.addEventListener("resize", rlPlace);
+        renderMapTools();
+        rlRender();
+    }
+    function rulerStop() {
+        if (!ruler) return;
+        const m = window.map;
+        ruler = null;
+        window.__bcgGlBusy = Boolean(draw);
+        try { m?.getSource(RL_SRC)?.setData(EMPTY_FC); } catch (_) {}
+        rlClearMarkers(0);
+        if (rlCursorMk) { try { rlCursorMk.remove(); } catch (_) {} rlCursorMk = null; }
+        try { m?.doubleClickZoom.enable(); m?.dragPan.enable(); } catch (_) {}
+        if (m) m.getCanvas().style.cursor = "";
+        document.removeEventListener("keydown", rlKey, true);
+        window.removeEventListener("resize", rlPlace);
+        document.getElementById("glRulerPanel")?.remove();
+        renderMapTools();
+    }
+    function rlCopy() {
+        if (!ruler || !ruler.pts.length) return toast("Kopyalanacaq ölçü yoxdur", "info");
+        const S = rlStats(), name = RL_MODES.find(x => x[0] === ruler.mode)[1];
+        const plain = String(S.txt).replace(/<[^>]+>/g, "");
+        const coords = ruler.pts.map((p, i) => `${String.fromCharCode(65 + (i % 26))}: ${p[1].toFixed(6)}, ${p[0].toFixed(6)}`).join("\n");
+        const segs = ruler.mode === "path" || ruler.mode === "area" ? "\n" + ruler.pts.slice(1).map((p, i) => `${String.fromCharCode(65 + i)}–${String.fromCharCode(66 + i)}: ${rlShort(hav(ruler.pts[i], p))}`).join("\n") : "";
+        const text = `${name}: ${plain}${segs}\n${coords}`;
+        (navigator.clipboard?.writeText(text) || Promise.reject()).then(() => toast("📋 Ölçü və koordinatlar kopyalandı", "success")).catch(() => toast("Kopyalamaq alınmadı", "warning"));
+    }
+    function rlPlace() {
+        const p = document.getElementById("glRulerPanel");
+        const mr = document.getElementById("map")?.getBoundingClientRect();
+        if (!p || !mr) return;
+        const drR = drawerRect();
+        const top = document.querySelector(".admin-home-top")?.getBoundingClientRect();
+        const tb = document.querySelector(".toolbar")?.getBoundingClientRect();
+        const left = Math.max(mr.left, drR ? drR.right : mr.left) + 10;
+        const right = (tb && tb.width ? tb.left : mr.right - 56) - 10;
+        p.style.maxWidth = `${Math.max(250, right - left)}px`;
+        p.style.left = `${(left + right) / 2}px`;
+        p.style.top = `${Math.max(mr.top, top ? top.bottom : mr.top) + 8}px`;
+    }
+    function rlPanel(S) {
+        let p = document.getElementById("glRulerPanel");
+        if (!ruler) { p?.remove(); return; }
+        const st = rlStyle(), r = ruler;
+        const key = `${r.mode}|${r.unit}|${st.color}|${st.width}|${st.dash}|${st.fill}|${r.pts.length > 0}`;
+        if (!p) {
+            p = document.createElement("div");
+            p.id = "glRulerPanel";
+            p.className = "gl-rpanel";
+            document.body.appendChild(p);
+            p.addEventListener("click", e => {
+                const b = e.target.closest("[data-rl]");
+                if (!b || !ruler) return;
+                const a = b.dataset.rl, v = b.dataset.v;
+                if (a === "mode") { rlSaveStyle({ mode: v }); ruler.mode = v; ruler.pts = []; ruler.hist = []; ruler.done = false; }
+                if (a === "unit") { ruler.unit = v; rlSaveStyle({ unit: v }); }
+                if (a === "color") rlSaveStyle({ color: v });
+                if (a === "width") rlSaveStyle({ width: Number(v) });
+                if (a === "dash") rlSaveStyle({ dash: v === "1" });
+                if (a === "undo") rlUndo();
+                if (a === "clear") { ruler.pts = []; ruler.hist = []; ruler.done = false; }
+                if (a === "copy") rlCopy();
+                if (a === "close") { rulerStop(); return; }
+                rlRender();
+            });
+            p.addEventListener("input", e => {
+                if (e.target.id === "glRlColor") { rlSaveStyle({ color: e.target.value }); rlRender(); }
+                if (e.target.id === "glRlFill") { rlSaveStyle({ fill: Number(e.target.value) / 100 }); rlRender(); }
+            });
+        }
+        if (p.dataset.key !== key) {
+            p.dataset.key = key;
+            const tab = ([id, lbl, ic]) => `<button type="button" class="gl-rtab ${r.mode === id ? "on" : ""}" data-rl="mode" data-v="${id}"><i class="fa-solid ${ic}"></i>${lbl}</button>`;
+            const seg = (a, v, lbl, on, t = "") => `<button type="button" class="gl-rseg ${on ? "on" : ""}" data-rl="${a}" data-v="${v}" title="${t}">${lbl}</button>`;
+            p.innerHTML = `
+                <div class="gl-rhead"><div class="gl-rtabs">${RL_MODES.map(tab).join("")}</div><button type="button" class="gl-rx" data-rl="close" title="Bağla (Esc)"><i class="fa-solid fa-xmark"></i></button></div>
+                <div class="gl-rread" id="glRlRead"></div>
+                <div class="gl-rrow">
+                    <button type="button" class="gl-rbtn" data-rl="undo" title="Geri al (Backspace / sağ klik)"><i class="fa-solid fa-rotate-left"></i> Geri al</button>
+                    <button type="button" class="gl-rbtn" data-rl="clear" title="Təmizlə"><i class="fa-solid fa-eraser"></i> Təmizlə</button>
+                    <button type="button" class="gl-rbtn" data-rl="copy" title="Ümumi məsafə və koordinatları kopyala"><i class="fa-regular fa-copy"></i> Kopyala</button>
+                    <span class="gl-rgrp">${seg("unit", "m", "m", r.unit === "m", "Metr")}${seg("unit", "km", "km", r.unit === "km", "Kilometr")}</span>
+                </div>
+                <div class="gl-rrow gl-rstyle">
+                    <span class="gl-rsw">${RL_COLORS.map(c => `<button type="button" class="gl-rc ${st.color.toLowerCase() === c ? "on" : ""}" data-rl="color" data-v="${c}" style="background:${c}" title="${c}"></button>`).join("")}<input type="color" id="glRlColor" value="${esc(st.color)}" title="Xüsusi rəng"></span>
+                    <span class="gl-rgrp">${seg("width", "2", "<i class='gl-rw' style='height:2px'></i>", st.width === 2, "Nazik 2px")}${seg("width", "3.5", "<i class='gl-rw' style='height:3.5px'></i>", st.width === 3.5, "Orta 3.5px")}${seg("width", "5", "<i class='gl-rw' style='height:5px'></i>", st.width === 5, "Qalın 5px")}</span>
+                    <span class="gl-rgrp">${seg("dash", "0", "───", !st.dash, "Bütöv xətt")}${seg("dash", "1", "- - -", st.dash, "Qırıq xətt")}</span>
+                    ${r.mode === "area" || r.mode === "circle" ? `<label class="gl-rfill" title="Doldurma şəffaflığı">Dolğu <input type="range" id="glRlFill" min="0" max="40" step="5" value="${Math.round(st.fill * 100)}"><b>${Math.round(st.fill * 100)}%</b></label>` : ""}
+                </div>
+                <div class="gl-rhint">Klik — nöqtə · nöqtəni dartıb düzəlt · layihə nöqtələrinə avtomatik yapışır · Backspace / sağ klik — geri · Esc — bağla</div>`;
+            rlPlace();
+        }
+        const rd = p.querySelector("#glRlRead");
+        if (rd) rd.innerHTML = (S || rlStats()).txt;
+        const fl = p.querySelector(".gl-rfill b"), fi = p.querySelector("#glRlFill");
+        if (fl && fi) fl.textContent = `${fi.value}%`;
+    }
+
     /* ---------------------------------------------------------------- public API */
     let pulled = false;
     window.BCG_GIS_LIB = {
@@ -2099,7 +2459,7 @@
             on = Boolean(on);
             if (on === mapActive) return;
             mapActive = on;
-            if (!on) { drawStop(true); try { searchMarker?.remove(); } catch (_) {} }
+            if (!on) { drawStop(true); rulerStop(); try { searchMarker?.remove(); } catch (_) {} }
             refreshMapData();
             renderMapTools();
         },
