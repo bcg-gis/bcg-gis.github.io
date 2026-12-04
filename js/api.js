@@ -367,6 +367,7 @@ const api = (() => {
 
     async function syncCloudRegistry(extraSnapshot = null) {
         if (!client) return;
+        if (window.BCG_RBAC?.isPreview?.()) return; // Admin rol önizləməsində bulud reyestri yazılmır
         try {
             localWriteAt = Date.now();
             const nowIso = new Date().toISOString();
@@ -1310,4 +1311,20 @@ const api = (() => {
         }
     };
 })();
+/* ROL ÖNİZLƏMƏ QORUYUCUSU: admin "👁️ Rol kimi bax" rejimində heç bir yazma əməliyyatı bazaya/Storage-a/Push-a getmir */
+(function guardPreviewWrites(target) {
+    if (!target) return;
+    const WRITE_RE = /^(save|delete|add|create|revoke|upsert|update|insert|resolve|upload|trigger|sync|register)/;
+    Object.keys(target).forEach(k => {
+        const fn = target[k];
+        if (typeof fn !== "function" || !WRITE_RE.test(k)) return;
+        target[k] = function (...args) {
+            if (typeof window !== "undefined" && window.BCG_RBAC?.isPreview?.()) {
+                window.BCG_PREVIEW_BLOCKED?.(k);
+                return Promise.reject(new Error("Önizləmə rejimi — dəyişiklik bazaya yazılmadı"));
+            }
+            return fn.apply(this, args);
+        };
+    });
+})(api);
 if (typeof window !== "undefined") window.bcgApi = api;

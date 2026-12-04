@@ -2540,3 +2540,24 @@ body:not(.saha-sun-mode) .saha-edit-win {
         background: rgba(11, 16, 28, 0.94) !important;
     }
 }
+
+/* ADMIN "👁️ Rol kimi bax" önizləməsi — yalnız admin görür; önizləmədə appbar altında kəhrəba xətt (heç nəyi örtmür) */
+.role-preview-sel {
+    max-width: 210px;
+    font-variant-numeric: tabular-nums;
+}
+body.rbac-preview .role-preview-sel {
+    box-shadow: inset 0 0 0 1px #f59e0b !important;
+    color: #fbbf24 !important;
+    background: rgba(245, 158, 11, 0.12) !important;
+}
+body.rbac-preview .appbar {
+    box-shadow: inset 0 -3px 0 #f59e0b !important;
+}
+body.rbac-preview #roleBadge {
+    color: #fbbf24 !important;
+    font-weight: 700;
+}
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}

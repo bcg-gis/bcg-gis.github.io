@@ -438,7 +438,35 @@ function normalizeUserRole(raw) {
     if (r === "field" || r === "engineer") return "field";
     return "view";
 }
-const getUserRole = () => normalizeUserRole(state.role);
+/* ADMIN "👁️ ROL KİMİ BAX" ÖNİZLƏMƏSİ
+   - Yalnız həqiqi admin üçün işləyir (digər rollarda sessionStorage açarı tamamilə nəzərə alınmır)
+   - Yalnız bu brauzer tabında qalır (sessionStorage); tab bağlananda / "Admin-ə qayıt" ilə bitir
+   - Önizləmədə heç nə yazılmır: api.js yazma metodları, Sahə store-u, offline növbə və Sheets webhook bloklanır */
+const RBAC_PREVIEW_KEY = "bcg.rbac.preview.v1";
+const ROLE_PREVIEW_OPTIONS = [
+    { id: "admin", role: "admin", label: "👑 Admin (normal iş)" },
+    { id: "pmo", role: "pmo", label: "📊 PMO Excel kimi bax", name: "PMO (önizləmə)" },
+    { id: "view", role: "view", label: "👁️ Yalnız Baxış kimi bax", name: "Baxış (önizləmə)" },
+    { id: "field", role: "field", label: "👷 Sahə mühəndisi kimi bax", name: "Sahə Mühəndisi (önizləmə)" },
+    { id: "optic_all", role: "optic", label: "🔧 Optikçi — 🌐 Ümumi", name: "Rəhim Ağamirzəyev" },
+    { id: "optic_baku", role: "optic", label: "🔧 Optikçi — Bakı RM1, RM2", name: "Elmir Bayramov" },
+    { id: "optic_qerb", role: "optic", label: "🔧 Optikçi — Qərb RM", name: "Şakir Muxtarov" },
+    { id: "optic_simalqerb", role: "optic", label: "🔧 Optikçi — Şimal Qərb RM", name: "Turan Məmmədov" },
+    { id: "optic_simal", role: "optic", label: "🔧 Optikçi — Şimal RM", name: "Emil Bağırov" },
+    { id: "optic_cenub", role: "optic", label: "🔧 Optikçi — Cənub RM", name: "İsmayıl Ağamalıyev" },
+    { id: "optic_qarabag", role: "optic", label: "🔧 Optikçi — Qarabağ RM", name: "Nicat" }
+];
+function readRolePreview() {
+    try {
+        const p = JSON.parse(sessionStorage.getItem(RBAC_PREVIEW_KEY) || "null");
+        const opt = p && ROLE_PREVIEW_OPTIONS.find(o => o.id === p.id);
+        if (!opt || opt.role === "admin") return null;
+        return { ...opt, email: `preview.${opt.role}@bcg.local` };
+    } catch { return null; }
+}
+const getRealRole = () => normalizeUserRole(state.role);
+const getRolePreview = () => (getRealRole() === "admin" ? readRolePreview() : null);
+const getUserRole = () => getRolePreview()?.role || getRealRole();
 const isAdmin = () => getUserRole() === "admin";
 const isPmoRole = () => getUserRole() === "pmo";
 const isFieldRole = () => getUserRole() === "field";
@@ -448,8 +476,11 @@ const isViewer = () => getUserRole() === "view";
 window.BCG_RBAC = {
     normalize: normalizeUserRole,
     getRole: getUserRole,
-    getUserName: () => state.user?.name || state.user?.email || "İstifadəçi",
-    getUserEmail: () => state.user?.email || "",
+    getRealRole,
+    isPreview: () => Boolean(getRolePreview()),
+    getPreview: getRolePreview,
+    getUserName: () => getRolePreview()?.name || state.user?.name || state.user?.email || "İstifadəçi",
+    getUserEmail: () => getRolePreview()?.email || state.user?.email || "",
     label: role => ({ admin: "GIS Admin", pmo: "PMO Excel", field: "Mühəndis", optic: "Optikçi", view: "Baxış" }[normalizeUserRole(role)] || "Baxış"),
     can(perm) {
         const r = getUserRole();
@@ -480,16 +511,57 @@ window.BCG_RBAC = {
     }
 };
 
+let _previewToastAt = 0;
+window.BCG_PREVIEW_BLOCKED = () => {
+    if (Date.now() - _previewToastAt < 2500) return;
+    _previewToastAt = Date.now();
+    try { toast("🔍 Önizləmə rejimi: dəyişiklik bazaya YAZILMADI", true); } catch {}
+};
+
+function setRolePreview(optId) {
+    if (getRealRole() !== "admin") return;
+    try { window.__bcgFlushSahaStore?.(); } catch {}
+    try {
+        if (!optId || optId === "admin") sessionStorage.removeItem(RBAC_PREVIEW_KEY);
+        else sessionStorage.setItem(RBAC_PREVIEW_KEY, JSON.stringify({ id: optId }));
+    } catch {}
+    // Təmiz başlanğıc: rejim, taymerlər və qatlar seçilən rol üçün sıfırdan qurulsun
+    location.reload();
+}
+
+function renderRolePreviewControl() {
+    const isRealAdmin = getRealRole() === "admin";
+    const pv = getRolePreview();
+    document.body.classList.toggle("rbac-preview", Boolean(pv));
+    let sel = $("rolePreviewSel");
+    if (!isRealAdmin) { sel?.remove(); return; }
+    if (!sel) {
+        const userBox = document.querySelector("#topActions .user");
+        if (!userBox) return;
+        sel = document.createElement("select");
+        sel.id = "rolePreviewSel";
+        sel.className = "bar-select role-preview-sel";
+        sel.title = "Rol kimi bax (yalnız admin) — önizləmədə heç nə yazılmır";
+        sel.setAttribute("aria-label", "Rol kimi bax");
+        sel.innerHTML = ROLE_PREVIEW_OPTIONS.map(o => `<option value="${o.id}">${o.label}</option>`).join("");
+        sel.addEventListener("change", () => setRolePreview(sel.value));
+        userBox.parentNode.insertBefore(sel, userBox);
+    }
+    sel.value = pv ? pv.id : "admin";
+}
+
 function renderRole() {
     const r = getUserRole();
-    state.role = r;
+    state.role = getRealRole();
     document.body.dataset.userRole = r;
+    renderRolePreviewControl();
     if (r === "field" || r === "optic") {
         document.body.dataset.workspaceMode = "field";
     }
     const email = state.user?.email || "";
     const displayName = state.user?.name || email;
-    $("roleBadge").textContent = window.BCG_RBAC.label(r);
+    const pvNow = getRolePreview();
+    $("roleBadge").textContent = pvNow ? `🔍 Önizləmə: ${pvNow.label.replace(/^\S+\s/, "")}` : window.BCG_RBAC.label(r);
     $("userEmail").textContent = displayName;
     $("userAvatar").textContent = (displayName || "U").charAt(0).toUpperCase();
     $("importBtn").hidden = !window.BCG_RBAC.can("kmzManage");
@@ -556,6 +628,7 @@ function showLogin(message = "") {
 }
 
 async function handleLogout() {
+    try { sessionStorage.removeItem(RBAC_PREVIEW_KEY); } catch {}
     await api.signOut().catch(() => {});
     resetState();
     tools.setUser(null);
@@ -12075,6 +12148,7 @@ document.addEventListener("DOMContentLoaded", init);
         const cfg = loadPmoConfig();
         const hook = String(cfg.webhookUrl || "").trim();
         if (!hook) return false;
+        if (window.BCG_RBAC?.isPreview?.()) { window.BCG_PREVIEW_BLOCKED?.(); return false; }
         try {
             await fetch(hook, {
                 method: "POST",

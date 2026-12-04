@@ -253,10 +253,13 @@
     } catch (_) {}
 
     let _saveTimer = null;
+    const isRolePreview = () => Boolean(window.BCG_RBAC?.isPreview?.());
     function flushSaveStore() {
         clearTimeout(_saveTimer); _saveTimer = null;
+        if (isRolePreview()) return; // Admin rol önizləməsi: Sahə yaddaşı dəyişmir
         try { localStorage.setItem(STORE_KEY, JSON.stringify(store)); } catch (_) {}
     }
+    window.__bcgFlushSahaStore = flushSaveStore;
     function saveStore() {
         clearTimeout(_saveTimer);
         _saveTimer = setTimeout(flushSaveStore, 250);
@@ -2654,6 +2657,7 @@
     }
 
     function queueOfflineOp(op) {
+        if (isRolePreview()) return; // Önizləmədə bloklanan yazma sonradan növbədən göndərilməsin
         store.offlineQueue = store.offlineQueue || [];
         store.offlineQueue.push({ id: uid("oq"), ...op, createdAt: new Date().toISOString() });
         saveStore();
