@@ -19,7 +19,8 @@
 3. **Azərbaycan Sərhəd Kilidi ([js/az-border.js](js/az-border.js) + [rm_F.json](rm_F.json)):**
    - Sərhəddən kənarda olan heç bir nöqtə, xətt, poliqon, mufta, qəza, təmir-bərpa, icazə və ya nöqtə təyini **xəritədə göstərilməməli** (`isPointInsideAzDisplay`), nə də **yaddaşa/bazaya yazılmamalıdır** (`assertInsideAzerbaijan`). Sürüşdürmə (`endDrag`) zamanı da bloklanıb əvvəlki koordinata qaytarılır.
 4. **4 Rejimin Tam İzolyasiyası:** `Status`, `Sahə` (İcra + Nöqtə Təyini), `Optikçi`, `HOME` bir-birinə qarışmamalıdır.
-5. **Dizayn Standartı ([DESIGN.md](DESIGN.md)):** *Impeccable Enterprise GIS* — təmiz Obsidian tonları, `tabular-nums`, sol `3px` status zolaqlı kartlar, **Günəş rejimi (`body.saha-sun-mode`)** tam dəstəyi. Xəritə üstündəki panellərə ağır `backdrop-filter: blur()` qoymayın (WebGL xəritəni dondurur!).
+5. **Rəng ahəngi:** 🎨 tema palitrası (5 tema) **yalnız Status** rejimində; HOME / Sahə / Optikçi həmişə tünd Impeccable. ☀️ Günəş rejimi **yalnız Sahə + Optikçi** üçündür (HOME-da yoxdur) və yuxarı zolağı da ağ edir.
+6. **Dizayn Standartı ([DESIGN.md](DESIGN.md)):** *Impeccable Enterprise GIS* — təmiz Obsidian tonları, `tabular-nums`, sol `3px` status zolaqlı kartlar, **Günəş rejimi (`body.saha-sun-mode`)** tam dəstəyi. Xəritə üstündəki panellərə ağır `backdrop-filter: blur()` qoymayın (WebGL xəritəni dondurur!).
 
 ---
 
@@ -81,8 +82,10 @@ Rəsmi rollar ([js/app.js](js/app.js) `window.BCG_RBAC` + [index.html](index.htm
 
 ### D) HOME (Ofis / Admin)
 - **Üst tablar (eyni anda 2–3-ü seçilə bilir):** `Baza` (əvvəl *İnventar*), `Təsdiq`, `Qəza / Gündəlik`, `Nöqtə Təyini`, + sol paneldən ayrı müstəqil pəncərə düymələri: `Tapşırıq`, `İcazə`, `Təmir-Bərpa` (üçü də açanda əvvəl siyahı, altda `+` düyməsi), `🚗 Maşınlar` (`admin`/`pmo`), `🔍` (`Ctrl+K`), `☀️`, `🔔`, `🔄`.
-- **🌍 Mənim Xəritəm (Baza-nın ən yuxarısı, [js/gis-library.js](js/gis-library.js)):** Google Earth "Mənim Yerlərim" tipli kitabxana — istənilən dərinlikdə qovluq ağacı, ☑, dartıb at, sağ klik / uzun basma menyusu (Kəs · Kopyala · Yapışdır · Ad dəyiş · Sil · Xəritədə bax · KMZ ixrac · Xüsusiyyətlər), Ctrl+C/X/V · Del · F2, KMZ/KML import (qovluq + üslub) və KMZ ixrac. Saxlanma: Supabase `gis_library` ([docs/gis-library.sql](docs/gis-library.sql); oxu hamı, yazı admin) + lokal keş/offline növbə. Yalnız HOME → Baza aktiv olanda xəritədə görünür; sərhəddən kənar obyektlər atılır.
-- **Baza:** Yuxarıda **Ümumi Baza** (`İcrada olan muftalar`, `İcra olunan muftalar`, `Ümumi FO Xətlər` — yalnız FO kabellər), aşağıda **Ərazidən Gələn Layihələr** (PMO `239 Region` kimi status layihələri Baza-da ÇIXMIR). Google Earth tipli `⋮⋮` dartıb sıralama, `🗑️` silmə, hər qovluqda `☑`, uzaq zoom-da GPS.az-tipli nöqtə klasterləşməsi.
+- **Baza = Google Earth tipli 2 bölmə** ([js/gis-library.js](js/gis-library.js), HOME açıq rəngdədir):
+  - **🌍 Mənim Xəritəm** (daimi, Supabase `gis_library` — [docs/gis-library.sql](docs/gis-library.sql); oxu hamı, yazı admin). İçində **"Ərazidən gələnlər"** sistem qovluğu: təsdiqli sahə layihələri, İcrada/İcra olunan muftalar, FO xətlər **CANLI qovluq** kimi (`style.link`, obyektlər `window.BCG_SAHA_BRIDGE` ilə field_inventory-dən oxunur). Yeni təsdiqlənən layihə avtomatik bura düşür. Canlı qovluğu istənilən qovluğa sürüşdürmək, adını dəyişmək (sahə layihəsinin adı da dəyişir), "Xəritədə redaktə et", silmək (sahə bazasından da) olar; Kopyala → redaktə oluna bilən adi surət.
+  - **🕒 Müvəqqəti Yerlər** (yalnız bu brauzer, bazaya getmir): KMZ/KML idxal bura düşür; lazım olanı Mənim Xəritəmə sürüşdür / "Mənim Xəritəmə köçür".
+  - Sağ klik / uzun basma menyusu, Ctrl+C/X/V · Del · F2, dartıb at, KMZ ixrac (canlı qovluqlar da). Köhnə "Ümumi Baza" və "Ərazidən gələn layihələr" bölmələri YOXDUR. Sərhəddən kənar obyektlər atılır.
 - **Təsdiq:** Təsdiqləmədən əvvəl **📍 Xəritədə Bax** və ya konkret **📍 Nöqtəyə** klikləyib xəritədə baxmaq olur.
 - **Təmir-Bərpa:** Qəzadan ayrı rənglərlə (`🧵 Optik` = bənövşəyi `#a855f7`, `⚡ Enerji` = çəhrayı `#ec4899`) xəritədə göstərilir; **İcazə (`🚧`)** və **Tapşırıq (`📋`)** nöqtələri də xəritədə görünür.
 

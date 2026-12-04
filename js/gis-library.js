@@ -13,6 +13,7 @@
 
     const CACHE_KEY = "bcg.gislib.cache.v1";
     const DIRTY_KEY = "bcg.gislib.dirty.v1";
+    const TEMP_KEY = "bcg.gislib.temp.v1";     // 🕒 Müvəqqəti Yerlər — yalnız bu brauzerdə (Google Earth "Temporary Places")
     const SRC = { pts: "gl-pts-src", lines: "gl-lines-src", polys: "gl-polys-src" };
     const LYR = { fill: "gl-poly-fill", outline: "gl-poly-line", line: "gl-line", pts: "gl-pts", lbl: "gl-lbl" };
 
@@ -57,7 +58,12 @@
         box._t = setTimeout(() => box.classList.remove("show"), 3200);
     }
     function rebuildIndex() { byId = new Map(items.map(it => [it.id, it])); }
-    const childrenOf = pid => items.filter(it => (it.parent_id || null) === (pid || null)).sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0) || String(a.name).localeCompare(String(b.name), "az"));
+    const scopeOf = it => (it && it.scope === "temp" ? "temp" : "mine");
+    const isLink = it => Boolean(it && it.kind === "folder" && it.style && it.style.link);
+    const bridge = () => window.BCG_SAHA_BRIDGE || null;
+    const childrenOf = (pid, scope = "mine") => items
+        .filter(it => (it.parent_id || null) === (pid || null) && (pid ? true : scopeOf(it) === scope))
+        .sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0) || String(a.name).localeCompare(String(b.name), "az"));
     function descendants(id) {
         const out = [];
         const walk = pid => childrenOf(pid).forEach(c => { out.push(c); if (c.kind === "folder") walk(c.id); });
@@ -100,17 +106,23 @@
 
     /* ---------------------------------------------------------------- persistence */
     function saveCache() {
-        try { localStorage.setItem(CACHE_KEY, JSON.stringify(items)); } catch (_) {}
+        try {
+            localStorage.setItem(CACHE_KEY, JSON.stringify(items.filter(it => scopeOf(it) === "mine")));
+            localStorage.setItem(TEMP_KEY, JSON.stringify(items.filter(it => scopeOf(it) === "temp")));
+        } catch (_) {}
     }
+    const readTemp = () => { try { const v = JSON.parse(localStorage.getItem(TEMP_KEY) || "[]"); return Array.isArray(v) ? v.map(t => ({ ...t, scope: "temp" })) : []; } catch (_) { return []; } };
     function loadCache() {
-        try { const v = JSON.parse(localStorage.getItem(CACHE_KEY) || "[]"); if (Array.isArray(v)) items = v; } catch (_) {}
+        let mine = [];
+        try { const v = JSON.parse(localStorage.getItem(CACHE_KEY) || "[]"); if (Array.isArray(v)) mine = v.filter(x => x.scope !== "temp"); } catch (_) {}
+        items = [...mine, ...readTemp()];
         rebuildIndex();
     }
     function getDirty() {
         try { const d = JSON.parse(localStorage.getItem(DIRTY_KEY) || "null"); return d && typeof d === "object" ? { up: d.up || [], del: d.del || [] } : { up: [], del: [] }; } catch (_) { return { up: [], del: [] }; }
     }
     function setDirty(d) { try { localStorage.setItem(DIRTY_KEY, JSON.stringify(d)); } catch (_) {} }
-    const toRow = it => ({
+    const toRow = it => ({ // scope bazaya yazılmır (Müvəqqəti Yerlər heç vaxt bazaya getmir)
         id: it.id, parent_id: it.parent_id || null, kind: it.kind, name: it.name || "", description: it.description || "",
         style: it.style || {}, coords: it.coords ?? null, visible: it.visible !== false, open: Boolean(it.open),
         sort_order: Number(it.sort_order) || 0, created_by: it.created_by || me(), updated_by: me(), updated_at: new Date().toISOString()
@@ -119,6 +131,7 @@
     async function persist(upIds = [], delIds = []) {
         saveCache();
         if (!canEdit() || window.BCG_RBAC?.isPreview?.()) return;
+        upIds = upIds.filter(id => byId.has(id) && scopeOf(byId.get(id)) === "mine"); // Müvəqqəti Yerlər bazaya getmir
         const d = getDirty();
         const upSet = new Set([...d.up, ...upIds]);
         const delSet = new Set([...d.del, ...delIds]);
@@ -153,7 +166,7 @@
             const local = new Map(items.map(it => [it.id, it]));
             const merged = rows.filter(r => !pendingDel.has(r.id)).map(r => (pendingUp.has(r.id) && local.get(r.id)) ? local.get(r.id) : r);
             pendingUp.forEach(id => { if (!merged.some(r => r.id === id) && local.get(id)) merged.push(local.get(id)); });
-            items = merged;
+            items = [...merged.filter(r => r.scope !== "temp"), ...items.filter(it => scopeOf(it) === "temp")];
             rebuildIndex();
             saveCache();
             dbState = "ok";
@@ -162,8 +175,55 @@
             dbState = /relation .*gis_library|does not exist|42P01|schema cache/i.test(String(err?.message || err?.code || "")) ? "missing" : "offline";
             loadCache();
         }
+        linksReady = true;
+        ensureLinks();
         renderTree();
         refreshMapData();
+        syncLinkVis();
+    }
+
+    /* ---------------------------------------------------------------- CANLI SAHƏ QOVLUQLARI (link)
+       Ərazidən gələn təsdiqli layihələr, muftalar və FO xətlər Mənim Xəritəmdə qovluq kimi görünür;
+       obyektlər sahə bazasından canlı oxunur (field_inventory) — burada yalnız qovluğun YERİ/ADI saxlanır. */
+    function linkItems(node) {
+        const B = bridge(), L = node?.style?.link;
+        if (!B || !L) return [];
+        if (L.type === "project") return B.projectItems(L.id);
+        if (L.type === "muftas") return B.muftaItems(L.status);
+        if (L.type === "folines") return B.foLineItems();
+        return [];
+    }
+    function linkMissing(node) {
+        const L = node?.style?.link, B = bridge();
+        return Boolean(L && B && L.type === "project" && !B.fieldProjects().some(p => p.id === L.id));
+    }
+    let linksReady = false; // yalnız bazadan ilk oxumadan SONRA (başqa cihazın yaratdığı qovluqları təkrarlamamaq üçün)
+    function ensureLinks() {
+        const B = bridge();
+        if (!B || !linksReady) return;
+        const created = [];
+        let sys = items.find(it => scopeOf(it) === "mine" && it.kind === "folder" && it.style?.sys === "field");
+        const mk = (name, parent, extra) => {
+            const n = { id: uid("gll"), parent_id: parent, kind: "folder", name, description: "", style: extra, coords: null, visible: true, open: false, sort_order: nextSort(parent), created_by: me(), scope: "mine" };
+            items.push(n); rebuildIndex(); created.push(n.id); return n;
+        };
+        if (!sys) { sys = mk("Ərazidən gələnlər", null, { sys: "field" }); sys.open = true; sys.sort_order = 0; }
+        const has = fn => items.some(it => isLink(it) && fn(it.style.link));
+        if (!has(l => l.type === "muftas" && l.status === "waiting")) mk("İcrada olan muftalar", sys.id, { link: { type: "muftas", status: "waiting" } });
+        if (!has(l => l.type === "muftas" && l.status === "done")) mk("İcra olunan muftalar", sys.id, { link: { type: "muftas", status: "done" } });
+        if (!has(l => l.type === "folines")) mk("FO xətlər", sys.id, { link: { type: "folines" } });
+        B.fieldProjects().forEach(p => { if (!has(l => l.type === "project" && l.id === p.id)) mk(p.name, sys.id, { link: { type: "project", id: p.id } }); });
+        if (created.length && canEdit()) persist(created); else if (created.length) saveCache();
+    }
+    function syncLinkVis() {
+        const B = bridge();
+        if (!B) return;
+        items.filter(isLink).forEach(n => {
+            const v = effectiveVisible(n), L = n.style.link;
+            if (L.type === "project") B.setProjectVisible(L.id, v);
+            else if (L.type === "muftas") B.setMuftasVisible(L.status, v);
+            else if (L.type === "folines") B.setFoLinesVisible(v);
+        });
     }
     function startRealtime() {
         if (realtimeOn) return;
@@ -280,7 +340,11 @@
     function flyTo(id) {
         const it = byId.get(id), m = window.map;
         if (!it || !m) return;
-        const pts = it.kind === "folder" ? descendants(id).filter(x => x.kind !== "folder" && Array.isArray(x.coords)).flatMap(x => x.kind === "point" ? [x.coords] : x.coords) : (it.kind === "point" ? [it.coords] : it.coords);
+        const ptsOf = x => (x.type === "point" || x.kind === "point") ? [x.coords] : x.coords;
+        let pts;
+        if (isLink(it)) pts = linkItems(it).filter(o => Array.isArray(o.coords)).flatMap(ptsOf);
+        else if (it.kind === "folder") pts = descendants(id).flatMap(x => isLink(x) ? linkItems(x).filter(o => Array.isArray(o.coords)).flatMap(ptsOf) : (x.kind !== "folder" && Array.isArray(x.coords) ? ptsOf(x) : []));
+        else pts = ptsOf(it);
         if (!pts || !pts.length) return toast("Bu qovluqda xəritə obyekti yoxdur", "warning");
         if (pts.length === 1) { m.flyTo({ center: pts[0], zoom: Math.max(m.getZoom(), 16.5), duration: 650 }); return; }
         const b = new maplibregl.LngLatBounds();
@@ -327,7 +391,13 @@
 
     function nodeIcon(it) {
         const st = it.style || {};
-        if (it.kind === "folder") return `<i class="fa-solid ${it.open ? "fa-folder-open" : "fa-folder"}" style="color:#fbbf24"></i>`;
+        if (isLink(it)) {
+            const L = st.link;
+            if (L.type === "muftas") return `<i class="fa-solid fa-circle-nodes gl-ic-link" style="color:${L.status === "waiting" ? "#d97706" : "#16a34a"}"></i>`;
+            if (L.type === "folines") return `<i class="fa-solid fa-route gl-ic-link" style="color:#0284c7"></i>`;
+            return `<i class="fa-solid fa-folder gl-ic-link" style="color:#16a34a"></i>`;
+        }
+        if (it.kind === "folder") return `<i class="fa-solid ${it.open ? "fa-folder-open" : "fa-folder"} gl-ic-folder"></i>`;
         if (it.kind === "point") return `<i class="fdot big" style="background:${esc(st.color || "#facc15")}"></i>`;
         if (it.kind === "line") return `<i class="gl-ln-ic" style="background:${esc(st.color || "#38bdf8")}"></i>`;
         return `<i class="gl-pg-ic" style="border-color:${esc(st.color || "#38bdf8")};background:${esc(st.color || "#38bdf8")}40"></i>`;
@@ -336,52 +406,80 @@
         if (!filterText) return true;
         const q = filterText.toLowerCase();
         if (String(it.name || "").toLowerCase().includes(q)) return true;
-        return it.kind === "folder" && descendants(it.id).some(d => String(d.name || "").toLowerCase().includes(q));
+        if (isLink(it)) return linkItems(it).some(x => String(x.name || "").toLowerCase().includes(q));
+        return it.kind === "folder" && descendants(it.id).some(d => String(d.name || "").toLowerCase().includes(q) || (isLink(d) && linkItems(d).some(x => String(x.name || "").toLowerCase().includes(q))));
     }
-    function renderNodes(pid, depth) {
-        return childrenOf(pid).filter(matchesFilter).map(it => {
+    const vOpen = new Set(); // canlı qovluq daxilindəki qrup (nöqtə) açıq/bağlı
+    const fieldKindIcon = o => o.type === "line" ? `<i class="gl-ln-ic" style="background:#0284c7"></i>`
+        : o.type === "polygon" ? `<i class="gl-pg-ic" style="border-color:#0284c7;background:#0284c740"></i>`
+        : `<i class="fdot big" style="background:${o.waiting === true ? "#f59e0b" : o.waiting === false ? "#16a34a" : "#facc15"}"></i>`;
+    function renderLinkKids(node, depth) {
+        const list = linkItems(node).filter(o => !filterText || String(o.name || "").toLowerCase().includes(filterText.toLowerCase()));
+        if (!list.length) return `<div class="gl-vempty" style="padding-left:${26 + depth * 14}px">${linkMissing(node) ? "Bu layihə bazada artıq yoxdur" : "Boşdur"}</div>`;
+        const groups = new Map();
+        list.forEach(o => { const g = o.group || ""; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(o); });
+        const row = (o, d) => `<div class="gl-row gl-vrow" data-gl-v="${esc(o.id)}" style="padding-left:${6 + d * 14}px"><span class="gl-caret"></span>${fieldKindIcon(o)}<span class="gl-name">${esc(o.name || "Obyekt")}</span></div>`;
+        if (groups.size <= 1) return list.slice(0, 400).map(o => row(o, depth)).join("");
+        return [...groups.entries()].map(([g, arr]) => {
+            const key = `${node.id}|${g}`;
+            const op = vOpen.has(key) || Boolean(filterText);
+            return `<div class="gl-row gl-vgrp" data-gl-vg="${esc(key)}" style="padding-left:${6 + depth * 14}px"><span class="gl-caret">${op ? "▾" : "▸"}</span><i class="fa-solid fa-location-dot" style="color:#64748b;font-size:11px"></i><span class="gl-name">${esc(g || "Ümumi nöqtə")}</span><span class="gl-cnt">${arr.length}</span></div>`
+                + (op ? arr.slice(0, 400).map(o => row(o, depth + 1)).join("") : "");
+        }).join("");
+    }
+    function renderNodes(pid, depth, scope = "mine") {
+        return childrenOf(pid, scope).filter(matchesFilter).map(it => {
             const isF = it.kind === "folder";
-            const kids = isF ? descendants(it.id).filter(d => d.kind !== "folder").length : 0;
+            const link = isLink(it);
+            const kids = link ? linkItems(it).length : (isF ? descendants(it.id).reduce((n, d) => n + (d.kind !== "folder" ? 1 : isLink(d) ? linkItems(d).length : 0), 0) : 0);
             const open = isF && (it.open || Boolean(filterText));
+            const missing = link && linkMissing(it);
             return `<div class="gl-node" data-gl-wrap="${esc(it.id)}">
-                <div class="gl-row ${selected.has(it.id) ? "sel" : ""} ${clipboard?.mode === "cut" && clipboard.ids.includes(it.id) ? "cut" : ""}" data-gl-id="${esc(it.id)}" draggable="${canEdit()}" style="padding-left:${6 + depth * 14}px" tabindex="-1">
+                <div class="gl-row ${selected.has(it.id) ? "sel" : ""} ${clipboard?.mode === "cut" && clipboard.ids.includes(it.id) ? "cut" : ""} ${missing ? "missing" : ""}" data-gl-id="${esc(it.id)}" draggable="${canEdit()}" style="padding-left:${6 + depth * 14}px" tabindex="-1" ${link ? 'title="Canlı qovluq — sahə bazasından avtomatik gəlir"' : ""}>
                     ${isF ? `<span class="gl-caret" data-gl-toggle="${esc(it.id)}">${open ? "▾" : "▸"}</span>` : `<span class="gl-caret"></span>`}
                     <input type="checkbox" data-gl-vis="${esc(it.id)}" ${it.visible !== false ? "checked" : ""} title="Xəritədə göstər / gizlət">
                     ${nodeIcon(it)}
                     <span class="gl-name">${esc(it.name || "Adsız")}</span>
+                    ${link ? `<span class="gl-live" title="Canlı (sahə bazası)">●</span>` : ""}
                     ${isF ? `<span class="gl-cnt">${kids}</span>` : ""}
                 </div>
-                ${open ? `<div class="gl-kids">${renderNodes(it.id, depth + 1)}</div>` : ""}
+                ${open ? `<div class="gl-kids">${link ? renderLinkKids(it, depth + 1) : renderNodes(it.id, depth + 1, scope)}</div>` : ""}
             </div>`;
         }).join("");
     }
     function renderTree() {
         if (!hostEl || !hostEl.isConnected) return;
         const edit = canEdit();
-        const total = items.filter(i => i.kind !== "folder").length;
+        const mineCount = items.filter(i => scopeOf(i) === "mine" && i.kind !== "folder").length + items.filter(isLink).reduce((n, l) => n + linkItems(l).length, 0);
+        const tempCount = items.filter(i => scopeOf(i) === "temp" && i.kind !== "folder").length;
         const warn = dbState === "missing"
-            ? `<div class="gl-warn">⚠️ Bazada <b>gis_library</b> cədvəli hələ yoxdur — dəyişikliklər yalnız bu brauzerdə saxlanır. <code>docs/gis-library.sql</code>-i Supabase SQL Editor-da işə salın.</div>`
-            : (dbState === "offline" && getDirty().up.length + getDirty().del.length ? `<div class="gl-warn">📴 Bazaya yazıla bilmədi — internet gələndə avtomatik göndəriləcək.</div>` : "");
+            ? `<div class="gl-warn">Bazada <b>gis_library</b> cədvəli hələ yoxdur — Mənim Xəritəm yalnız bu brauzerdə saxlanır. <code>docs/gis-library.sql</code>-i işə salın.</div>`
+            : (dbState === "offline" && getDirty().up.length + getDirty().del.length ? `<div class="gl-warn">Bazaya yazıla bilmədi — internet gələndə avtomatik göndəriləcək.</div>` : "");
+        const hasTemp = items.some(i => scopeOf(i) === "temp");
         hostEl.innerHTML = `
-            <div class="baza-sec-hdr gl-hdr"><span>🌍 Mənim Xəritəm</span><small>${total} obyekt · Google Earth tipli</small></div>
-            ${warn}
+            <div class="gl-search"><i class="fa-solid fa-magnifying-glass"></i><input id="glFilter" placeholder="Qovluq və obyekt axtar…" value="${esc(filterText)}" autocomplete="off"></div>
             <div class="gl-toolbar">
-                ${edit ? `<button type="button" class="gl-tb" data-gl-act="import" title="KMZ / KML idxal et"><i class="fa-solid fa-file-import"></i> KMZ idxal</button>
+                ${edit ? `<button type="button" class="gl-tb" data-gl-act="import" title="KMZ / KML idxal et (Müvəqqəti Yerlərə düşür)"><i class="fa-solid fa-file-import"></i> İdxal</button>
                 <button type="button" class="gl-tb" data-gl-act="newfolder" title="Yeni qovluq"><i class="fa-solid fa-folder-plus"></i></button>` : ""}
-                <button type="button" class="gl-tb" data-gl-act="exportall" title="Hamısını KMZ ixrac et"><i class="fa-solid fa-file-export"></i> KMZ</button>
-                ${edit && clipboard ? `<button type="button" class="gl-tb" data-gl-act="paste" title="Yapışdır (Ctrl+V)"><i class="fa-solid fa-paste"></i></button>` : ""}
+                <button type="button" class="gl-tb" data-gl-act="exportall" title="Mənim Xəritəmi KMZ ixrac et"><i class="fa-solid fa-file-export"></i> İxrac</button>
+                ${edit && clipboard ? `<button type="button" class="gl-tb" data-gl-act="paste" title="Yapışdır (Ctrl+V)"><i class="fa-solid fa-paste"></i> Yapışdır</button>` : ""}
                 <input type="file" id="glImportFile" accept=".kmz,.kml" multiple hidden>
             </div>
-            <input class="saha-sel gl-filter" id="glFilter" placeholder="🔍 Ağacda axtar (ad)…" value="${esc(filterText)}">
-            <div class="gl-tree" id="glTree" tabindex="0" data-gl-root="1">
-                ${items.length ? renderNodes(null, 0) : `<div class="gl-empty">${edit ? "Boşdur. <b>KMZ idxal</b> edin və ya <b>📁+</b> ilə qovluq yaradın. Sağ klik → menyu." : "Hələ obyekt yoxdur."}</div>`}
+            ${warn}
+            <div class="gl-sec">
+                <div class="gl-sec-h"><i class="fa-solid fa-earth-americas"></i><span>Mənim Xəritəm</span><small>${mineCount}</small></div>
+                <div class="gl-tree" data-gl-root="mine" tabindex="0">${renderNodes(null, 0, "mine") || `<div class="gl-empty">Boşdur</div>`}</div>
             </div>
-            <div class="gl-hint">${edit ? "Sağ klik / uzun bas → menyu · Dartıb qovluğa at · Ctrl+C / X / V · Del · F2" : "Sağ klik → Xəritədə bax / KMZ ixrac"}</div>`;
+            <div class="gl-sec">
+                <div class="gl-sec-h"><i class="fa-solid fa-clock-rotate-left"></i><span>Müvəqqəti Yerlər</span><small>${tempCount}</small></div>
+                <div class="gl-tree temp" data-gl-root="temp" tabindex="0">${hasTemp ? renderNodes(null, 0, "temp") : `<div class="gl-empty">${edit ? "KMZ idxal edin — fayl bura düşür. Lazım olanı <b>Mənim Xəritəm</b>ə sürüşdürün." : "Boşdur"}</div>`}</div>
+            </div>
+            <div class="gl-hint">${edit ? "Sağ klik / uzun bas → menyu · Dartıb at · Ctrl+C / X / V · Del · F2" : "Sağ klik → Xəritədə bax / KMZ ixrac"}</div>`;
         bindTree();
     }
 
+    let lastFocusScope = "mine";
     function bindTree() {
-        const tree = $("#glTree", hostEl);
         $("#glFilter", hostEl)?.addEventListener("input", e => {
             filterText = e.target.value.trim();
             const pos = e.target.selectionStart;
@@ -391,17 +489,30 @@
         hostEl.querySelectorAll("[data-gl-act]").forEach(b => b.onclick = () => {
             const a = b.dataset.glAct;
             if (a === "import") $("#glImportFile", hostEl)?.click();
-            if (a === "newfolder") newFolder(firstSelectedFolder());
+            if (a === "newfolder") newFolder(firstSelectedFolder(), selScope());
             if (a === "exportall") exportKmz(null);
-            if (a === "paste") paste(firstSelectedFolder());
+            if (a === "paste") paste(firstSelectedFolder(), selScope());
         });
         $("#glImportFile", hostEl)?.addEventListener("change", async e => {
             const files = [...(e.target.files || [])];
             e.target.value = "";
-            for (const f of files) await importFile(f, firstSelectedFolder());
+            for (const f of files) await importFile(f, null, "temp"); // Google Earth kimi: idxal → Müvəqqəti Yerlər
         });
-        if (!tree) return;
+        hostEl.querySelectorAll("[data-gl-root]").forEach(tree => bindOneTree(tree));
+    }
+    function selScope() {
+        for (const id of selected) { const it = byId.get(id); if (it) return scopeOf(it); }
+        return lastFocusScope;
+    }
+    function bindOneTree(tree) {
+        const rootScope = tree.dataset.glRoot;
+        tree.addEventListener("focusin", () => { lastFocusScope = rootScope; });
         tree.addEventListener("click", e => {
+            lastFocusScope = rootScope;
+            const vg = e.target.closest("[data-gl-vg]");
+            if (vg) { const k = vg.dataset.glVg; vOpen.has(k) ? vOpen.delete(k) : vOpen.add(k); renderTree(); return; }
+            const vr = e.target.closest("[data-gl-v]");
+            if (vr) { bridge()?.openItem(vr.dataset.glV); return; }
             const tg = e.target.closest("[data-gl-toggle]");
             if (tg) { toggleOpen(tg.dataset.glToggle); return; }
             if (e.target.matches("input[data-gl-vis]")) return;
@@ -411,13 +522,14 @@
             if (e.ctrlKey || e.metaKey) { selected.has(id) ? selected.delete(id) : selected.add(id); }
             else selected = new Set([id]);
             renderTree();
-            $("#glTree", hostEl)?.focus({ preventScroll: true });
+            hostEl.querySelector(`[data-gl-root="${rootScope}"]`)?.focus({ preventScroll: true });
         });
         tree.addEventListener("dblclick", e => {
             const row = e.target.closest("[data-gl-id]");
             if (!row) return;
             const it = byId.get(row.dataset.glId);
-            if (it?.kind === "folder") toggleOpen(it.id); else flyTo(row.dataset.glId);
+            if (isLink(it)) flyTo(it.id);
+            else if (it?.kind === "folder") toggleOpen(it.id); else flyTo(row.dataset.glId);
         });
         tree.addEventListener("change", e => {
             const cb = e.target.closest("input[data-gl-vis]");
@@ -426,13 +538,21 @@
             if (!it) return;
             it.visible = cb.checked;
             refreshMapData();
+            syncLinkVis();
             if (canEdit()) persist([it.id]); else saveCache();
         });
         tree.addEventListener("contextmenu", e => {
             e.preventDefault();
+            lastFocusScope = rootScope;
+            const vr = e.target.closest("[data-gl-v]");
+            if (vr) {
+                const vid = vr.dataset.glV;
+                openCustomMenu(e.clientX, e.clientY, [{ icon: "fa-location-crosshairs", label: "Xəritədə bax", fn: () => bridge()?.openItem(vid) }]);
+                return;
+            }
             const row = e.target.closest("[data-gl-id]");
             if (row && !selected.has(row.dataset.glId)) { selected = new Set([row.dataset.glId]); renderTree(); }
-            openMenu(e.clientX, e.clientY, row ? row.dataset.glId : null);
+            openMenu(e.clientX, e.clientY, row ? row.dataset.glId : null, rootScope);
         });
         // Planşet: uzun basma = sağ klik
         let lpTimer = null, lpXY = null;
@@ -442,7 +562,7 @@
             lpXY = [t.clientX, t.clientY];
             lpTimer = setTimeout(() => {
                 if (row) { selected = new Set([row.dataset.glId]); renderTree(); }
-                openMenu(lpXY[0], lpXY[1], row ? row.dataset.glId : null);
+                openMenu(lpXY[0], lpXY[1], row ? row.dataset.glId : null, rootScope);
             }, 550);
         }, { passive: true });
         const cancelLp = () => clearTimeout(lpTimer);
@@ -476,7 +596,7 @@
                 let ids = [];
                 try { ids = JSON.parse(e.dataTransfer.getData("text/gl-ids") || "[]"); } catch (_) {}
                 const row = e.target.closest("[data-gl-id]");
-                if (!row) { moveItems(ids, null, null); return; }
+                if (!row) { moveItems(ids, null, null, rootScope); return; }
                 const tgt = byId.get(row.dataset.glId);
                 if (row.classList.contains("drop-in") && tgt?.kind === "folder") moveItems(ids, tgt.id, null);
                 else moveItems(ids, tgt?.parent_id || null, tgt?.id || null);
@@ -487,6 +607,7 @@
     function firstSelectedFolder() {
         for (const id of selected) {
             const it = byId.get(id);
+            if (isLink(it)) return it.parent_id || null; // canlı qovluğun içinə əlavə edilmir
             if (it?.kind === "folder") return it.id;
             if (it) return it.parent_id || null;
         }
@@ -499,16 +620,19 @@
         renderTree();
         if (canEdit()) persist([id]); else saveCache();
     }
-    function nextSort(pid) {
-        const sib = childrenOf(pid);
-        return sib.length ? Math.max(...sib.map(s => Number(s.sort_order) || 0)) + 1 : 1;
+    function nextSort(pid, scope = "mine") {
+        const sib = childrenOf(pid, scope);
+        return sib.length ? Math.max(...sib.map(x => Number(x.sort_order) || 0)) + 1 : 1;
     }
+    const scopeForParent = (pid, rootScope) => (pid && byId.get(pid) ? scopeOf(byId.get(pid)) : (rootScope || "mine"));
 
     /* ---------------------------------------------------------------- operations */
-    function newFolder(pid) {
+    function newFolder(pid, rootScope = "mine") {
         if (!canEdit()) return;
-        askText("📁 Yeni qovluq", "Qovluq adı", "Yeni qovluq", name => {
-            const f = { id: uid("glf"), parent_id: pid || null, kind: "folder", name, description: "", style: {}, coords: null, visible: true, open: true, sort_order: nextSort(pid), created_by: me() };
+        if (pid && isLink(byId.get(pid))) pid = byId.get(pid).parent_id || null;
+        const scope = scopeForParent(pid, rootScope);
+        askText("Yeni qovluq", "Qovluq adı", "Yeni qovluq", name => {
+            const f = { id: uid("glf"), parent_id: pid || null, kind: "folder", name, description: "", style: {}, coords: null, visible: true, open: true, sort_order: nextSort(pid, scope), created_by: me(), scope };
             items.push(f); rebuildIndex();
             if (pid && byId.get(pid)) byId.get(pid).open = true;
             selected = new Set([f.id]);
@@ -519,57 +643,86 @@
     function rename(id) {
         const it = byId.get(id);
         if (!it || !canEdit()) return;
-        askText("✏️ Adını dəyiş", "Yeni ad", it.name, name => {
+        askText("Adını dəyiş", "Yeni ad", it.name, name => {
             it.name = name;
+            const L = it.style?.link;
+            if (L?.type === "project") bridge()?.renameProject(L.id, name); // sahə layihəsinin adı da dəyişir
             renderTree(); refreshMapData(); persist([id]);
         });
     }
     function removeSelected() {
         if (!canEdit() || !selected.size) return;
+        const sel = [...selected].map(id => byId.get(id)).filter(Boolean);
+        if (sel.some(it => isLink(it) && it.style.link.type !== "project")) return toast("Muftalar və FO xətlər canlı sistem qovluğudur — silinmir (gizlətmək üçün ☑-i söndürün)", "warning");
         const ids = new Set();
-        selected.forEach(id => { ids.add(id); descendants(id).forEach(d => ids.add(d.id)); });
-        const n = [...ids].filter(id => byId.get(id)?.kind !== "folder").length;
-        confirmBox(`🗑️ Silinsin?`, `${selected.size} seçilmiş element (içindəki ${n} obyekt ilə birlikdə) <b>həmişəlik</b> silinəcək. Bu əməliyyat geri qaytarılmır.`, "Sil", () => {
+        sel.forEach(it => { ids.add(it.id); descendants(it.id).forEach(d => ids.add(d.id)); });
+        if ([...ids].some(id => { const x = byId.get(id); return isLink(x) && x.style.link.type !== "project"; })) return toast("Bu qovluğun içində canlı sistem qovluğu var (muftalar / FO) — əvvəl onu başqa yerə köçürün", "warning");
+        const linkProjects = [...ids].map(id => byId.get(id)).filter(x => isLink(x) && x.style.link.type === "project");
+        const fieldCount = linkProjects.reduce((n, l) => n + linkItems(l).length, 0);
+        const n = [...ids].filter(id => byId.get(id)?.kind !== "folder").length + fieldCount;
+        const isTemp = sel.every(it => scopeOf(it) === "temp");
+        confirmBox("Silinsin?", `${sel.length} seçilmiş element (içindəki ${n} obyekt ilə) ${isTemp ? "Müvəqqəti Yerlərdən" : "<b>həmişəlik</b>"} silinəcək.${linkProjects.length ? `<br><br>⚠️ ${linkProjects.length} sahə layihəsi (${fieldCount} obyekt) <b>sahə bazasından da</b> silinəcək.` : ""} Bu əməliyyat geri qaytarılmır.`, "Sil", async () => {
+            for (const l of linkProjects) { try { await bridge()?.deleteProject(l.style.link.id); } catch (_) {} }
             items = items.filter(it => !ids.has(it.id)); rebuildIndex();
             selected.clear();
             if (clipboard) clipboard.ids = clipboard.ids.filter(i => !ids.has(i));
             renderTree(); refreshMapData();
             persist([], [...ids]);
-            toast(`🗑️ ${ids.size} element silindi`, "success");
+            toast(`${ids.size} element silindi`, "success");
         });
     }
     function copySel(mode) {
         if (!selected.size) return;
         if (mode === "cut" && !canEdit()) return;
-        // Seçilənlərdən ancaq ən yuxarıdakıları götür (valideyni də seçilibsə uşağı təkrarlama)
         const top = [...selected].filter(id => ![...selected].some(o => o !== id && isAncestor(o, id)));
         clipboard = { mode, ids: top };
         renderTree();
         toast(mode === "cut" ? `✂️ ${top.length} element kəsildi — qovluğu seçib Yapışdır` : `📋 ${top.length} element kopyalandı`, "info");
     }
-    function cloneTree(id, newParent, sortBase) {
-        const src = byId.get(id);
-        if (!src) return [];
-        const nid = uid(src.kind === "folder" ? "glf" : "glo");
-        const copy = { ...JSON.parse(JSON.stringify(src)), id: nid, parent_id: newParent, sort_order: sortBase, created_by: me() };
-        const out = [copy];
-        childrenOf(id).forEach((c, i) => out.push(...cloneTree(c.id, nid, i + 1)));
+    // Canlı qovluğun surəti = redaktə oluna bilən ADİ qovluq (obyektlərin anlıq surəti)
+    function snapshotLink(node, newParent, sortBase, scope) {
+        const fid = uid("glf");
+        const out = [{ id: fid, parent_id: newParent, kind: "folder", name: node.name, description: "", style: {}, coords: null, visible: true, open: false, sort_order: sortBase, created_by: me(), scope }];
+        const subs = new Map();
+        linkItems(node).forEach((o, i) => {
+            const kind = o.type === "line" ? "line" : o.type === "polygon" ? "polygon" : "point";
+            if (!Array.isArray(o.coords) || !insideAz(kind, o.coords)) return;
+            let pid = fid;
+            if (o.group) {
+                if (!subs.has(o.group)) { const sf = { id: uid("glf"), parent_id: fid, kind: "folder", name: o.group, description: "", style: {}, coords: null, visible: true, open: false, sort_order: subs.size + 1, created_by: me(), scope }; subs.set(o.group, sf); out.push(sf); }
+                pid = subs.get(o.group).id;
+            }
+            const [icon, color] = OBJ_ICON(o.objType);
+            const style = kind === "point" ? { icon, color: o.waiting === true ? "#f59e0b" : color, scale: 1 } : { color: "#0284c7", width: kind === "line" ? 3 : 2, ...(kind === "polygon" ? { fillOpacity: 0.25 } : {}) };
+            out.push({ id: uid("glo"), parent_id: pid, kind, name: o.name || `Obyekt ${i + 1}`, description: "", style, coords: JSON.parse(JSON.stringify(o.coords)), visible: true, open: false, sort_order: i + 1, created_by: me(), scope });
+        });
         return out;
     }
-    function paste(pid) {
+    function cloneTree(id, newParent, sortBase, scope) {
+        const src = byId.get(id);
+        if (!src) return [];
+        if (isLink(src)) return snapshotLink(src, newParent, sortBase, scope);
+        const nid = uid(src.kind === "folder" ? "glf" : "glo");
+        const copy = { ...JSON.parse(JSON.stringify(src)), id: nid, parent_id: newParent, sort_order: sortBase, created_by: me(), scope };
+        const out = [copy];
+        childrenOf(id).forEach((c, i) => out.push(...cloneTree(c.id, nid, i + 1, scope)));
+        return out;
+    }
+    function paste(pid, rootScope = "mine") {
         if (!canEdit() || !clipboard || !clipboard.ids.length) return;
-        if (pid && byId.get(pid)?.kind !== "folder") pid = byId.get(pid)?.parent_id || null;
+        if (pid && (byId.get(pid)?.kind !== "folder" || isLink(byId.get(pid)))) pid = byId.get(pid)?.parent_id || null;
         if (clipboard.mode === "cut") {
-            moveItems(clipboard.ids, pid, null);
+            moveItems(clipboard.ids, pid, null, rootScope);
             clipboard = null;
             renderTree();
             return;
         }
-        let s = nextSort(pid);
+        const scope = scopeForParent(pid, rootScope);
+        let so = nextSort(pid, scope);
         const added = [];
         clipboard.ids.forEach(id => {
-            const copies = cloneTree(id, pid || null, s++);
-            if (copies[0] && childrenOf(pid).some(x => x.name === copies[0].name)) copies[0].name += " (surət)";
+            const copies = cloneTree(id, pid || null, so++, scope);
+            if (copies[0] && childrenOf(pid, scope).some(x => x.name === copies[0].name)) copies[0].name += " (surət)";
             added.push(...copies);
         });
         items.push(...added); rebuildIndex();
@@ -577,16 +730,23 @@
         selected = new Set(added.filter(a => (a.parent_id || null) === (pid || null)).map(a => a.id));
         renderTree(); refreshMapData();
         persist(added.map(a => a.id));
-        toast(`📋 ${added.filter(a => a.kind !== "folder").length} obyekt yapışdırıldı`, "success");
+        toast(`📋 ${added.filter(a => a.kind !== "folder").length} obyekt yapışdırıldı${scope === "temp" ? " (Müvəqqəti Yerlər)" : ""}`, "success");
     }
-    function moveItems(ids, newParent, beforeId) {
+    function moveItems(ids, newParent, beforeId, rootScope = "mine") {
         if (!canEdit() || !ids?.length) return;
         newParent = newParent || null;
+        if (newParent && isLink(byId.get(newParent))) { beforeId = newParent; newParent = byId.get(newParent).parent_id || null; }
+        const targetScope = scopeForParent(newParent, rootScope);
         const moving = ids.filter(id => byId.has(id) && id !== newParent && !(newParent && isAncestor(id, newParent)));
         if (!moving.length) return toast("Qovluğu öz içinə köçürmək olmaz", "warning");
-        const sibs = childrenOf(newParent).filter(s => !moving.includes(s.id));
-        const idx = beforeId ? sibs.findIndex(s => s.id === beforeId) : sibs.length;
-        const ordered = [...sibs.slice(0, idx < 0 ? sibs.length : idx), ...moving.map(id => byId.get(id)), ...sibs.slice(idx < 0 ? sibs.length : idx)];
+        const movingAll = new Set(); moving.forEach(id => { movingAll.add(id); descendants(id).forEach(d => movingAll.add(d.id)); });
+        if (targetScope === "temp" && [...movingAll].some(id => isLink(byId.get(id)))) return toast("Canlı sahə qovluqları Müvəqqəti Yerlərə köçürülmür (surəti üçün Kopyala → Yapışdır)", "warning");
+        const scopeChange = [...movingAll].filter(id => scopeOf(byId.get(id)) !== targetScope);
+        scopeChange.forEach(id => { byId.get(id).scope = targetScope; });
+        const sibs = childrenOf(newParent, targetScope).filter(x => !moving.includes(x.id));
+        const idx = beforeId ? sibs.findIndex(x => x.id === beforeId) : sibs.length;
+        const cut = idx < 0 ? sibs.length : idx;
+        const ordered = [...sibs.slice(0, cut), ...moving.map(id => byId.get(id)), ...sibs.slice(cut)];
         const changed = new Set();
         ordered.forEach((it, i) => {
             if ((it.parent_id || null) !== newParent || it.sort_order !== i + 1) changed.add(it.id);
@@ -594,30 +754,42 @@
             it.sort_order = i + 1;
         });
         if (newParent && byId.get(newParent)) { byId.get(newParent).open = true; changed.add(newParent); }
-        renderTree(); refreshMapData();
-        persist([...changed]);
+        renderTree(); refreshMapData(); syncLinkVis();
+        if (targetScope === "mine") {
+            persist([...changed, ...scopeChange]);
+            if (scopeChange.length) toast(`💾 ${scopeChange.filter(id => byId.get(id)?.kind !== "folder").length} obyekt Mənim Xəritəmə köçürüldü (bazada saxlanıldı)`, "success");
+        } else {
+            persist([], scopeChange); // Mənim Xəritəmdən Müvəqqəti Yerlərə: bazadan silinir, yalnız bu brauzerdə qalır
+            saveCache();
+        }
     }
 
     /* ---------------------------------------------------------------- context menu */
-    function openMenu(x, y, id) {
+    function openMenu(x, y, id, rootScope = "mine") {
         closeMenu();
         const it = id ? byId.get(id) : null;
         const edit = canEdit();
         const multi = selected.size > 1;
+        const link = isLink(it);
+        const L = link ? it.style.link : null;
+        const scope = it ? scopeOf(it) : rootScope;
         const entries = [];
         if (it) entries.push(["fly", "fa-location-crosshairs", "Xəritədə bax"]);
-        if (edit && (!it || it.kind === "folder")) entries.push(["newfolder", "fa-folder-plus", it ? "Yeni alt-qovluq" : "Yeni qovluq"]);
-        if (edit && (!it || it.kind === "folder")) entries.push(["import", "fa-file-import", it ? "Bu qovluğa KMZ idxal" : "KMZ idxal"]);
+        if (edit && (!it || (it.kind === "folder" && !link))) entries.push(["newfolder", "fa-folder-plus", it ? "Yeni alt-qovluq" : "Yeni qovluq"]);
+        if (edit && (!it || (it.kind === "folder" && !link))) entries.push(["import", "fa-file-import", it ? "Bu qovluğa KMZ idxal" : "KMZ idxal"]);
+        if (link && L.type === "project" && edit) entries.push(["fieldedit", "fa-pen-to-square", "Xəritədə redaktə et (sahə obyektləri)"]);
         if (entries.length) entries.push(["-"]);
-        if (it) entries.push(["copy", "fa-copy", `Kopyala${multi ? ` (${selected.size})` : ""}`, "Ctrl+C"]);
+        if (it) entries.push(["copy", "fa-copy", `Kopyala${multi ? ` (${selected.size})` : ""}${link ? " — redaktə oluna bilən surət" : ""}`, "Ctrl+C"]);
         if (it && edit) entries.push(["cut", "fa-scissors", `Kəs${multi ? ` (${selected.size})` : ""}`, "Ctrl+X"]);
         if (edit) entries.push(["paste", "fa-paste", "Yapışdır", "Ctrl+V", !clipboard]);
         if (it && edit && !multi) entries.push(["rename", "fa-i-cursor", "Adını dəyiş", "F2"]);
-        if (it && edit) entries.push(["delete", "fa-trash", "Sil", "Del"]);
+        if (it && edit && scope === "temp" && !link) entries.push(["tomine", "fa-floppy-disk", "Mənim Xəritəmə köçür (yadda saxla)"]);
+        if (it && edit && !(link && L.type !== "project")) entries.push(["delete", "fa-trash", link ? "Sil (sahə bazasından da)" : "Sil", "Del"]);
         entries.push(["-"]);
-        entries.push(["export", "fa-file-export", it ? (multi ? `Seçilənləri KMZ ixrac (${selected.size})` : "KMZ ixrac") : "Hamısını KMZ ixrac"]);
+        entries.push(["export", "fa-file-export", it ? (multi ? `Seçilənləri KMZ ixrac (${selected.size})` : "KMZ ixrac") : (scope === "temp" ? "Müvəqqəti Yerləri KMZ ixrac" : "Hamısını KMZ ixrac")]);
         if (it && it.kind === "point") entries.push(["coord", "fa-crosshairs", "Koordinatı kopyala"]);
         if (it && edit && !multi && it.kind !== "folder") entries.push(["props", "fa-sliders", "Xüsusiyyətlər (rəng, ikon)"]);
+        if (!it && scope === "temp" && edit && items.some(x => scopeOf(x) === "temp")) entries.push(["cleartemp", "fa-broom", "Müvəqqəti Yerləri təmizlə"]);
         const menu = document.createElement("div");
         menu.className = "gl-menu";
         menu.id = "glMenu";
@@ -632,18 +804,23 @@
             if (!b || b.disabled) return;
             closeMenu();
             const a = b.dataset.glM;
-            const folderCtx = it ? (it.kind === "folder" ? it.id : it.parent_id || null) : null;
+            const folderCtx = it ? (it.kind === "folder" && !link ? it.id : it.parent_id || null) : null;
             if (a === "fly") flyTo(id);
-            if (a === "newfolder") newFolder(it?.kind === "folder" ? it.id : null);
-            if (a === "import") triggerImport(it?.kind === "folder" ? it.id : null);
+            if (a === "newfolder") newFolder(it?.kind === "folder" ? it.id : null, scope);
+            if (a === "import") triggerImport(it?.kind === "folder" ? it.id : null, scope);
+            if (a === "fieldedit") bridge()?.editProject(L.id);
             if (a === "copy") copySel("copy");
             if (a === "cut") copySel("cut");
-            if (a === "paste") paste(folderCtx);
+            if (a === "paste") paste(folderCtx, scope);
             if (a === "rename") rename(id);
+            if (a === "tomine") moveItems([...selected].filter(sid => scopeOf(byId.get(sid)) === "temp"), null, null, "mine");
             if (a === "delete") removeSelected();
-            if (a === "export") exportKmz(it ? [...selected] : null);
+            if (a === "export") exportKmz(it ? [...selected] : (scope === "temp" ? childrenOf(null, "temp").map(t => t.id) : null));
             if (a === "coord" && it) { navigator.clipboard?.writeText(`${it.coords[1].toFixed(6)}, ${it.coords[0].toFixed(6)}`); toast("📋 Koordinat kopyalandı", "success"); }
             if (a === "props") openProperties(id);
+            if (a === "cleartemp") confirmBox("Müvəqqəti Yerlər təmizlənsin?", "Bütün müvəqqəti qovluq və obyektlər silinəcək (Mənim Xəritəmə toxunulmur).", "Təmizlə", () => {
+                items = items.filter(x => scopeOf(x) !== "temp"); rebuildIndex(); selected.clear(); saveCache(); renderTree(); refreshMapData();
+            });
         });
         setTimeout(() => {
             document.addEventListener("mousedown", outsideClose, true);
@@ -651,7 +828,8 @@
         }, 0);
     }
     let pendingImportParent = null;
-    function triggerImport(pid) {
+    let pendingImportScope = "temp";
+    function triggerImport(pid, scope = "temp") {
         let inp = $("#glImportFile2");
         if (!inp) {
             inp = document.createElement("input");
@@ -660,10 +838,11 @@
             inp.addEventListener("change", async () => {
                 const files = [...(inp.files || [])];
                 inp.value = "";
-                for (const f of files) await importFile(f, pendingImportParent);
+                for (const f of files) await importFile(f, pendingImportParent, pendingImportScope);
             });
         }
         pendingImportParent = pid;
+        pendingImportScope = scope;
         inp.click();
     }
     function outsideClose(e) { if (!e.target.closest("#glMenu")) closeMenu(); }
@@ -677,7 +856,7 @@
         const k = e.key.toLowerCase();
         if ((e.ctrlKey || e.metaKey) && k === "c") { e.preventDefault(); copySel("copy"); }
         else if ((e.ctrlKey || e.metaKey) && k === "x") { e.preventDefault(); copySel("cut"); }
-        else if ((e.ctrlKey || e.metaKey) && k === "v") { e.preventDefault(); paste(firstSelectedFolder()); }
+        else if ((e.ctrlKey || e.metaKey) && k === "v") { e.preventDefault(); paste(firstSelectedFolder(), selScope()); }
         else if (k === "delete") { e.preventDefault(); removeSelected(); }
         else if (k === "f2" && selected.size === 1) { e.preventDefault(); rename([...selected][0]); }
         else if (k === "escape") { closeMenu(); if (clipboard) { clipboard = null; renderTree(); } }
@@ -782,7 +961,7 @@
     const kid = (el, tag) => kids(el, tag)[0] || null;
     const txt = (el, tag) => (kid(el, tag)?.textContent || "").trim();
 
-    async function importFile(file, parentId) {
+    async function importFile(file, parentId, rootScope = "temp") {
         if (!canEdit()) return;
         let kmlText = "";
         try {
@@ -823,8 +1002,10 @@
         });
 
         const added = [];
-        let skippedOut = 0, base = nextSort(parentId);
-        const rootFolder = { id: uid("glf"), parent_id: parentId || null, kind: "folder", name: file.name.replace(/\.(kmz|kml)$/i, ""), description: "", style: {}, coords: null, visible: true, open: true, sort_order: base, created_by: me() };
+        if (parentId && isLink(byId.get(parentId))) parentId = byId.get(parentId).parent_id || null;
+        const scope = scopeForParent(parentId, rootScope);
+        let skippedOut = 0, base = nextSort(parentId, scope);
+        const rootFolder = { id: uid("glf"), parent_id: parentId || null, kind: "folder", name: file.name.replace(/\.(kmz|kml)$/i, ""), description: "", style: {}, coords: null, visible: true, open: true, sort_order: base, created_by: me(), scope };
         added.push(rootFolder);
 
         const walk = (el, pid) => {
@@ -832,7 +1013,7 @@
             [...el.children].forEach(ch => {
                 const tag = ch.localName;
                 if (tag === "Folder" || tag === "Document") {
-                    const f = { id: uid("glf"), parent_id: pid, kind: "folder", name: txt(ch, "name") || (tag === "Document" ? "Sənəd" : "Qovluq"), description: "", style: {}, coords: null, visible: txt(ch, "visibility") !== "0", open: false, sort_order: order++, created_by: me() };
+                    const f = { id: uid("glf"), parent_id: pid, kind: "folder", name: txt(ch, "name") || (tag === "Document" ? "Sənəd" : "Qovluq"), description: "", style: {}, coords: null, visible: txt(ch, "visibility") !== "0", open: false, sort_order: order++, created_by: me(), scope };
                     added.push(f);
                     walk(ch, f.id);
                 } else if (tag === "Placemark") {
@@ -863,7 +1044,7 @@
                         const style = kind === "point"
                             ? { icon: st0.icon || "pin", color: st0.color || "#facc15", scale: st0.scale || 1 }
                             : { color: (kind === "polygon" ? (st0.lineColor || st0.fillColor) : st0.lineColor) || "#38bdf8", width: st0.width || (kind === "line" ? 3 : 2), ...(kind === "polygon" ? { fillOpacity: st0.fillOpacity ?? 0.25 } : {}) };
-                        added.push({ id: uid("glo"), parent_id: pid, kind, name: (name || (kind === "point" ? "Nöqtə" : kind === "line" ? "Xətt" : "Poliqon")) + (geoms.length > 1 ? ` (${gi + 1})` : ""), description: desc, style, coords, visible: txt(ch, "visibility") !== "0", open: false, sort_order: order++, created_by: me() });
+                        added.push({ id: uid("glo"), parent_id: pid, kind, name: (name || (kind === "point" ? "Nöqtə" : kind === "line" ? "Xətt" : "Poliqon")) + (geoms.length > 1 ? ` (${gi + 1})` : ""), description: desc, style, coords, visible: txt(ch, "visibility") !== "0", open: false, sort_order: order++, created_by: me(), scope });
                     });
                 }
             });
@@ -903,6 +1084,10 @@
     };
     const x = s => String(s ?? "").replace(/[<>&'"]/g, c => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", "'": "&apos;", '"': "&quot;" }[c]));
     function kmlFor(it, ind = "  ") {
+        if (isLink(it)) {
+            const pm = linkItems(it).filter(o => Array.isArray(o.coords)).map(o => kmlFor({ kind: o.type === "line" ? "line" : o.type === "polygon" ? "polygon" : "point", name: o.name, coords: o.coords, style: o.type === "point" || !o.type ? { icon: OBJ_ICON(o.objType)[0], color: o.waiting === true ? "#f59e0b" : OBJ_ICON(o.objType)[1] } : { color: "#0284c7", width: 3 } }, ind + "  ")).join("");
+            return `${ind}<Folder><name>${x(it.name)}</name>\n${pm}${ind}</Folder>\n`;
+        }
         if (it.kind === "folder") {
             return `${ind}<Folder><name>${x(it.name)}</name><visibility>${it.visible === false ? 0 : 1}</visibility>\n${childrenOf(it.id).map(c => kmlFor(c, ind + "  ")).join("")}${ind}</Folder>\n`;
         }
@@ -925,7 +1110,7 @@
     async function exportKmz(ids) {
         let roots;
         if (ids && ids.length) roots = ids.filter(id => !ids.some(o => o !== id && isAncestor(o, id))).map(id => byId.get(id)).filter(Boolean);
-        else roots = childrenOf(null);
+        else roots = childrenOf(null, "mine");
         if (!roots.length) return toast("İxrac etmək üçün obyekt yoxdur", "warning");
         const title = roots.length === 1 ? roots[0].name : "BCG Mənim Xəritəm";
         const kml = `<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2">\n<Document><name>${x(title)}</name>\n${roots.map(r => kmlFor(r)).join("")}</Document>\n</kml>`;
@@ -946,13 +1131,76 @@
         toast(`📦 ${fname} hazırlandı`, "success");
     }
 
+    /* Başqa bölmələr üçün (köhnə Baza qovluqları) eyni üslubda sağ klik menyusu */
+    function openCustomMenu(x0, y0, entries) {
+        closeMenu();
+        const menu = document.createElement("div");
+        menu.className = "gl-menu";
+        menu.id = "glMenu";
+        menu.innerHTML = entries.map((e, i) => e === "-" ? `<div class="gl-menu-sep"></div>`
+            : `<button type="button" data-gl-cm="${i}" ${e.disabled ? "disabled" : ""} ${e.danger ? 'style="color:#fca5a5"' : ""}><i class="fa-solid ${e.icon || "fa-circle"}"></i><span>${esc(e.label)}</span></button>`).join("");
+        document.body.appendChild(menu);
+        const r = menu.getBoundingClientRect();
+        menu.style.left = `${Math.max(6, Math.min(x0, innerWidth - r.width - 6))}px`;
+        menu.style.top = `${Math.max(6, Math.min(y0, innerHeight - r.height - 6))}px`;
+        menu.addEventListener("click", ev => {
+            const b = ev.target.closest("[data-gl-cm]");
+            if (!b || b.disabled) return;
+            closeMenu();
+            try { entries[Number(b.dataset.glCm)].fn?.(); } catch (err) { console.warn(err); }
+        });
+        setTimeout(() => {
+            document.addEventListener("mousedown", outsideClose, true);
+            document.addEventListener("touchstart", outsideClose, true);
+        }, 0);
+    }
+    // Sahə layihəsini (nöqtə/xətt/poliqon) "Mənim Xəritəm"ə surət kimi köçür
+    const OBJ_ICON = obj => {
+        const t = String(obj || "").toLowerCase();
+        if (/mufta/.test(t)) return ["circle", "#22c55e"];
+        if (/direk|dirək|dir[eə]k/.test(t)) return ["square", "#facc15"];
+        if (/quyu|kks|mq/.test(t)) return ["diamond", "#3b82f6"];
+        if (/antena|radar/.test(t)) return ["triangle", "#a855f7"];
+        if (/kamera/.test(t)) return ["star", "#ec4899"];
+        return ["pin", "#facc15"];
+    };
+    function importObjects(folderName, objs) {
+        if (!canEdit()) return toast("Yalnız admin Mənim Xəritəmə əlavə edə bilər", "warning");
+        const list = (objs || []).filter(o => o && Array.isArray(o.coords));
+        if (!list.length) return toast("Bu qovluqda köçürüləcək obyekt yoxdur", "warning");
+        const root = { id: uid("glf"), parent_id: null, kind: "folder", name: folderName || "Sahə layihəsi", description: "", style: {}, coords: null, visible: true, open: true, sort_order: nextSort(null), created_by: me() };
+        const subs = new Map();
+        const added = [root];
+        let skipped = 0;
+        list.forEach((o, i) => {
+            const kind = o.type === "line" ? "line" : o.type === "polygon" ? "polygon" : "point";
+            if (!insideAz(kind, o.coords)) { skipped++; return; }
+            let pid = root.id;
+            const grp = String(o.group || "").trim();
+            if (grp) {
+                if (!subs.has(grp)) { const f = { id: uid("glf"), parent_id: root.id, kind: "folder", name: grp, description: "", style: {}, coords: null, visible: true, open: false, sort_order: subs.size + 1, created_by: me() }; subs.set(grp, f); added.push(f); }
+                pid = subs.get(grp).id;
+            }
+            const [icon, color] = OBJ_ICON(o.objType);
+            const style = kind === "point" ? { icon, color: o.owner === "other" ? "#0f172a" : color, scale: 1 } : { color: o.color || "#38bdf8", width: kind === "line" ? 3 : 2, ...(kind === "polygon" ? { fillOpacity: 0.25 } : {}) };
+            added.push({ id: uid("glo"), parent_id: pid, kind, name: o.name || `Obyekt ${i + 1}`, description: o.description || "", style, coords: o.coords, visible: true, open: false, sort_order: i + 1, created_by: me() });
+        });
+        items.push(...added); rebuildIndex();
+        selected = new Set([root.id]);
+        renderTree(); refreshMapData();
+        persist(added.map(a => a.id));
+        toast(`📋 "${root.name}" Mənim Xəritəmə köçürüldü: ${added.filter(a => a.kind !== "folder").length} obyekt${skipped ? ` · ⛔ ${skipped} sərhəddən kənar atıldı` : ""}`, "success");
+    }
+
     /* ---------------------------------------------------------------- public API */
     let pulled = false;
     window.BCG_GIS_LIB = {
         mount(el) {
             hostEl = el;
             if (!pulled) { pulled = true; loadCache(); pull(); startRealtime(); }
+            ensureLinks();   // yeni təsdiqlənən sahə layihələri avtomatik Mənim Xəritəmə düşür
             renderTree();
+            syncLinkVis();
         },
         setMapActive(on) {
             on = Boolean(on);
@@ -961,7 +1209,7 @@
             refreshMapData();
         },
         refresh: refreshMapData,
-        importFile, exportKmz, flyTo,
+        importFile, exportKmz, flyTo, openCustomMenu, importObjects,
         _items: () => items
     };
     window.addEventListener("online", () => flushDirty());

@@ -2855,3 +2855,105 @@ body.saha-sun-mode .gl-row.sel { background: #dbeafe; }
 body.saha-sun-mode .gl-tb { background: #f8fafc; color: #0f172a; border-color: #cbd5e1; }
 body.saha-sun-mode .gl-menu, body.saha-sun-mode .gl-dlg, body.saha-sun-mode .gl-toast { background: #ffffff; color: #0f172a; border-color: #cbd5e1; }
 body.saha-sun-mode .gl-menu button { color: #0f172a; }
+
+/* ============================================================================
+   RƏNG AHƏNGİ (2026-12-04): hər rejimdə vahid ton
+   - 🎨 Tema palitrası (5 tema) yalnız Status rejimində; HOME / Sahə / Optikçi həmişə tünd Impeccable
+   - ☀️ Günəş rejimi yalnız Sahə + Optikçi; HOME-dan çıxarılıb
+   - Günəş rejimində yuxarı zolaq və xəritə düymələri də AĞ olur (əvvəl tünd qalırdı → qarışıq çalarlar)
+   ============================================================================ */
+body:not([data-workspace-mode="status"]) #themeBtn,
+body:not([data-workspace-mode="status"]) #themeMenu,
+#ahSunModeBtn {
+    display: none !important;
+}
+body.saha-sun-mode {
+    --bar: #ffffff;
+    --bar-ink: #0f172a;
+    --bar-muted: #475569;
+    --bar-hover: rgba(15, 23, 42, 0.06);
+    --bar-line: #cbd5e1;
+    --panel: #ffffff;
+    --hover: #f1f5f9;
+    --line: #e2e8f0;
+    --line-strong: #cbd5e1;
+    --ink: #0f172a;
+    --ink-2: #334155;
+    --ink-3: #64748b;
+}
+body.saha-sun-mode .appbar { border-bottom: 1px solid #cbd5e1; }
+body.saha-sun-mode .appbar .brand,
+body.saha-sun-mode .appbar .bar-btn,
+body.saha-sun-mode .appbar .bar-item,
+body.saha-sun-mode .appbar .bar-select { color: #0f172a; }
+body.saha-sun-mode .toolbar { background: #ffffff; border: 1px solid #cbd5e1; }
+body.saha-sun-mode .toolbar button,
+body.saha-sun-mode .toolbar .tool { color: #0f172a; }
+body.saha-sun-mode .optic-top .optic-tabs .optic-tool { color: #0f172a; }
+
+/* ============================================================================
+   HOME = GOOGLE EARTH ÜSLUBU (açıq, sakit): ağ panel, boz mətn, rəng yalnız məlumatda
+   (HOME-da body.saha-sun-mode daimi aktivdir; aşağıdakılar Google Earth incələməsidir)
+   ============================================================================ */
+body[data-workspace-mode="admin_home"] { --ge-ink: #202124; --ge-ink2: #5f6368; --ge-line: #dadce0; --ge-hover: #f1f3f4; --ge-sel: #e8f0fe; --ge-blue: #1a73e8; }
+body[data-workspace-mode="admin_home"] .mode-rail { background: #ffffff !important; border-right: 1px solid var(--ge-line) !important; box-shadow: none !important; }
+body[data-workspace-mode="admin_home"] .mode-rail-btn { color: var(--ge-ink2) !important; background: transparent !important; border-color: transparent !important; }
+body[data-workspace-mode="admin_home"] .mode-rail-btn.active { color: var(--ge-blue) !important; background: var(--ge-sel) !important; }
+/* Tablar: neytral; aktiv = açıq mavi (Google tərzi). Rəngli çərçivələr yoxdur */
+body[data-workspace-mode="admin_home"] .ah-tabs { background: #ffffff !important; border: 1px solid var(--ge-line) !important; border-left: none !important; border-top: none !important; box-shadow: 0 1px 3px rgba(60, 64, 67, 0.15) !important; }
+body[data-workspace-mode="admin_home"] #ahTabs .ah-tab,
+body[data-workspace-mode="admin_home"] .ah-tab { background: transparent !important; color: var(--ge-ink) !important; border: 1px solid transparent !important; box-shadow: none !important; font-weight: 600 !important; opacity: 1 !important; }
+body[data-workspace-mode="admin_home"] .ah-tab:hover { background: var(--ge-hover) !important; }
+body[data-workspace-mode="admin_home"] #ahTabs .ah-tab.active,
+body[data-workspace-mode="admin_home"] #ahTabs .ah-tab[data-ahtab].active { background: var(--ge-sel) !important; color: var(--ge-blue) !important; border-color: #d2e3fc !important; }
+body[data-workspace-mode="admin_home"] .ah-tab i { color: inherit !important; }
+body[data-workspace-mode="admin_home"] .ah-tab .ah-cnt { background: #f1f3f4 !important; color: var(--ge-ink2) !important; }
+body[data-workspace-mode="admin_home"] .ah-tab.active .ah-cnt { background: #d2e3fc !important; color: var(--ge-blue) !important; }
+body[data-workspace-mode="admin_home"] .ah-tab[data-ahtab="daily"].has-new-done { border-color: #34a853 !important; }
+/* Sol panel */
+body[data-workspace-mode="admin_home"] .admin-home-drawer { background: #ffffff !important; color: var(--ge-ink) !important; border-right: 1px solid var(--ge-line) !important; box-shadow: 2px 0 8px rgba(60, 64, 67, 0.12) !important; }
+/* Mənim Xəritəm ağacı — Google Earth "Places" görünüşü */
+body[data-workspace-mode="admin_home"] .gl-host { border-bottom: none; }
+.gl-search { display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 12px; margin-bottom: 8px; border-radius: 19px; background: #f1f3f4; border: 1px solid transparent; color: #5f6368; }
+.gl-search:focus-within { background: #ffffff; border-color: #dadce0; box-shadow: 0 1px 4px rgba(60, 64, 67, 0.2); }
+.gl-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: #202124; font-size: 13px; }
+.gl-sec { margin-top: 8px; }
+.gl-sec-h { display: flex; align-items: center; gap: 8px; padding: 6px 4px; font-size: 11.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #5f6368; }
+.gl-sec-h small { margin-left: auto; font-weight: 600; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+.gl-live { color: #34a853; font-size: 8px; flex: none; }
+.gl-ic-folder { color: #5f6368; }
+.gl-vrow .gl-name, .gl-vgrp .gl-name { font-weight: 400; }
+.gl-vempty { font-size: 11px; color: #80868b; padding: 4px 0; }
+.gl-row.missing .gl-name { text-decoration: line-through; color: #80868b !important; }
+body[data-workspace-mode="admin_home"] .gl-tree { background: transparent; border: none; max-height: none; padding: 0; }
+body[data-workspace-mode="admin_home"] .gl-tree.temp { border-top: 1px solid var(--ge-line); }
+body[data-workspace-mode="admin_home"] .gl-row { min-height: 30px; border-left: 3px solid transparent; border-radius: 0 15px 15px 0; margin-right: 6px; }
+body[data-workspace-mode="admin_home"] .gl-row:hover { background: var(--ge-hover); }
+body[data-workspace-mode="admin_home"] .gl-row.sel { background: var(--ge-sel); border-left-color: transparent; }
+body[data-workspace-mode="admin_home"] .gl-row.sel .gl-name { color: var(--ge-blue); font-weight: 600; }
+body[data-workspace-mode="admin_home"] .gl-name { color: var(--ge-ink); font-size: 13px; }
+body[data-workspace-mode="admin_home"] .gl-cnt, body[data-workspace-mode="admin_home"] .gl-caret { color: var(--ge-ink2); }
+body[data-workspace-mode="admin_home"] .gl-row input[type=checkbox] { accent-color: var(--ge-blue); }
+body[data-workspace-mode="admin_home"] .gl-tb { background: #ffffff; color: var(--ge-ink); border: 1px solid var(--ge-line); border-radius: 16px; height: 32px; padding: 0 12px; font-weight: 600; }
+body[data-workspace-mode="admin_home"] .gl-tb:hover { background: var(--ge-hover); }
+body[data-workspace-mode="admin_home"] .gl-tb i { color: var(--ge-blue); }
+body[data-workspace-mode="admin_home"] .gl-hint { color: #80868b; }
+body[data-workspace-mode="admin_home"] .gl-empty { color: #80868b; }
+body[data-workspace-mode="admin_home"] .gl-warn { background: #fef7e0; color: #7a4f01; border-left-color: #f9ab00; }
+body[data-workspace-mode="admin_home"] .gl-warn code { color: #202124; }
+/* Menyu, dialoq, bildiriş, pəncərələr — açıq */
+body[data-workspace-mode="admin_home"] .gl-menu { background: #ffffff; border-color: var(--ge-line); box-shadow: 0 4px 16px rgba(60, 64, 67, 0.25); }
+body[data-workspace-mode="admin_home"] .gl-menu button { color: var(--ge-ink); }
+body[data-workspace-mode="admin_home"] .gl-menu button i { color: var(--ge-ink2); }
+body[data-workspace-mode="admin_home"] .gl-menu button:hover:not(:disabled) { background: var(--ge-hover); }
+body[data-workspace-mode="admin_home"] .gl-menu button kbd { color: #80868b; }
+body[data-workspace-mode="admin_home"] .gl-menu-sep { background: var(--ge-line); }
+body[data-workspace-mode="admin_home"] .gl-dlg { background: #ffffff; color: var(--ge-ink); border-color: var(--ge-line); }
+body[data-workspace-mode="admin_home"] .gl-dlg-h, body[data-workspace-mode="admin_home"] .gl-dlg-f { border-color: var(--ge-line); }
+body[data-workspace-mode="admin_home"] .gl-dlg .saha-sel { background: #ffffff; color: var(--ge-ink); border-color: var(--ge-line); }
+body[data-workspace-mode="admin_home"] .gl-fld { color: var(--ge-ink2); }
+body[data-workspace-mode="admin_home"] .gl-toast { background: #323232; color: #ffffff; border-color: #323232; }
+body[data-workspace-mode="admin_home"] .mft-pop .maplibregl-popup-content { background: #ffffff; color: var(--ge-ink); border-color: var(--ge-line); box-shadow: 0 2px 10px rgba(60, 64, 67, 0.3); }
+body[data-workspace-mode="admin_home"] .mft-pop .maplibregl-popup-tip { border-top-color: #ffffff; border-bottom-color: #ffffff; }
+body[data-workspace-mode="admin_home"] .mft-pop-splice { background: #f8f9fa; }
+body[data-workspace-mode="admin_home"] .mft-pop-btn { background: var(--ge-sel); color: var(--ge-blue); border-color: #d2e3fc; }

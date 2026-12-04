@@ -5575,13 +5575,7 @@
                 <div style="display:flex;flex-direction:column;gap:5px">${muftaFolderHtml}${allLinesFolderHtml}</div>
                 <div class="baza-sec-hdr" style="margin-top:10px"><span>📁 Ərazidən Gələn Layihələr</span><small>${orderedApprovedProjs.length} layihə · dartıb sırala</small></div>
                 <div id="bazaPrjList" style="display:flex;flex-direction:column;gap:5px">${approvedTreeHtml || `<div style="color:#64748b;font-size:11.5px;padding:10px 6px">Ərazidən təsdiqlənmiş layihə hələ yoxdur.</div>`}</div>`;
-            // 🌍 Mənim Xəritəm (Google Earth tipli kitabxana) — Baza-nın ən yuxarısında
-            if (window.BCG_GIS_LIB) {
-                const glHost = document.createElement("div");
-                glHost.className = "gl-host";
-                body.insertBefore(glHost, body.firstChild);
-                window.BCG_GIS_LIB.mount(glHost);
-            }
+
             body.querySelectorAll("[data-indet='1']").forEach(cb => { cb.indeterminate = true; });
             bindPhotoClicks(body);
 
@@ -5792,6 +5786,38 @@
                 if (!bd.isEmpty()) window.map.fitBounds(bd, { padding: 70, maxZoom: 15, duration: 700 });
             });
             body.querySelectorAll("[data-ah-kmz]").forEach(b => b.onclick = e => { e.stopPropagation(); exportToKmz(b.dataset.ahKmz); });
+            // Sağ klik / uzun basma menyusu (köhnə Baza qovluqları — Mənim Xəritəm ilə eyni üslubda)
+            const openPrjMenu = (row, x, y) => {
+                const pid = row.dataset.ahPrjToggle;
+                const prj = store.projects.find(p => p.id === pid);
+                if (!prj || !window.BCG_GIS_LIB?.openCustomMenu) return;
+                const wrap = row.closest(".baza-prj-wrap");
+                const its = store.items.filter(it => it.projectId === pid && it.sourceRole !== "optic" && (it.approvalStatus === "map_ok" || it.verified));
+                window.BCG_GIS_LIB.openCustomMenu(x, y, [
+                    { icon: "fa-location-crosshairs", label: "Xəritədə bax", fn: () => row.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })) },
+                    { icon: "fa-file-export", label: "KMZ ixrac", fn: () => exportToKmz(pid), disabled: !canKmz },
+                    "-",
+                    { icon: "fa-copy", label: "📋 Mənim Xəritəmə kopyala", disabled: !canAdmin, fn: () => window.BCG_GIS_LIB.importObjects(prj.name, its.map(it => ({ name: it.name, type: it.type, coords: it.coords, objType: it.objType, owner: it.owner, group: (it.pointLabel || "").trim() }))) },
+                    { icon: "fa-pen", label: "Xəritədə redaktə et", disabled: !canAdmin, fn: () => wrap?.querySelector("[data-ah-inv-edit]")?.click() },
+                    "-",
+                    { icon: "fa-trash", label: "Baza-dan sil", danger: true, disabled: !canAdmin, fn: () => wrap?.querySelector("[data-ah-prj-del]")?.click() }
+                ]);
+            };
+            body.querySelectorAll("[data-ah-prj-toggle]").forEach(row => {
+                row.addEventListener("contextmenu", e => { e.preventDefault(); openPrjMenu(row, e.clientX, e.clientY); });
+                let lp = null;
+                row.addEventListener("touchstart", e => { const t = e.touches[0]; lp = setTimeout(() => openPrjMenu(row, t.clientX, t.clientY), 550); }, { passive: true });
+                ["touchend", "touchmove", "touchcancel"].forEach(ev => row.addEventListener(ev, () => clearTimeout(lp), { passive: true }));
+            });
+            // 🌍 BAZA = YALNIZ "Mənim Xəritəm" + "Müvəqqəti Yerlər" (Google Earth tipli). Ümumi Baza və Ərazidən gələnlər
+            // artıq Mənim Xəritəm içində CANLI qovluqlar kimidir (window.BCG_SAHA_BRIDGE vasitəsilə).
+            if (window.BCG_GIS_LIB) {
+                body.innerHTML = "";
+                const glHost = document.createElement("div");
+                glHost.className = "gl-host";
+                body.appendChild(glHost);
+                window.BCG_GIS_LIB.mount(glHost);
+            }
         } else if (activeAdminHomeTab === "pending") {
             // TƏSDİQ TABI: Yalnız sahə mühəndislərindən gələn təsdiq gözləyən layihələr (hər nöqtə üzrə ayrı material siyahısı ilə!)
             body.innerHTML = pendingProjs.length ? pendingProjs.map(prj => {
@@ -6194,6 +6220,68 @@
         refreshMap();
     }
 
+    /* ========================================================================
+       KÖRPÜ: "Mənim Xəritəm" (js/gis-library.js) ↔ Sahə bazası (field_inventory)
+       Ərazidən gələn təsdiqli layihələr, muftalar və FO xətlər Mənim Xəritəmdə CANLI qovluq kimi görünür.
+       ======================================================================== */
+    const bridgeIsFo = it => Boolean(it && it.type === "line" && (/^cable(12|24|48)$/i.test(it.objType || "") || (Array.isArray(it.excelKeys) && it.excelKeys.some(k => /^fo(12|24|48)/i.test(k)))));
+    const bridgeSimple = it => ({ id: it.id, name: it.name, type: it.type, objType: it.objType, owner: it.owner, coords: it.coords, group: (it.pointLabel || "").trim(), waiting: isMuftaItemObj(it) ? isWaitingMufta(it) : undefined });
+    const bridgeApproved = it => it.sourceRole !== "optic" && !isMuftaItemObj(it) && (it.approvalStatus === "map_ok" || it.verified);
+    window.BCG_SAHA_BRIDGE = {
+        isAdmin: () => rbac().can("verifyMap"),
+        fieldProjects() {
+            return store.projects
+                .filter(p => p.pmoId !== "optic_mufta" && p.name !== "Optik Muftalar")
+                .filter(p => store.items.some(it => it.projectId === p.id && bridgeApproved(it)))
+                .map(p => ({ id: p.id, name: p.name, visible: p.visible !== false }));
+        },
+        projectItems: id => store.items.filter(it => it.projectId === id && bridgeApproved(it)).map(bridgeSimple),
+        muftaItems: status => store.items.filter(it => isMuftaItemObj(it) && (status === "waiting" ? isWaitingMufta(it) : !isWaitingMufta(it))).map(bridgeSimple),
+        foLineItems: () => store.items.filter(it => bridgeIsFo(it) && bridgeApproved(it)).map(bridgeSimple),
+        setProjectVisible(id, v) {
+            const p = store.projects.find(x => x.id === id);
+            if (!p || (p.visible !== false) === Boolean(v)) return;
+            p.visible = Boolean(v); saveStore(); refreshMap();
+        },
+        setMuftasVisible(status, v) {
+            let ch = false;
+            store.items.forEach(it => {
+                if (!isMuftaItemObj(it) || (status === "waiting") !== isWaitingMufta(it)) return;
+                if ((it.visible !== false) !== Boolean(v)) { it.visible = Boolean(v); ch = true; }
+            });
+            if (ch) { saveStore(); refreshMap(); }
+        },
+        setFoLinesVisible(v) {
+            store.homeVis = store.homeVis || {};
+            if ((store.homeVis.allLines !== false) === Boolean(v)) return;
+            store.homeVis.allLines = Boolean(v); saveStore(); refreshMap();
+        },
+        flyToItems(ids) { const set = new Set(ids || []); flyToItemsList(store.items.filter(it => set.has(it.id))); },
+        openItem(id) {
+            const it = store.items.find(x => x.id === id);
+            if (!it) return;
+            if (isMuftaItemObj(it)) { if (Array.isArray(it.coords)) window.map?.flyTo({ center: it.coords, zoom: Math.max(window.map.getZoom(), 16.5), duration: 600 }); setTimeout(() => showMuftaPopup(id), 650); }
+            else flyToItemsList([it]);
+        },
+        editProject: id => startAdminInventoryMapEdit(id),
+        exportProjectKmz: id => exportToKmz(id),
+        renameProject(id, name) {
+            const p = store.projects.find(x => x.id === id);
+            if (!p || !name) return;
+            p.name = name;
+            store.items.filter(it => it.projectId === id).forEach(it => { if (it.fromDb) syncDbUpdate(it.id, { project_title: name }); });
+            saveStore(); refreshMap();
+        },
+        async deleteProject(id) {
+            const its = store.items.filter(it => it.projectId === id && it.sourceRole !== "optic");
+            its.forEach(it => { if (it.fromDb) syncDbDelete(it.id); }); // əvvəl bazadan silinmirdi (mövcud olmayan funksiya çağırılırdı)
+            store.items = store.items.filter(it => !(it.projectId === id && it.sourceRole !== "optic"));
+            store.projects = store.projects.filter(p => p.id !== id);
+            saveStore(); refreshMap();
+            return its.length;
+        }
+    };
+
     function applySahaRoleUI() {
         const r = rbac().getRole();
         const isSvMode = rt.sahaSubmode === "survey" && rbac().can("viewSurvey");
@@ -6232,6 +6320,7 @@
         } else if (r === "field") {
             if (rt.mode === "status") setWorkspaceMode("field");
         }
+        applySunMode(sunPref);
         renderRefSurveyCard();
         renderLeftTree();
         if (rt.mode === "admin_home") renderAdminHome();
@@ -6357,6 +6446,12 @@
 
         rt.mode = mode;
         document.body.dataset.workspaceMode = mode;
+        // Rəng ahəngi: 🎨 tema palitrası yalnız Status üçündür; digər rejimlərdə vahid tünd Impeccable (+ Sahədə ☀️)
+        try {
+            if (mode === "status" && typeof applyTheme === "function" && typeof readStore === "function" && typeof STORAGE !== "undefined") applyTheme(readStore(STORAGE.theme, "dark"));
+            else if (mode !== "status") document.documentElement.dataset.theme = "dark";
+        } catch (_) {}
+        applySunMode(sunPref);
         document.querySelectorAll(".mode-rail-btn[data-workspace-mode]").forEach(b => b.classList.toggle("active", b.dataset.workspaceMode === mode));
 
         if (mode === "field" && typeof window.switchBaseLayer === "function") {
@@ -6881,10 +6976,15 @@
            #29 Günəş Rejimi · #8 Qlobal Axtarış · #10 Audit & Backup
            #2 KPI & Qəza SLA Hesabatı · #13 Tapşırıq · #17 İcazə İzləməsi
        ======================================================================== */
+    // ☀️ Günəş rejimi YALNIZ Sahə və Optikçi (field) rejimində tətbiq olunur; HOME/Status-da həmişə tünd Impeccable
+    let sunPref = false;
     function applySunMode(enabled) {
-        const isSun = Boolean(enabled);
+        sunPref = Boolean(enabled);
+        try { localStorage.setItem("bcg_sun_mode", sunPref ? "1" : "0"); } catch (_) {}
+        const curMode = rt.mode || document.body.dataset.workspaceMode;
+        // HOME həmişə AÇIQ (Google Earth kimi); Sahə/Optikçidə ☀️ seçimə görə; Status öz 🎨 temasındadır
+        const isSun = curMode === "admin_home" || (sunPref && (rt.mode === "field" || document.body.dataset.workspaceMode === "field"));
         document.body.classList.toggle("saha-sun-mode", isSun);
-        try { localStorage.setItem("bcg_sun_mode", isSun ? "1" : "0"); } catch (_) {}
         ["sahaSunModeBtn", "ahSunModeBtn"].forEach(id => {
             const b = document.getElementById(id);
             if (!b) return;
@@ -6894,7 +6994,7 @@
     }
 
     function toggleSunMode() {
-        const next = !document.body.classList.contains("saha-sun-mode");
+        const next = !sunPref;
         applySunMode(next);
         notify(next ? "☀️ Günəş rejimi aktivdir (yüksək kontrast)" : "🌙 Tünd şüşəli tema aktivdir", "info");
     }
