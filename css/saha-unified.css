@@ -2657,7 +2657,14 @@ body[data-user-role="optic"][data-workspace-mode="field"] .optic-top { display: 
 }
 /* Siyahı paneli tab zolağının ALTINDA (HOME drawer kimi); köhnə üst düymələr və sol "☰" zolağa köçüb */
 body[data-user-role="optic"][data-workspace-mode="field"] .saha-side {
-    top: calc(var(--appbar-h, 52px) + 46px) !important;
+    top: calc(var(--appbar-h, 52px) + var(--optic-bar-h, 46px)) !important;
+}
+/* Planşet və kompüter: zolaq SÜRÜŞMƏDƏN sığsın — lazım olsa 2 sətirə keçir (siyahı paneli avtomatik aşağı düşür) */
+@media (min-width: 600px) {
+    .optic-top .optic-tabs {
+        flex-wrap: wrap !important;
+        overflow-x: visible;
+    }
 }
 body[data-user-role="optic"] .saha-side-top,
 body[data-user-role="optic"] #sahaSideToggle {
@@ -2670,3 +2677,41 @@ body.saha-sun-mode .optic-top .optic-tabs { background: #ffffff; border-color: #
 body.saha-sun-mode .optic-tabs .ah-tab { background: #f8fafc; color: #0f172a; border-color: #cbd5e1; }
 body.saha-sun-mode .optic-tabs .optic-tab.active { background: color-mix(in srgb, var(--opt-col, #3b82f6) 18%, #ffffff) !important; color: #0f172a !important; }
 body.saha-sun-mode .optic-rm-pill { background: #eff6ff; color: #1d4ed8; border-color: #93c5fd; }
+
+/* 🧵 Vizual svarka redaktoru (planşet üçün böyük toxunma hədəfləri) */
+.sp2-help { font-size: 11.5px; color: #94a3b8; }
+.sp2-mods { display: flex; flex-wrap: wrap; gap: 6px; }
+.sp2-mod {
+    height: 34px; padding: 0 10px; border-radius: 8px;
+    border: 1px solid var(--imp-line-hi, rgba(148,163,184,0.28));
+    background: rgba(30, 41, 59, 0.7); color: #e2e8f0; font-size: 12px; font-weight: 600; cursor: pointer;
+}
+.sp2-mod small { color: #94a3b8; font-weight: 500; font-variant-numeric: tabular-nums; }
+.sp2-grid { display: flex; flex-direction: column; gap: 6px; }
+.sp2-modrow { display: flex; gap: 6px; align-items: flex-start; }
+.sp2-modlbl { flex: none; width: 28px; padding-top: 12px; font-size: 11px; font-weight: 700; color: #64748b; }
+.sp2-fibers { flex: 1; display: grid; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: 5px; }
+.sp2-fiber {
+    min-height: 46px; padding: 4px 3px; border-radius: 8px; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+    border: 1.5px dashed rgba(148, 163, 184, 0.35); background: rgba(15, 23, 42, 0.55); color: #cbd5e1;
+    font-variant-numeric: tabular-nums; transition: border-color 140ms var(--imp-ease, ease), background 140ms var(--imp-ease, ease);
+}
+.sp2-fiber i { width: 12px; height: 12px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.55); }
+.sp2-fiber b { font-size: 12.5px; line-height: 1; }
+.sp2-fiber small { font-size: 9px; color: #fde68a; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sp2-fiber.st-used { border-style: solid; border-color: rgba(251, 191, 36, 0.7); background: rgba(120, 53, 15, 0.35); }
+.sp2-fiber.st-free { border-style: solid; border-color: rgba(74, 222, 128, 0.6); background: rgba(20, 83, 45, 0.35); }
+.sp2-fiber.st-free small { color: #86efac; }
+.sp2-fiber.sel { border: 2px solid #38bdf8 !important; background: rgba(14, 116, 144, 0.45) !important; box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.25); }
+.sp2-assign { display: flex; flex-direction: column; gap: 6px; padding-top: 4px; border-top: 1px solid var(--imp-line, rgba(226,232,240,0.09)); }
+.sp2-actions { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 6px; }
+.sp2-actions .saha-foot-btn { height: 40px; }
+.sp2-summary { display: flex; flex-direction: column; gap: 3px; padding: 8px 10px; border-radius: 8px; border-left: 3px solid #38bdf8; background: rgba(15, 23, 42, 0.6); font-size: 12px; }
+.sp2-sumhead { display: flex; justify-content: space-between; gap: 6px; font-size: 11.5px; color: #94a3b8; font-variant-numeric: tabular-nums; }
+.sp2-sumrow { font-variant-numeric: tabular-nums; }
+body.saha-sun-mode .sp2-fiber { background: #f8fafc; color: #0f172a; border-color: #94a3b8; }
+body.saha-sun-mode .sp2-fiber.st-used { background: #fef3c7; border-color: #d97706; }
+body.saha-sun-mode .sp2-fiber.st-free { background: #dcfce7; border-color: #16a34a; }
+body.saha-sun-mode .sp2-fiber small { color: #92400e; }
+body.saha-sun-mode .sp2-mod, body.saha-sun-mode .sp2-summary { background: #ffffff; color: #0f172a; border-color: #cbd5e1; }

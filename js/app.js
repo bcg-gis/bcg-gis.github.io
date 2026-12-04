@@ -41,7 +41,8 @@ const state = {
 window.state = state;
 
 let map, routePopup, currentBase = "satellite", goToMarker;
-let namesOn = false;
+// Yer adları (Google Hybrid) default AÇIQ — seçim yadda saxlanır (CLAUDE.md: Google Hybrid, Adlar ON)
+let namesOn = (() => { try { return localStorage.getItem("bcg.map.names.v1") !== "0"; } catch { return true; } })();
 
 const $ = id => document.getElementById(id);
 const t = key => I18N[state.lang][key] || key;
@@ -4067,6 +4068,7 @@ function flyToCoords(coords) {
 }
 
 function switchBaseLayer(name) {
+    if (!BASE_MAPS[name]) name = "satellite"; // naməlum ad (məs. köhnə "esri") xəta atmasın
     const base = BASE_MAPS[name];
     currentBase = name;
     const isSat = name === "satellite";
@@ -8259,6 +8261,7 @@ function bindEvents() {
     $("northBtn").addEventListener("click", () => map.easeTo({ bearing: 0, pitch: 0 }));
     $("namesBtn").addEventListener("click", () => {
         namesOn = !namesOn;
+        try { localStorage.setItem("bcg.map.names.v1", namesOn ? "1" : "0"); } catch {}
         applyNames();
     });
     $("fullscreenBtn").addEventListener("click", toggleFullscreen);
