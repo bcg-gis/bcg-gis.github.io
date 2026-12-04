@@ -74,6 +74,9 @@ Rəsmi rollar ([js/app.js](js/app.js) `window.BCG_RBAC` + [index.html](index.htm
 - **HOME tipli ÜST TAB ZOLAĞI (`#opticTopBar`, 2026-12-04 Turan bəyin qərarı ilə — əvvəlki "sol qovluq, üst bar yoxdur" qaydasını əvəz edir):** Bölmələr yuxarıda tab kimidir; **aktiv tab = xəritədə görünür + altdakı siyahı panelində (`#sahaSide`, drawer) açılır**, eyni anda 2–3 tab seçmək olar (`store.opticVis`):
   - `☰` (siyahı paneli) | `📍 RM nişanı` | `Tapşırıq` | `Təmir-Bərpa` | `FO Çəkildi` | `Aktiv Qəza` | `İcrada mufta` (`Layihə → FO-12/24/48`) | `İcra olunan` | `Arxiv` (default sönülü) | `🔍` `☀️` `🔔` `🔄`.
   - Sağda xəritə düymələri üçün 58px boş qalır; dar ekranda zolaq üfüqi sürüşür.
+- **Redaktə limiti:** optikçi hər mufta/nöqtə üçün **2 düzəliş** (yer, ad, svarka sxemi). Say mufta qeydinin meta-sında (`||MFT|| editCount`) bazaya yazılır — cihaz dəyişəndə sıfırlanmır. Öz muftası = yaradan / yerini qoyan / vuran optikçi. Admin limitsizdir.
+- **🧵 Vizual svarka sxemi** (`mountSpliceEditor`): yeni mufta, "Hazırdır" və redaktə pəncərələrində; FO-12/24/48 lif şəbəkəsi, TIA-598 rəngləri, 12-lik modullar. Format: `meta.splices = [{ range, target, state }]`.
+- **Mufta kiçik pəncərəsi** (`showMuftaPopup`): istənilən rol xəritədə muftaya klik edəndə — status, marka, qidalanan nöqtələr, svarka (hara nə gedir), "Ətraflı" düyməsi.
 - **2 Mərhələli Qəza:** `🔴 Qəza` → sahə FO çəkəndə `🟠 FO çəkildi` → optikçi muftanı vuranda `🟢 Hazırdır` (+ avtomatik `✅ İcra olunan muftalar`-a düşür + HOME-da `ahGreenBlink` yaşıl bildiriş).
 
 ### D) HOME (Ofis / Admin)

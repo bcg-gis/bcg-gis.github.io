@@ -87,10 +87,15 @@
         };
     }
 
+    // OPTİKÇİ REDAKTƏ LİMİTİ: hər mufta/nöqtə üçün 2 düzəliş. Say mufta qeydinin meta-sına (||MFT|| editCount)
+    // da yazılır ki, bazaya getsin — başqa cihazdan / təmizlənmiş brauzerdən limit sıfırlanmasın.
+    const OPTIC_EDIT_LIMIT = 2;
     function getItemEditCount(it) {
         if (!it || !it.id) return 0;
         const mapCnt = (store.opticEditCounts && Number(store.opticEditCounts[it.id])) || 0;
-        return Math.max(Number(it.editCount) || 0, mapCnt);
+        let metaCnt = 0;
+        if (isMuftaItemObj(it)) { try { metaCnt = Number(unpackMuftaMeta(it.note).meta.editCount) || 0; } catch (_) {} }
+        return Math.max(Number(it.editCount) || 0, mapCnt, metaCnt);
     }
     function incItemEditCount(it) {
         if (!it || !it.id) return 0;
@@ -98,7 +103,15 @@
         const next = getItemEditCount(it) + 1;
         it.editCount = next;
         store.opticEditCounts[it.id] = next;
+        if (isMuftaItemObj(it)) {
+            const { text, meta } = unpackMuftaMeta(it.note);
+            it.note = packMuftaMeta(text, { ...meta, editCount: next });
+            if (it.fromDb) syncDbUpdate(it.id, { note: it.note });
+        }
         return next;
+    }
+    function opticEditsLeft(it) {
+        return Math.max(0, OPTIC_EDIT_LIMIT - getItemEditCount(it));
     }
 
     function canModifyItem(it) {
@@ -107,10 +120,16 @@
         if (r === "admin") return true;
         if (r === "optic") {
             if (!it) return true;
-            const me = rbac().getUserEmail();
-            if (it.createdBy && me && it.createdBy !== me) return false;
+            const me = String(rbac().getUserEmail() || "").toLowerCase();
+            // Öz muftası: yaradan, yerini qoyan və ya vuran (Hazırdır edən) optikçi
+            let mine = !it.createdBy || !me || String(it.createdBy).toLowerCase() === me;
+            if (!mine && isMuftaItemObj(it)) {
+                const { meta } = unpackMuftaMeta(it.note);
+                mine = [meta.placedByEmail, meta.completedByEmail].some(x => x && String(x).toLowerCase() === me);
+            }
+            if (!mine) return false;
             // HƏR NÖQTƏ/MUFTA üçün ayrıca 2 dəfə redaktə şansı!
-            return getItemEditCount(it) < 2;
+            return getItemEditCount(it) < OPTIC_EDIT_LIMIT;
         }
         if (r === "field") {
             if (!it) return true;
@@ -1542,7 +1561,7 @@
             <div style="display:flex;flex-direction:column;gap:3px">${list.map(sp => {
                 const isFree = sp.state === "free";
                 return `<div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;padding:3px 6px;border-radius:6px;background:rgba(30,41,59,0.55)">
-                    <span><b style="color:${isFree ? "#4ade80" : "#fbbf24"}">${esc(sp.range || "—")} lif</b> → ${esc(sp.target || (isFree ? "Ehtiyat" : "—"))}</span>
+                    <span>${fiberRangeHtml(sp.range, cap)} <b style="color:${isFree ? "#4ade80" : "#fbbf24"}">→ ${esc(sp.target || (isFree ? "Ehtiyat" : "—"))}</b></span>
                     <span style="font-size:10px;font-weight:700;color:${isFree ? "#4ade80" : "#67e8f9"}">${isFree ? "Ehtiyat" : "Aktiv"}</span>
                 </div>`;
             }).join("")}</div>
@@ -1559,6 +1578,34 @@
         ["Boz", "#64748b"], ["Ağ", "#f8fafc"], ["Qırmızı", "#dc2626"], ["Qara", "#0f172a"],
         ["Sarı", "#eab308"], ["Bənövşəyi", "#7c3aed"], ["Çəhrayı", "#f472b6"], ["Firuzəyi", "#22d3ee"]
     ];
+    // Boru (modul) rəngi: 1-ci boru Mavi, 2-ci Narıncı, 3-cü Yaşıl, 4-cü Qəhvəyi (TIA-598, 4×12 = 48)
+    const tubeOf = n => FIBER_COLORS[Math.floor((n - 1) / 12) % 12];
+    const fiberOf = n => FIBER_COLORS[(n - 1) % 12];
+    const fdot = (hex, big = false) => `<i class="fdot${big ? " big" : ""}" style="background:${hex}"></i>`;
+    // "1-4" → 🔵 Mavi boru: 🔵 Mavi → 🟤 Qəhvəyi (1-4) — sahədə rəngə görə tanınsın, rəqəmlə çaşmasın
+    function fiberRangeHtml(range, cap) {
+        const nums = parseFiberList(range, cap);
+        if (!nums.length) return `<span class="fr-txt">${esc(range || "—")}</span>`;
+        const groups = new Map();
+        nums.forEach(n => {
+            const t = Math.floor((n - 1) / 12);
+            if (!groups.has(t)) groups.set(t, []);
+            groups.get(t).push(n);
+        });
+        return [...groups.entries()].map(([t, arr]) => {
+            const [tName, tHex] = FIBER_COLORS[t % 12];
+            arr.sort((a, b) => a - b);
+            const contiguous = arr.every((n, i) => i === 0 || n === arr[i - 1] + 1);
+            let fibers;
+            if (arr.length === 12) fibers = `<span class="fr-all">bütün 12 lif</span>`;
+            else if (arr.length === 1) fibers = `${fdot(fiberOf(arr[0])[1])}${fiberOf(arr[0])[0]}`;
+            else if (contiguous) fibers = `${fdot(fiberOf(arr[0])[1])}${fiberOf(arr[0])[0]} → ${fdot(fiberOf(arr[arr.length - 1])[1])}${fiberOf(arr[arr.length - 1])[0]}`;
+            else fibers = arr.map(n => `${fdot(fiberOf(n)[1])}${fiberOf(n)[0]}`).join(", ");
+            const nr = arr.length === 1 ? arr[0] : (contiguous ? `${arr[0]}-${arr[arr.length - 1]}` : arr.join(","));
+            return `<span class="fr"><span class="fr-tube">${fdot(tHex, true)}${tName} boru:</span> ${fibers} <small class="fr-no">(${nr})</small></span>`;
+        }).join(" ");
+    }
+
     function parseFiberList(range, cap) {
         const out = [];
         String(range || "").split(/[,\s]+/).forEach(part => {
@@ -1596,7 +1643,7 @@
         const listId = `sp2Sug_${Math.random().toString(36).slice(2, 8)}`;
         host.innerHTML = `
             <div class="sp2-wrap">
-                <div class="sp2-help">1) Lifləri toxunaraq seçin (və ya modul) · 2) Hara getdiyini yazın · 3) <b>Təyin et</b></div>
+                <div class="sp2-help">1) Boruda lifləri <b>rənginə görə</b> toxunaraq seçin (və ya bütün borunu) · 2) Hara getdiyini yazın · 3) <b>Təyin et</b></div>
                 <div class="sp2-mods"></div>
                 <div class="sp2-grid"></div>
                 <div class="sp2-assign">
@@ -1623,17 +1670,18 @@
         const dl = host.querySelector(`#${listId}`);
         const draw = () => {
             const modules = Math.ceil(cap / 12);
-            modsEl.innerHTML = Array.from({ length: modules }, (_, m) => `<button type="button" class="sp2-mod" data-sp-mod="${m}">Modul ${m + 1} <small>(${m * 12 + 1}-${Math.min(cap, m * 12 + 12)})</small></button>`).join("")
+            modsEl.innerHTML = Array.from({ length: modules }, (_, m) => `<button type="button" class="sp2-mod" data-sp-mod="${m}">${fdot(FIBER_COLORS[m % 12][1], true)} ${FIBER_COLORS[m % 12][0]} boru <small>(hamısı)</small></button>`).join("")
                 + `<button type="button" class="sp2-mod" data-sp-free-sel="1">Boşları seç</button><button type="button" class="sp2-mod" data-sp-clear-sel="1">Seçimi sil</button>`;
             let html = "";
             for (let m = 0; m < modules; m++) {
-                html += `<div class="sp2-modrow"><span class="sp2-modlbl">M${m + 1}</span><div class="sp2-fibers">`;
+                const [tName, tHex] = FIBER_COLORS[m % 12];
+                html += `<div class="sp2-modrow"><span class="sp2-modlbl" style="--tube:${tHex}">${fdot(tHex, true)}<span>${tName}<br>boru</span></span><div class="sp2-fibers">`;
                 for (let n = m * 12 + 1; n <= Math.min(cap, m * 12 + 12); n++) {
-                    const [cName, cHex] = FIBER_COLORS[(n - 1) % 12];
+                    const [cName, cHex] = fiberOf(n);
                     const f = fiberMap[n];
                     const st = f ? f.state : "empty";
-                    html += `<button type="button" class="sp2-fiber st-${st} ${selected.has(n) ? "sel" : ""}" data-fiber="${n}" title="Lif ${n} · ${cName}${f ? " → " + esc(f.target || "") : " · boş"}">
-                        <i style="background:${cHex}"></i><b>${n}</b>${f ? `<small>${esc(f.state === "free" ? "Ehtiyat" : (f.target || "✓")).slice(0, 10)}</small>` : ""}
+                    html += `<button type="button" class="sp2-fiber st-${st} ${selected.has(n) ? "sel" : ""}" data-fiber="${n}" title="${tName} boru · ${cName} lif (№${n})${f ? " → " + esc(f.target || "") : " · boş"}">
+                        <i class="sp2-cdot" style="background:${cHex}"></i><span class="sp2-cname">${cName}</span><em class="sp2-no">${n}</em>${f ? `<small>${esc(f.state === "free" ? "Ehtiyat" : (f.target || "✓")).slice(0, 10)}</small>` : ""}
                     </button>`;
                 }
                 html += `</div></div>`;
@@ -1644,7 +1692,7 @@
             const free = Object.values(fiberMap).filter(f => f.state === "free").length;
             const rows = fibersToSplices(fiberMap, cap);
             sum.innerHTML = `<div class="sp2-sumhead"><b>Nəticə (FO-${cap})</b><span>${used} aktiv · ${free} ehtiyat · ${cap - used - free} boş${selected.size ? ` · <b style="color:#fbbf24">${selected.size} seçilib</b>` : ""}</span></div>
-                ${rows.length ? rows.map(r => `<div class="sp2-sumrow"><b style="color:${r.state === "free" ? "#4ade80" : "#fbbf24"}">${esc(r.range)} lif</b> → ${esc(r.target || (r.state === "free" ? "Ehtiyat" : "—"))}</div>`).join("") : `<div style="color:#94a3b8;font-size:11.5px">Hələ lif təyin edilməyib (istəyə bağlı).</div>`}`;
+                ${rows.length ? rows.map(r => `<div class="sp2-sumrow ${r.state === "free" ? "free" : "used"}">${fiberRangeHtml(r.range, cap)} <b class="sp2-arrow">→ ${esc(r.target || (r.state === "free" ? "Ehtiyat" : "—"))}</b></div>`).join("") : `<div style="color:#94a3b8;font-size:11.5px">Hələ lif təyin edilməyib (istəyə bağlı).</div>`}`;
         };
         host.addEventListener("click", e => {
             const fb = e.target.closest("[data-fiber]");
@@ -1697,7 +1745,12 @@
         if (!it) return;
         const { text: origNote, meta } = unpackMuftaMeta(it.note);
         const cap = getMuftaCapacity(it.objType);
+        const isOpticUser = rbac().getRole() === "optic";
+        if (isOpticUser && !canModifyItem(it)) {
+            return notify(opticEditsLeft(it) === 0 ? "Bu mufta üçün 2 düzəliş hüququ bitib — dəyişiklik üçün admin ilə əlaqə saxlayın" : "Bu muftanı yalnız onu qoyan / vuran optikçi düzəldə bilər", "warning");
+        }
         openModal(`🧵 Svarka Sxemi · ${it.name} (FO-${cap})`, `
+            ${isOpticUser ? `<div class="sp2-limit">✏️ Bu mufta üçün qalan düzəliş: <b>${opticEditsLeft(it)}</b> / ${OPTIC_EDIT_LIMIT} — yadda saxlamaq 1 düzəliş sayılır</div>` : ""}
             <div id="sp2Host"></div>
             <button type="button" class="saha-foot-btn primary" id="spSaveBtn" style="width:100%;height:42px"><i class="fa-solid fa-floppy-disk"></i> Yadda saxla</button>`, body => {
             const ed = mountSpliceEditor(body.querySelector("#sp2Host"), {
@@ -1707,7 +1760,15 @@
             });
             body.querySelector("#spSaveBtn").onclick = () => {
                 const clean = ed.getSplices();
-                const updatedNote = packMuftaMeta(origNote, { ...meta, splices: clean });
+                let editCount = Number(meta.editCount) || 0;
+                if (isOpticUser) {
+                    if (!canModifyItem(it)) return notify("Bu mufta üçün düzəliş hüququ bitib", "warning");
+                    editCount = getItemEditCount(it) + 1;
+                    it.editCount = editCount;
+                    store.opticEditCounts = store.opticEditCounts || {};
+                    store.opticEditCounts[it.id] = editCount;
+                }
+                const updatedNote = packMuftaMeta(origNote, { ...meta, splices: clean, ...(isOpticUser ? { editCount } : {}) });
                 it.note = updatedNote;
                 if (it.fromDb) syncDbUpdate(it.id, { note: updatedNote });
                 logAudit("splice_update", "mufta", it.id, `${it.name} svarka sxemi yeniləndi (${clean.length} sətir)`);
@@ -1781,6 +1842,45 @@
         });
     }
 
+    /* KİÇİK MƏLUMAT PƏNCƏRƏSİ: istənilən istifadəçi xəritədə muftaya klik edəndə — hara nə gedir (svarka) */
+    let muftaPopup = null;
+    function showMuftaPopup(muftaId) {
+        const it = store.items.find(x => x.id === muftaId) || findEditableItem(muftaId);
+        if (!it || !window.map || !Array.isArray(it.coords) || typeof maplibregl === "undefined") return openMuftaDetailCard(muftaId);
+        const { text: note, meta } = unpackMuftaMeta(it.note);
+        const waiting = isWaitingMufta(it);
+        const cap = getMuftaCapacity(it.objType);
+        const rows = (Array.isArray(meta.splices) ? meta.splices : []).filter(x => x && (x.range || x.target));
+        const used = Math.min(cap, countSpliceUsedCores(rows));
+        const reserve = rows.filter(r => r.state === "free").reduce((a, r) => a + (parseFiberList(r.range, cap).length || 0), 0);
+        const shown = rows.slice(0, 8);
+        const html = `
+            <div class="mft-pop-body">
+                <div class="mft-pop-head">
+                    <span class="mft-pop-st ${waiting ? "wait" : "done"}">${waiting ? "⏳ İcrada" : "✅ Vurulub"}</span>
+                    <b>${esc(it.name)}</b>
+                    <span class="mft-pop-brand">${esc(muftaBrandLabel(it.objType))}</span>
+                </div>
+                ${meta.fedPoints || it.pointLabel ? `<div class="mft-pop-row"><span>Qidalanır:</span> ${esc(meta.fedPoints || it.pointLabel)}</div>` : ""}
+                <div class="mft-pop-splice">
+                    <div class="mft-pop-sh"><b>🧵 Svarka (FO-${cap})</b><span>${used} aktiv · ${reserve} ehtiyat · ${Math.max(0, cap - used - reserve)} boş</span></div>
+                    ${shown.length ? shown.map(r => `<div class="mft-pop-sr ${r.state === "free" ? "free" : "used"}">${fiberRangeHtml(r.range, cap)}<b class="mft-pop-tgt">→ ${esc(r.target || (r.state === "free" ? "Ehtiyat" : "—"))}</b></div>`).join("")
+                        + (rows.length > shown.length ? `<div class="mft-pop-more">+${rows.length - shown.length} sətir daha…</div>` : "")
+                        : `<div class="mft-pop-empty">Svarka sxemi daxil edilməyib.</div>`}
+                </div>
+                ${!waiting && meta.completedBy ? `<div class="mft-pop-row muted">Vuran: ${esc(meta.completedBy)}${meta.completedAt ? ` · ${fmtTs(meta.completedAt)}` : ""}</div>` : ""}
+                ${note ? `<div class="mft-pop-row muted">📝 ${esc(note).slice(0, 120)}</div>` : ""}
+                <button type="button" class="mft-pop-btn" data-mft-more="${esc(it.id)}"><i class="fa-solid fa-circle-info"></i> Ətraflı${canModifyItem(it) || (waiting && rbac().can("opticActions")) ? " / Əməliyyat" : ""}</button>
+            </div>`;
+        try { muftaPopup?.remove(); } catch (_) {}
+        muftaPopup = new maplibregl.Popup({ closeButton: true, closeOnClick: true, maxWidth: "310px", offset: 14, className: "mft-pop" })
+            .setLngLat(it.coords).setHTML(html).addTo(window.map);
+        muftaPopup.getElement()?.querySelector("[data-mft-more]")?.addEventListener("click", () => {
+            try { muftaPopup.remove(); } catch (_) {}
+            openMuftaDetailCard(it.id);
+        });
+    }
+
     function openMuftaDetailCard(muftaId) {
         const it = store.items.find(x => x.id === muftaId);
         if (!it) return;
@@ -1796,7 +1896,8 @@
         }
         const gmapsUrl = pt ? `https://www.google.com/maps?q=${pt[1].toFixed(6)},${pt[0].toFixed(6)}` : "#";
         const canComplete = waiting && rbac().can("opticActions");
-        const canEditSplice = rbac().can("opticActions") || rbac().can("verifyMap");
+        const isOpticUser = rbac().getRole() === "optic";
+        const canEditSplice = rbac().can("verifyMap") || (rbac().can("opticActions") && canModifyItem(it));
         const pStrip = renderPhotoStrip(it.photoUrls);
 
         openModal(`${waiting ? "⏳ İcrada olan Mufta" : "✅ İcra olunan Mufta"} · ${it.name}`, `
@@ -1819,7 +1920,8 @@
             <div style="display:flex;flex-direction:column;gap:7px;margin-top:6px">
                 ${pt ? `<a class="saha-foot-btn" href="${gmapsUrl}" target="_blank" rel="noopener" style="width:100%;text-decoration:none"><i class="fa-solid fa-diamond-turn-right" style="color:#38bdf8"></i> Google Maps-də yol göstər</a>` : ""}
                 ${canComplete ? `<button class="saha-foot-btn primary" id="mdCompleteBtn" style="width:100%;height:42px;font-size:13.5px"><i class="fa-solid fa-check-double"></i> ✓ Hazırdır (Vuruldu)</button>` : ""}
-                ${canEditSplice ? `<button class="saha-foot-btn" id="mdSpliceBtn" style="width:100%;border-color:rgba(56,189,248,0.45);color:#67e8f9"><i class="fa-solid fa-diagram-project"></i> 🧵 Svarka / Lif Sxemini Redaktə Et</button>` : ""}
+                ${canEditSplice ? `<button class="saha-foot-btn" id="mdSpliceBtn" style="width:100%;border-color:rgba(56,189,248,0.45);color:#67e8f9"><i class="fa-solid fa-diagram-project"></i> 🧵 Svarka / Lif Sxemini Redaktə Et${isOpticUser ? ` <small style="opacity:.8">(qalan: ${opticEditsLeft(it)})</small>` : ""}</button>` : ""}
+                ${isOpticUser && !canEditSplice && rbac().can("opticActions") ? `<div class="sp2-limit" style="text-align:center">🔒 ${opticEditsLeft(it) === 0 ? "Bu mufta üçün 2 düzəliş hüququ istifadə olunub" : "Bu muftanı başqa optikçi qoyub / vurub"} — dəyişiklik üçün admin</div>` : ""}
                 ${canModifyItem(it) ? `<button class="saha-foot-btn" id="mdEditPosBtn" style="width:100%"><i class="fa-solid fa-pen"></i> Yerini / Adını düzəlt</button>` : ""}
             </div>`, body => {
             bindPhotoClicks(body);
@@ -6263,7 +6365,7 @@
                 }
                 const mftHits = m.queryRenderedFeatures(e.point, { layers: ["saha-mufta-points", "saha-mufta-labels"].filter(l => m.getLayer(l)) });
                 if (mftHits.length && mftHits[0].properties?.id) {
-                    openMuftaDetailCard(mftHits[0].properties.id);
+                    showMuftaPopup(mftHits[0].properties.id);
                     return true;
                 }
             }
@@ -6299,8 +6401,9 @@
             if (hits.length && hits[0].properties?.id) {
                 const hitId = hits[0].properties.id;
                 const hitIt = findEditableItem(hitId);
-                if (rbac().getRole() === "optic" && hitIt && isWaitingMufta(hitIt)) {
-                    openMuftaDetailCard(hitId);
+                // MUFTA: istənilən rol üçün kiçik məlumat pəncərəsi (svarka — hara nə gedir); redaktə "Ətraflı"dan
+                if (hitIt && isMuftaItemObj(hitIt)) {
+                    showMuftaPopup(hitId);
                     return true;
                 }
                 // Nöqtə/obyekt üzərinə klik edəndə Edit və xəritədə sürüşdürmə dərhal aktiv olsun

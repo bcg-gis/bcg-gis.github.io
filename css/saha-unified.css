@@ -2715,3 +2715,73 @@ body.saha-sun-mode .sp2-fiber.st-used { background: #fef3c7; border-color: #d977
 body.saha-sun-mode .sp2-fiber.st-free { background: #dcfce7; border-color: #16a34a; }
 body.saha-sun-mode .sp2-fiber small { color: #92400e; }
 body.saha-sun-mode .sp2-mod, body.saha-sun-mode .sp2-summary { background: #ffffff; color: #0f172a; border-color: #cbd5e1; }
+
+/* Mufta kiçik məlumat pəncərəsi (bütün rollar) — blur-suz Obsidian, xəritə ilə üst-üstə minimal */
+.mft-pop .maplibregl-popup-content {
+    padding: 10px 12px 10px;
+    border-radius: 12px;
+    background: #11192b;
+    color: #e2e8f0;
+    border: 1px solid rgba(226, 232, 240, 0.17);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+    font: 12px/1.45 Inter, system-ui, sans-serif;
+}
+.mft-pop .maplibregl-popup-tip { border-top-color: #11192b; border-bottom-color: #11192b; }
+.mft-pop .maplibregl-popup-close-button { color: #94a3b8; font-size: 18px; padding: 2px 8px; }
+.mft-pop-body { display: flex; flex-direction: column; gap: 6px; min-width: 230px; }
+.mft-pop-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding-right: 18px; }
+.mft-pop-head b { font-size: 13px; }
+.mft-pop-st { font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 999px; }
+.mft-pop-st.wait { background: rgba(217, 119, 6, 0.2); color: #fbbf24; }
+.mft-pop-st.done { background: rgba(22, 163, 74, 0.2); color: #4ade80; }
+.mft-pop-brand { font-size: 11px; font-weight: 700; color: #67e8f9; }
+.mft-pop-row { font-size: 11.5px; }
+.mft-pop-row span { color: #94a3b8; }
+.mft-pop-row.muted { color: #94a3b8; font-size: 11px; }
+.mft-pop-splice { border-left: 3px solid #38bdf8; padding: 6px 8px; border-radius: 6px; background: rgba(15, 23, 42, 0.7); display: flex; flex-direction: column; gap: 2px; }
+.mft-pop-sh { display: flex; justify-content: space-between; gap: 6px; font-size: 11px; color: #94a3b8; font-variant-numeric: tabular-nums; }
+.mft-pop-sh b { color: #38bdf8; }
+.mft-pop-sr { display: flex; gap: 6px; font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.mft-pop-sr b { min-width: 44px; }
+.mft-pop-sr b.used { color: #fbbf24; }
+.mft-pop-sr b.free { color: #4ade80; }
+.mft-pop-more, .mft-pop-empty { font-size: 11px; color: #94a3b8; }
+.mft-pop-btn {
+    height: 34px; border-radius: 8px; border: 1px solid rgba(56, 189, 248, 0.45);
+    background: rgba(14, 116, 144, 0.25); color: #67e8f9; font-weight: 700; font-size: 12px; cursor: pointer;
+}
+.mft-pop-btn:hover { background: rgba(14, 116, 144, 0.4); }
+body.saha-sun-mode .mft-pop .maplibregl-popup-content { background: #ffffff; color: #0f172a; border-color: #cbd5e1; }
+body.saha-sun-mode .mft-pop .maplibregl-popup-tip { border-top-color: #ffffff; border-bottom-color: #ffffff; }
+body.saha-sun-mode .mft-pop-splice { background: #f8fafc; }
+.sp2-limit { font-size: 11.5px; color: #fde68a; background: rgba(217, 119, 6, 0.14); border: 1px solid rgba(251, 191, 36, 0.35); border-radius: 8px; padding: 6px 9px; }
+
+/* Lif rəng kodu (boru × lif) — sahədə rəqəm yox, RƏNG ilə tanınsın */
+.fdot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin: 0 3px 0 1px; vertical-align: -1px; border: 1px solid rgba(148, 163, 184, 0.75); }
+.fdot.big { width: 13px; height: 13px; border-width: 1.5px; }
+.fr { display: inline; white-space: normal; }
+.fr-tube { font-weight: 700; color: #e2e8f0; }
+.fr-no { color: #64748b; font-variant-numeric: tabular-nums; }
+.fr-all { color: #cbd5e1; font-weight: 600; }
+.sp2-modlbl { width: 64px !important; display: flex; align-items: center; gap: 4px; padding-top: 0 !important; align-self: center; font-size: 10.5px !important; line-height: 1.15; color: #cbd5e1 !important; }
+.sp2-fiber { min-height: 58px !important; }
+.sp2-fiber .sp2-cdot { width: 22px; height: 22px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.7); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45); }
+.sp2-fiber .sp2-cname { font-size: 10px; font-weight: 700; color: #f1f5f9; line-height: 1.1; }
+.sp2-fiber .sp2-no { font-style: normal; font-size: 9px; color: #64748b; line-height: 1; font-variant-numeric: tabular-nums; }
+.sp2-sumrow { font-size: 12px; line-height: 1.6; }
+.sp2-sumrow .sp2-arrow { margin-left: 4px; }
+.sp2-sumrow.used .sp2-arrow { color: #fbbf24; }
+.sp2-sumrow.free .sp2-arrow { color: #4ade80; }
+.mft-pop-sr { display: block !important; line-height: 1.55; }
+.mft-pop-sr .mft-pop-tgt { margin-left: 4px; }
+.mft-pop-sr.used .mft-pop-tgt { color: #fbbf24; }
+.mft-pop-sr.free .mft-pop-tgt { color: #4ade80; }
+body.saha-sun-mode .fr-tube, body.saha-sun-mode .sp2-fiber .sp2-cname { color: #0f172a; }
+body.saha-sun-mode .sp2-modlbl { color: #334155 !important; }
+/* Hər boru bir sətirdə 12 lif (planşet/kompüter); dar ekranda 6+6 */
+.sp2-fibers { grid-template-columns: repeat(12, minmax(0, 1fr)) !important; gap: 4px !important; }
+.sp2-fiber { padding: 4px 1px !important; min-width: 0; }
+.sp2-fiber .sp2-cname { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 9.5px; }
+@media (max-width: 700px) {
+    .sp2-fibers { grid-template-columns: repeat(6, minmax(0, 1fr)) !important; }
+}
