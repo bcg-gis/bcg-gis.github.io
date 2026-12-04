@@ -297,7 +297,12 @@ const api = (() => {
                 localStorage.setItem("bcg.exec.leads.v1", JSON.stringify([...lMap.values()]));
             }
             if (v.snapshot && typeof v.snapshot === "object") {
-                localStorage.setItem(DB_SNAPSHOT_KEY, JSON.stringify(v.snapshot));
+                // Buludda yüngül snapshot saxlanır (layihələrsiz) — lokal tam snapshot-un layihələri itməsin
+                let curSnap = null;
+                try { curSnap = JSON.parse(localStorage.getItem(DB_SNAPSHOT_KEY) || "null"); } catch {}
+                const merged = { ...(curSnap && typeof curSnap === "object" ? curSnap : {}), ...v.snapshot };
+                if (!Array.isArray(v.snapshot.projects) && Array.isArray(curSnap?.projects)) merged.projects = curSnap.projects;
+                localStorage.setItem(DB_SNAPSHOT_KEY, JSON.stringify(merged));
             }
             let curRole = "";
             try { curRole = JSON.parse(localStorage.getItem(LOCAL_SESSION_KEY) || "null")?.role || ""; } catch {}
@@ -405,6 +410,11 @@ const api = (() => {
             if (projectIds.length === 0 && Array.isArray(snapshot?.projects)) {
                 projectIds = snapshot.projects.map(p => p.id).filter(Boolean);
             }
+            // PERFORMANS: 3+ MB-lıq layihə snapshot-u buluda YAZILMIR (bütün tablar bu sətri oxuyur → baza yaddaşı/swap tükənirdi).
+            // Layihələr onsuz da projects/segments cədvəllərindən və get_shared_view-dan gəlir.
+            const slimSnapshot = snapshot && typeof snapshot === "object"
+                ? { materials: snapshot.materials || [], notes: snapshot.notes || [], users: snapshot.users || [] }
+                : null;
             const { error: upErr } = await client.from("share_links").upsert({
                 token: CLOUD_SYNC_TOKEN,
                 project_ids: projectIds,
@@ -421,7 +431,7 @@ const api = (() => {
                     deletedSegments,
                     deletedUsers,
                     customItems,
-                    snapshot,
+                    snapshot: slimSnapshot,
                     updatedAt: nowIso
                 }
             }, { onConflict: "token" });
@@ -1103,7 +1113,7 @@ const api = (() => {
                         }
                     }
                 } catch {}
-            }, 8000);
+            }, 60000); // Realtime (share_links) ani xəbər verir; bu yalnız ehtiyat yoxlamadır (əvvəl 8 san idi → bazanı boğurdu)
         },
 
         stopLiveSync() {

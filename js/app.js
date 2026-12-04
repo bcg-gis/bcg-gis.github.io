@@ -1841,19 +1841,33 @@ async function enterApp(user) {
         ? JSON.parse(JSON.stringify(fresh.projects.filter(p => p && !isPmoProjectObj(p))))
         : [];
 
+    const LAST_ROLE_KEY = "bcg.last_role.v1";
+    const roleEmailKey = String(user?.email || "").trim().toLowerCase();
     if (fresh && Array.isArray(fresh.projects)) {
         Object.assign(state, {
             ...fresh,
             projects: fresh.projects.filter(p => p && !isPmoProjectObj(p))
         });
+        // Baza yavaş/əlçatmaz olanda rol "Baxış"a düşməsin deyə son təsdiqlənmiş rolu yadda saxla
+        try {
+            const lr = JSON.parse(localStorage.getItem(LAST_ROLE_KEY) || "{}") || {};
+            if (roleEmailKey && fresh.role) { lr[roleEmailKey] = normalizeUserRole(fresh.role); localStorage.setItem(LAST_ROLE_KEY, JSON.stringify(lr)); }
+        } catch {}
     } else {
+        try {
+            const lr = JSON.parse(localStorage.getItem(LAST_ROLE_KEY) || "{}") || {};
+            const regUsers = JSON.parse(localStorage.getItem("bcg.admin.users.v1") || "[]");
+            const regMatch = Array.isArray(regUsers) ? regUsers.find(u => String(u?.email || "").trim().toLowerCase() === roleEmailKey) : null;
+            const fallbackRole = user?.role || lr[roleEmailKey] || regMatch?.role;
+            if (fallbackRole) state.role = fallbackRole;
+        } catch {}
         // Yalnız internet tamamilə yoxdursa: son saxlanmış qeyri-PMO məlumatla açılır
         const snap = readStore("bcg.db.snapshot.v1", null);
         if (snap && Array.isArray(snap.projects)) {
             state.projects = snap.projects.filter(p => p && !isPmoProjectObj(p));
             if (snap.materials) state.materials = snap.materials;
             if (snap.notes) state.notes = snap.notes;
-            state.role = user.role || snap.role || "viewer";
+            state.role = state.role && state.role !== "manager" ? state.role : (user.role || snap.role || "viewer");
         }
         if (api.configured) setTimeout(() => toast("⚠️ İnternet bağlantısı yoxdur — son saxlanmış məlumat göstərilir", true), 300);
     }

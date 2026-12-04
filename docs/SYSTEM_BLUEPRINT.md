@@ -8,7 +8,7 @@
 - **Ön tərəf (Frontend):** Saf HTML/CSS/Vanilla JS (heç bir Webpack/Vite/React build tələb etmir — fayllar birbaşa GitHub Pages üzərindən işləyir: `https://github.com/bcg-gis/bcg-gis.github.io.git`).
 - **Xəritə mühərriki:** MapLibre GL JS (raster altlıqlar: Google Hybrid `lyrs=y&hl=az`, Google Satellite `lyrs=s`, Google Street `lyrs=m`, ESRI Dark Gray `Canvas/World_Dark_Gray_Base`, Blank; maxZoom `21–23`).
 - **Arxa tərəf (Backend):** Supabase (PostgreSQL + RLS + Storage `field-photos` + Realtime + 2 Edge Function: `gps-vehicles`, `send-push`) + Google Sheets (PMO Excel canlı oxuma + gələcəkdə Nöqtə Təyini Apps Script).
-- **PWA & Keş:** [sw.js](sw.js) (`CACHE_NAME = "bcg-gis-pwa-v127"`, Web Push RFC 8291/8292 arxa plan bildirişləri). Hər JS/CSS dəyişikliyindən sonra [index.html](index.html)-də `?v=...` və [sw.js](sw.js)-də `CACHE_NAME` nömrəsi artırılmalıdır!
+- **PWA & Keş:** [sw.js](sw.js) (`CACHE_NAME = "bcg-gis-pwa-v128"`, Web Push RFC 8291/8292 arxa plan bildirişləri). Hər JS/CSS dəyişikliyindən sonra [index.html](index.html)-də `?v=...` və [sw.js](sw.js)-də `CACHE_NAME` nömrəsi artırılmalıdır!
 - **Canlıya çıxarış:** İstifadəçi [Sayti-Yenile-GitHub.cmd](Sayti-Yenile-GitHub.cmd) faylını işə salaraq (`git add -A && git commit && git push origin main`) saytı yeniləyir.
 
 ---

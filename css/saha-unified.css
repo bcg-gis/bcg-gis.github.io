@@ -2561,3 +2561,9 @@ body.rbac-preview #roleBadge {
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
+
+/* Qayda 1 + 4: Status-un "Layihələr panelini aç" düyməsi yalnız Status rejimində görünsün
+   (əvvəl Sahə/Optikçi/HOME-da ☰ düyməsinin üstünə düşürdü, əgər Status paneli bağlı qalmışdısa) */
+body:not([data-workspace-mode="status"]) .reopen-sidebar-btn {
+    display: none !important;
+}
