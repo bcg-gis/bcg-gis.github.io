@@ -71,8 +71,9 @@ Rəsmi rollar ([js/app.js](js/app.js) `window.BCG_RBAC` + [index.html](index.htm
 - **Nöqtə Təyini 51-material kataloqu ([js/survey-excel-catalog.js](js/survey-excel-catalog.js)):** 5 qrup (`fundament`, `elektrik`, `fo`, `boru`, `qazinti`), `−`/`+` stepper düymələri, `||SMAT||` packing, `Optik/Elektrik mənbə` sahələri çıxarılıb, Excel `Sheet2` CSV + KMZ ixracı var.
 
 ### C) Optikçi Rejimi ([js/saha-unified.js](js/saha-unified.js))
-- **Sol qovluq quruluşu (Üst HOME-tipli bar YOXDUR!):** Bütün bölmələr sol panelin (`#sahaSide`) içində açılıb-bağlanan qovluqlardır və **hər qovluqda xəritə checkbox-u (`☑`)** var (eyni anda 2–3 qovluğu yandırıb-söndürmək olur):
-  - `📍 RM nişanı` | `📋 Tapşırıqlarım` | `🛠️ Təmir-Bərpa (Optik)` | `🟠 FO Çəkildi (Mufta vur!)` | `🔴 Aktiv Qəzalar (FO gözləyir)` | `⏳ İcrada olan muftalar` (`Layihə → FO-12/24/48`) | `✅ İcra olunan muftalar` | `🚨 Qəza (Arxiv)`.
+- **HOME tipli ÜST TAB ZOLAĞI (`#opticTopBar`, 2026-12-04 Turan bəyin qərarı ilə — əvvəlki "sol qovluq, üst bar yoxdur" qaydasını əvəz edir):** Bölmələr yuxarıda tab kimidir; **aktiv tab = xəritədə görünür + altdakı siyahı panelində (`#sahaSide`, drawer) açılır**, eyni anda 2–3 tab seçmək olar (`store.opticVis`):
+  - `☰` (siyahı paneli) | `📍 RM nişanı` | `Tapşırıq` | `Təmir-Bərpa` | `FO Çəkildi` | `Aktiv Qəza` | `İcrada mufta` (`Layihə → FO-12/24/48`) | `İcra olunan` | `Arxiv` (default sönülü) | `🔍` `☀️` `🔔` `🔄`.
+  - Sağda xəritə düymələri üçün 58px boş qalır; dar ekranda zolaq üfüqi sürüşür.
 - **2 Mərhələli Qəza:** `🔴 Qəza` → sahə FO çəkəndə `🟠 FO çəkildi` → optikçi muftanı vuranda `🟢 Hazırdır` (+ avtomatik `✅ İcra olunan muftalar`-a düşür + HOME-da `ahGreenBlink` yaşıl bildiriş).
 
 ### D) HOME (Ofis / Admin)
@@ -90,3 +91,14 @@ Rəsmi rollar ([js/app.js](js/app.js) `window.BCG_RBAC` + [index.html](index.htm
 - `pullSupabaseFieldData()` signature fərqi yoxdursa DOM-u yeniləmir və `draggingVert` / `editingSurveyId` / `editingInventoryProjId` zamanı sürüşdürülən obyekti geri qaytarmır.
 - **Edge Functions ([supabase/functions](supabase/functions)):** `gps-vehicles` (`baku.gps.az` API v3 `{ vehiclesIds }`) və `send-push` (Web Push RFC 8291/8292) — **Verify JWT = OFF**.
 - **Tam texniki detallar:** Bax [docs/SYSTEM_BLUEPRINT.md](docs/SYSTEM_BLUEPRINT.md).
+
+---
+
+## 7. ⏳ GÖZLƏYƏN İŞLƏR (Turan bəyin qərarı ilə dayandırılıb — 2026-12-04)
+- **RLS sərtləşdirməsi ([docs/security-hardening.sql](docs/security-hardening.sql) ADDIM 2) HƏLƏ İŞƏ SALINMAYIB.** Səbəb: reyestrdəki 4 istifadəçinin (`elmir@`, `salam@`, `Seadet@`, `Turan@bcg.az`) Supabase Auth hesabı yoxdur — onlar anonim (lokal ehtiyat) girişlə işləyir. ADDIM 2 indi işə salınsa, dördü də bazaya çıxışı itirər.
+  - Lazım olan: Supabase → Authentication → Users → **Add user** (yeni parol + ✅ Auto Confirm) → Admin Panelində eyni yeni parolla yenidən saxla → ADDIM 0 hamısı `true` → ADDIM 2.
+  - Auth-da reyestrdə olmayan `user@bcg.az` hesabı var — yoxlanmalı/silinməli.
+  - Köhnə parollar açıq olub — Auth hesabları yaradılarkən hamısı dəyişdirilməli.
+- **Bazada test qalıqları:** Dağıstandakı 6 qəza (`elmir`, 2026-12-02), sərhəddən kənar 3 `map_ok` nöqtə, "jghj" layihəsi.
+- **Performans:** `get_shared_view` hər girişdə ~3.5 MB (seqment koordinatları) — yüngülləşdirilməli.
+- **Digər:** `sw.js` oflayn keş yazmır; Status KMZ importu və `tools.js` sərhəd yoxlaması etmir; Sahə/Optikçi/HOME EN/RU tərcüməsi yoxdur; Nöqtə Təyini tabında İcra obyektləri görünür (qəsdəndirmi — soruşulmalı).

@@ -2597,3 +2597,76 @@ body:not([data-workspace-mode="status"]) .reopen-sidebar-btn {
         display: none !important;
     }
 }
+
+/* ============================================================================
+   OPTİKÇİ: HOME tipli ÜST TAB ZOLAĞI (Turan bəyin qərarı, 2026-12-04)
+   - Qovluqlar yuxarıda tab kimi; aktiv tab = xəritədə görünür + aşağıdakı siyahıda açılır
+   - Sağda xəritə düymələri üçün 58px boş qalır (Qayda 1); dar ekranda üfüqi sürüşür
+   ============================================================================ */
+.optic-top {
+    display: none;
+    position: fixed;
+    top: var(--appbar-h, 52px);
+    left: 0;
+    right: 58px;
+    z-index: 690;
+    pointer-events: none;
+}
+body[data-user-role="optic"][data-workspace-mode="field"] .optic-top { display: flex; }
+.optic-top .optic-tabs {
+    pointer-events: auto;
+    flex-wrap: nowrap !important;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    max-width: 100%;
+    border-radius: 0 0 12px 0;
+    background: rgba(11, 16, 28, 0.96);
+    border: 1px solid var(--imp-line-hi, rgba(148,163,184,0.22));
+    border-left: none;
+    border-top: none;
+    gap: 4px;
+    padding: 5px 8px;
+}
+.optic-top .optic-tabs::-webkit-scrollbar { display: none; }
+.optic-tabs .ah-tab { flex: none; height: 33px; }
+.optic-tabs .optic-tool { padding: 0 10px; }
+.optic-tabs .optic-tab { border-left: 3px solid var(--opt-col, #3b82f6); }
+.optic-tabs .optic-tab:not(.active) { opacity: 0.72; }
+.optic-tabs .optic-tab:not(.active):hover { opacity: 1; }
+.optic-tabs .optic-tab.active {
+    background: color-mix(in srgb, var(--opt-col, #3b82f6) 26%, #0b101c) !important;
+    border-color: var(--opt-col, #3b82f6) !important;
+    color: #fff !important;
+    box-shadow: none !important;
+}
+.optic-tabs .ah-cnt { font-variant-numeric: tabular-nums; }
+.optic-rm-pill {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    height: 33px;
+    padding: 0 10px;
+    border-radius: 8px;
+    background: rgba(37, 99, 235, 0.16);
+    border: 1px solid rgba(59, 130, 246, 0.35);
+    color: #93c5fd;
+    font-size: 11.5px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+/* Siyahı paneli tab zolağının ALTINDA (HOME drawer kimi); köhnə üst düymələr və sol "☰" zolağa köçüb */
+body[data-user-role="optic"][data-workspace-mode="field"] .saha-side {
+    top: calc(var(--appbar-h, 52px) + 46px) !important;
+}
+body[data-user-role="optic"] .saha-side-top,
+body[data-user-role="optic"] #sahaSideToggle {
+    display: none !important;
+}
+/* Bölmə başlıqlarındakı ☑ artıq lazım deyil — xəritə görünüşünü yuxarıdakı tab idarə edir */
+body[data-user-role="optic"] #sahaTreeWrap input[data-opt-vis] { display: none !important; }
+/* Günəş rejimi pariteti */
+body.saha-sun-mode .optic-top .optic-tabs { background: #ffffff; border-color: #cbd5e1; }
+body.saha-sun-mode .optic-tabs .ah-tab { background: #f8fafc; color: #0f172a; border-color: #cbd5e1; }
+body.saha-sun-mode .optic-tabs .optic-tab.active { background: color-mix(in srgb, var(--opt-col, #3b82f6) 18%, #ffffff) !important; color: #0f172a !important; }
+body.saha-sun-mode .optic-rm-pill { background: #eff6ff; color: #1d4ed8; border-color: #93c5fd; }

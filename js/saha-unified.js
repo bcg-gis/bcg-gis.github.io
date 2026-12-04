@@ -1719,6 +1719,50 @@
         });
     }
 
+    /* OPTİKÇİ ÜST TAB ZOLAĞI (HOME kimi): tab = qovluq; klik → xəritədə göstər/gizlət + aşağı siyahıda aç/bağla */
+    function renderOpticTopBar(tabs, isTabOn, rmBadgeText) {
+        let bar = document.getElementById("opticTopBar");
+        if (!bar) {
+            bar = document.createElement("div");
+            bar.id = "opticTopBar";
+            bar.className = "optic-top";
+            bar.innerHTML = `<div class="ah-tabs optic-tabs" id="opticTabs"></div>`;
+            document.body.appendChild(bar);
+            bar.addEventListener("click", e => {
+                const tool = e.target.closest("[data-opt-tool]");
+                if (tool) {
+                    const t = tool.dataset.optTool;
+                    if (t === "drawer") setSahaSideClosed(!document.body.classList.contains("saha-side-closed"));
+                    else document.getElementById(t)?.click();
+                    return;
+                }
+                const tab = e.target.closest("[data-opt-tab]");
+                if (!tab) return;
+                const k = tab.dataset.optTab;
+                store.opticVis = store.opticVis || {};
+                store.opticOpen = store.opticOpen || {};
+                const on = k === "archive" ? store.opticVis.archive === true : store.opticVis[k] !== false;
+                store.opticVis[k] = !on;
+                if (!on) {
+                    if (k === "archive") store.opticOpen.fault = true; else store.opticOpen[k] = true;
+                    setSahaSideClosed(false);
+                }
+                saveStore(); renderLeftTree(); refreshMap();
+            });
+        }
+        const pushBtn = document.getElementById("sahaOpticPushBtn");
+        const tabsEl = bar.querySelector("#opticTabs");
+        tabsEl.innerHTML = `
+            <button class="ah-tab optic-tool" data-opt-tool="drawer" title="Siyahı panelini aç / bağla"><i class="fa-solid fa-bars"></i></button>
+            ${rmBadgeText ? `<span class="optic-rm-pill" title="RM filtri">${esc(rmBadgeText)}</span>` : ""}
+            ${tabs.map(t => `<button class="ah-tab optic-tab ${isTabOn(t.k) ? "active" : ""}" data-opt-tab="${t.k}" style="--opt-col:${t.col}" aria-pressed="${isTabOn(t.k)}">
+                <i class="fa-solid ${t.icon}"></i> ${t.lbl} <span class="ah-cnt">${t.cnt}</span></button>`).join("")}
+            <button class="ah-tab optic-tool" data-opt-tool="sahaSearchBtn" title="Axtarış (Ctrl+K)"><i class="fa-solid fa-magnifying-glass"></i></button>
+            <button class="ah-tab optic-tool" data-opt-tool="sahaSunModeBtn" title="Günəş / Tünd tema"><i class="fa-solid fa-sun"></i></button>
+            ${pushBtn && !pushBtn.hidden ? `<button class="ah-tab optic-tool" data-opt-tool="sahaOpticPushBtn" title="FO çəkildi bildirişini aktivləşdir"><i class="fa-solid fa-bell"></i></button>` : ""}
+            <button class="ah-tab optic-tool" data-opt-tool="sahaManualRefreshBtn" title="Bazadan canlı yenilə"><i class="fa-solid fa-arrows-rotate"></i></button>`;
+    }
+
     function renderLeftTree() {
         const wrap = document.getElementById("sahaTreeWrap");
         if (!wrap) return;
@@ -1727,7 +1771,7 @@
         if (rbac().getRole() === "optic") {
             store.opticOpen = store.opticOpen || { waiting: true, done: true, fault: false, repairs: true, foReady: true, redActive: true, nodes: {} };
             store.opticOpen.nodes = store.opticOpen.nodes || {};
-            store.opticVis = store.opticVis || { waiting: true, done: true, foReady: true, redActive: true, repairs: true, tasks: true };
+            store.opticVis = store.opticVis || { waiting: true, done: true, foReady: true, redActive: true, repairs: true, tasks: true, archive: false };
             const ov = store.opticVis;
             const rmBadgeText = window.BCG_OPTIC_RM ? window.BCG_OPTIC_RM.getUserRmLabel(rbac().getUserName(), rbac().getUserEmail()) : "";
             const allMuftas = store.items
@@ -1747,7 +1791,7 @@
 
             const foReadyOpen = store.opticOpen.foReady !== false;
             const redActiveOpen = store.opticOpen.redActive !== false;
-            const foReadyHtml = (foReadyFaults.length ? `
+            const foReadyHtml = (`
                 <div style="margin-bottom:6px">
                     <div class="saha-node saha-node-proj active-proj" data-opt-toggle="foReady" style="border-left-color:#f59e0b;background:rgba(245,158,11,0.22)">
                         <span class="saha-caret">${foReadyOpen ? "▾" : "▸"}</span>
@@ -1761,8 +1805,9 @@
                             <span style="color:#fbbf24">🟠</span>
                             <span class="saha-node-lbl">${esc(f.tsh_no || "Qəza")} · FO hazırdır</span>
                             <span class="saha-sub-metric" style="color:#4ade80">Vur</span>
-                        </div>`).join("")}</div>` : ""}
-                </div>` : "") + (redActiveFaults.length ? `
+                        </div>`).join("") || `<div class="saha-tree-empty" style="padding:8px 10px">FO çəkilmiş qəza yoxdur.</div>`}</div>` : ""}
+                </div>`);
+            const redActiveHtml = (`
                 <div style="margin-bottom:6px">
                     <div class="saha-node saha-node-proj active-proj" data-opt-toggle="redActive" style="border-left-color:#ef4444;background:rgba(239,68,68,0.18)">
                         <span class="saha-caret">${redActiveOpen ? "▾" : "▸"}</span>
@@ -1776,8 +1821,8 @@
                             <span style="color:#f87171">🔴</span>
                             <span class="saha-node-lbl">${esc(f.tsh_no || "Qəza")} · FO gözləyir</span>
                             <span class="saha-sub-metric" style="color:#f87171">Bax</span>
-                        </div>`).join("")}</div>` : ""}
-                </div>` : "");
+                        </div>`).join("") || `<div class="saha-tree-empty" style="padding:8px 10px">Aktiv qəza yoxdur.</div>`}</div>` : ""}
+                </div>`);
 
             const waitTree = store.opticOpen.waiting !== false ? buildMuftaTreeHtml(waitingMuftas, "waiting", store.opticOpen.nodes) : "";
             const doneTree = store.opticOpen.done !== false ? buildMuftaTreeHtml(doneMuftas, "done", store.opticOpen.nodes) : "";
@@ -1816,11 +1861,12 @@
                     }).join("")}</div>` : ""}
                 </div>`;
 
-            wrap.innerHTML = `
-                ${rmBadgeText ? `<div style="margin-bottom:6px;padding:5px 8px;border-radius:7px;background:rgba(37,99,235,0.16);border:1px solid rgba(59,130,246,0.35);font-size:11px;font-weight:700;color:#93c5fd;display:flex;align-items:center;justify-content:space-between"><span>${esc(rmBadgeText)}</span><small style="color:#94a3b8;font-weight:600">RM filtri</small></div>` : ""}
-                ${renderMyTasksSidebarBlock("optic")}
-                ${opticRepairsHtml}
-                ${foReadyHtml}
+            const opticSections = {
+                tasks: renderMyTasksSidebarBlock("optic"),
+                repairs: opticRepairsHtml,
+                foReady: foReadyHtml,
+                redActive: redActiveHtml,
+                waiting: `
                 <div>
                     <div class="saha-node saha-node-proj active-proj" data-opt-toggle="waiting" style="border-left-color:#f59e0b">
                         <span class="saha-caret">${store.opticOpen.waiting !== false ? "▾" : "▸"}</span>
@@ -1830,7 +1876,8 @@
                         <span class="saha-sub-metric">${waitingMuftas.length}</span>
                     </div>
                     ${waitTree}
-                </div>
+                </div>`,
+                done: `
                 <div style="margin-top:6px">
                     <div class="saha-node saha-node-proj" data-opt-toggle="done" style="border-left-color:#22c55e">
                         <span class="saha-caret">${store.opticOpen.done !== false ? "▾" : "▸"}</span>
@@ -1840,7 +1887,8 @@
                         <span class="saha-sub-metric">${doneMuftas.length}</span>
                     </div>
                     ${doneTree}
-                </div>
+                </div>`,
+                archive: `
                 <div style="margin-top:6px">
                     <div class="saha-node saha-node-proj" data-opt-toggle="fault" style="border-left-color:#ef4444">
                         <span class="saha-caret">${store.opticOpen.fault === true ? "▾" : "▸"}</span>
@@ -1850,7 +1898,22 @@
                         <span class="saha-sub-metric">${faults.length}</span>
                     </div>
                     ${faultRows}
-                </div>`;
+                </div>`
+            };
+            // HOME tipli ÜST TAB ZOLAĞI: aktiv tab = xəritədə görünür + aşağıdakı siyahıda açılır (2-3 tab eyni anda)
+            const OPTIC_TABS = [
+                { k: "tasks", icon: "fa-list-check", lbl: "Tapşırıq", cnt: getMyTasks("optic").length, col: "#3b82f6" },
+                { k: "repairs", icon: "fa-screwdriver-wrench", lbl: "Təmir-Bərpa", cnt: opticRepairs.length, col: "#a855f7" },
+                { k: "foReady", icon: "fa-bolt", lbl: "FO Çəkildi", cnt: foReadyFaults.length, col: "#f59e0b" },
+                { k: "redActive", icon: "fa-triangle-exclamation", lbl: "Aktiv Qəza", cnt: redActiveFaults.length, col: "#ef4444" },
+                { k: "waiting", icon: "fa-hourglass-half", lbl: "İcrada mufta", cnt: waitingMuftas.length, col: "#f59e0b" },
+                { k: "done", icon: "fa-circle-check", lbl: "İcra olunan", cnt: doneMuftas.length, col: "#22c55e" },
+                { k: "archive", icon: "fa-box-archive", lbl: "Arxiv", cnt: faults.length, col: "#94a3b8" }
+            ];
+            const isTabOn = k => (k === "archive" ? ov.archive === true : ov[k] !== false);
+            renderOpticTopBar(OPTIC_TABS, isTabOn, rmBadgeText);
+            const activeSections = OPTIC_TABS.filter(t => isTabOn(t.k)).map(t => opticSections[t.k]).join("");
+            wrap.innerHTML = activeSections || `<div class="saha-tree-empty" style="padding:10px">Yuxarıdan bölmə seçin (eyni anda 2-3 bölmə açmaq olar).</div>`;
 
             wrap.querySelectorAll("[data-opt-vis]").forEach(cb => cb.onchange = e => {
                 e.stopPropagation();
@@ -6915,9 +6978,9 @@
     }
 
     /* --- #13 İŞ TAPŞIRIĞI VER (TASK DISPATCH) --- */
-    function renderMyTasksSidebarBlock(roleKey) {
+    function getMyTasks(roleKey) {
         const myEmail = (rbac().getUserEmail() || "").toLowerCase();
-        const myTasks = (store.tasks || []).filter(t => {
+        return (store.tasks || []).filter(t => {
             if (!t || t.status === "done" || t.target_role === "repair") return false;
             if (t.assignee_email && t.assignee_email.toLowerCase() === myEmail) return true;
             if (t.target_role !== roleKey) return false;
@@ -6926,6 +6989,10 @@
             }
             return true;
         });
+    }
+
+    function renderMyTasksSidebarBlock(roleKey) {
+        const myTasks = getMyTasks(roleKey);
         const isOpt = roleKey === "optic";
         if (!myTasks.length && !isOpt) return "";
         const tOpen = !isOpt || store.opticOpen?.tasks !== false;
