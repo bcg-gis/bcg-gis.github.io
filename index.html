@@ -24,7 +24,7 @@
     <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" integrity="sha384-MinO0mNliZ3vwppuPOUnGa+iq619pfMhLVUXfC4LHwSCvF9H+6P/KO4Q7qBOYV5V" crossorigin="anonymous">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" integrity="sha384-iw3OoTErCYJJB9mCa8LNS2hbsQ7M3C0EpIsO/H5+EGAkPGc6rk+V8i04oW/K5xq0" crossorigin="anonymous">
     <link rel="stylesheet" href="css/styles.css?v=20261202f">
-    <link rel="stylesheet" href="css/saha-unified.css?v=20261203p">
+    <link rel="stylesheet" href="css/saha-unified.css?v=20261204a">
 </head>
 <body>
 
@@ -898,38 +898,91 @@
             </div>
             <div class="guide-list guide-field-list">
                 <div class="guide-item">
-                    <span class="guide-ico" style="--g-tone:#fbbf24"><i class="fa-solid fa-folder-tree"></i></span>
+                    <span class="guide-ico" style="--g-tone:#fbbf24"><i class="fa-solid fa-folder-plus"></i></span>
                     <div>
-                        <strong>Layihə, Rayon, Nöqtə &amp; Alt-qovluqlar (☰)</strong>
-                        <p>Sol paneldən icrada olan <b>Layihə → Rayon → Nöqtə</b> seçin (və ya <span class="guide-kbd">+</span> ilə yeni cari tapşırıq yaradın). <b>🎯 GPS</b> sizi ən yaxın nöqtəyə aparır; xəritəyə toxunanda panel avtomatik bağlanır.</p>
+                        <strong>1) İcra &amp; 2) Nöqtə Təyini + Yeni Qovluq</strong>
+                        <p>Sol paneldən <b>Layihə → Rayon → Nöqtə</b> seçin və ya layihə sətrindəki <span class="guide-kbd">📁+</span> düyməsi ilə yeni iş qovluğu yaradın. Eyni layihədə işləyən bütün mühəndislərin nöqtələri bazada avtomatik bir layihə altında toplanır.</p>
                     </div>
                 </div>
                 <div class="guide-item">
                     <span class="guide-ico" style="--g-tone:#ef4444"><i class="fa-solid fa-location-dot"></i></span>
                     <div>
-                        <strong>Nöqtə, Xətt və Poliqon əlavə et (+📍)</strong>
-                        <p>Qırmızı pin-i dəqiq yerə gətirin, aşağıdan materialı seçin (<b>BCG</b> = ağ içi boş, <b>Başqa</b> = qara içi dolu; xətlər: <b>FO 12/24/48</b>, <b>Qazıntı</b>, <b>Gizli keçid</b>, <b>Elektrik</b>, <b>Mis</b> və ya <span class="guide-kbd">+ Yeni</span>). Xətt/Poliqonda <span class="guide-kbd">+</span> əlavə edir, <span class="guide-kbd">−</span> geri çəkir.</p>
+                        <strong>1 Kliklə Sürətli Nöqtə &amp; Xətt Çəkmə (+📍)</strong>
+                        <p><b>İcra</b> rejimində aşağıdakı dirək/quyu düyməsinə toxunan kimi nöqtə dərhal mərkəzə düşür (əlavə OK lazım deyil). <b>Nöqtə Təyinində</b> <span class="guide-kbd">+</span> basanda <b>sol tərəfdə</b> 1-klik nöqtə paneli açılır; xətti bitirib <b>OK</b> basanda <b>sağ tərəfdə</b> Excel material seçimi açılır.</p>
                     </div>
                 </div>
                 <div class="guide-item">
                     <span class="guide-ico" style="--g-tone:#22c55e"><i class="fa-solid fa-up-down-left-right"></i></span>
                     <div>
-                        <strong>Sürüşdürmə (Edit) &amp; Geri al (↩)</strong>
-                        <p>Xəritədə istənilən nöqtəyə toxunanda sürüşdürmə dərhal aktiv olur — yaşıl tutacağı tutub yerini dəyişin. Səhvən silsəniz <b>↩ Geri al</b> oxu ilə dərhal bərpa edin.</p>
+                        <strong>Sürüşdürmə (Edit), Geri al (↩) &amp; RM Sərhəd Kilidi</strong>
+                        <p>Nöqtəyə toxunub yaşıl tutacağı sürüşdürərək yerini düzəldin; səhvən silsəniz <b>↩</b> ilə geri qaytarın. Azərbaycan / RM sərhədindən kənarda nöqtə qoymaq və ya sürüşdürmək avtomatik bloklanır.</p>
                     </div>
                 </div>
                 <div class="guide-item">
                     <span class="guide-ico" style="--g-tone:#38bdf8"><i class="fa-solid fa-magnifying-glass-location"></i></span>
                     <div>
-                        <strong>Koordinat Kopyalama &amp; Konum Tapma</strong>
-                        <p>Aşağı koordinat zolağında <span class="guide-kbd">📋</span> mərkəz koordinatını kopyalayır, axtarış xanasına koordinat yazıb <span class="guide-kbd">🔍</span> basanda xəritə birbaşa ora gedir.</p>
+                        <strong>Koordinat (Solda) &amp; OK/Cancel (Sağda)</strong>
+                        <p>Alt paneldə sol tərəfdən koordinatı kopyalayın və ya axtarıb birbaşa ünvana gedin; sağ tərəfdən <span class="guide-kbd">Cancel</span>, <span class="guide-kbd">−</span>, <span class="guide-kbd">+</span> və <span class="guide-kbd">OK</span> ilə idarə edin. Açıq havada <b>☀️ Günəş rejimi</b>-ni yandırın.</p>
                     </div>
                 </div>
                 <div class="guide-item">
-                    <span class="guide-ico" style="--g-tone:#a855f7"><i class="fa-solid fa-file-zipper"></i></span>
+                    <span class="guide-ico" style="--g-tone:#a855f7"><i class="fa-solid fa-cloud-arrow-up"></i></span>
                     <div>
-                        <strong>Hazır KMZ İxrac / İdxal &amp; Göndər</strong>
-                        <p>Sol panelin aşağısından bütün layihələri və ya tək layihəni adi <b>.kmz</b> kimi yükləyin, <b>KMZ İdxal</b> ilə xəritəyə əlavə edin və <b>Göndər</b> ilə sahə qeydini/fotonu jurnala yollayın.</p>
+                        <strong>Bazaya Göndər, İcazə Tələbi &amp; KMZ</strong>
+                        <p>İş bitəndə <b>Bazaya göndər</b> (və ya <b>Nöqtə təyinini bazaya göndər</b> — 51 material cədvəli ilə) basın. Qazıntı / dirək icazəsi üçün <b>🚧 İcazə tələbi</b> birbaşa ofisə (HOME) bildiriş göndərir.</p>
+                    </div>
+                </div>
+            </div>
+            <div class="guide-list guide-optic-list">
+                <div class="guide-item">
+                    <span class="guide-ico" style="--g-tone:#38bdf8"><i class="fa-solid fa-map-pin"></i></span>
+                    <div>
+                        <strong>Avtomatik RM Filtri</strong>
+                        <p>Xəritədə və sol paneldə yalnız sizin <b>RM bölgənizə</b> düşən gözləyən muftalar, aktiv qəzalar, optik təmir-bərpa nöqtələri və tapşırıqlar görünür (Ümumi optikçilər bütün RM-ləri görür).</p>
+                    </div>
+                </div>
+                <div class="guide-item">
+                    <span class="guide-ico" style="--g-tone:#f59e0b"><i class="fa-solid fa-plug"></i></span>
+                    <div>
+                        <strong>Gözləyən Muftalar &amp; Svarka Cədvəli</strong>
+                        <p><b>⏳ İcrada olan muftalar</b> üzərinə klikləyib svarka məlumatını və fotonu əlavə edərək təhvil verin — dərhal <b>✅ İcra olunan muftalar</b> qovluğuna keçir.</p>
+                    </div>
+                </div>
+                <div class="guide-item">
+                    <span class="guide-ico" style="--g-tone:#ef4444"><i class="fa-solid fa-triangle-exclamation"></i></span>
+                    <div>
+                        <strong>2 Mərhələli Qəza &amp; Təmir-Bərpa</strong>
+                        <p><b>🔴 Qəza bildir</b> → sahə kabeli çəkəndə <b>🟠 FO çəkildi</b> bildirişi gəlir → muftanı vurub <b>🟢 Hazırdır</b> edin. Bənövşəyi <b>🛠️ Təmir-Bərpa</b> nöqtələri gündəlik optik problemləri göstərir.</p>
+                    </div>
+                </div>
+            </div>
+            <div class="guide-list guide-home-list">
+                <div class="guide-item">
+                    <span class="guide-ico" style="--g-tone:#22c55e"><i class="fa-solid fa-database"></i></span>
+                    <div>
+                        <strong>Baza (Ümumi Muftalar, FO Xətlər &amp; Layihələr)</strong>
+                        <p>Yuxarıda <b>Ümumi Muftalar</b> və <b>Ümumi FO Xətlər</b>, aşağıda ərazidən gələn layihələr yerləşir. Hər qovluğun checkbox-u var, layihələri <span class="guide-kbd">⋮⋮</span> ilə dartıb sıralamaq və <span class="guide-kbd">🗑️</span> ilə silmək olur. Uzaqlaşdıranda nöqtələr klasterə yığılır.</p>
+                    </div>
+                </div>
+                <div class="guide-item">
+                    <span class="guide-ico" style="--g-tone:#fbbf24"><i class="fa-solid fa-clipboard-check"></i></span>
+                    <div>
+                        <strong>Təsdiq &amp; Nöqtə Təyini</strong>
+                        <p><b>Təsdiq</b> bölməsində sahədən gələn işlərə əvvəlcə <b>📍 Xəritədə Bax</b> ilə baxıb sonra <b>Təsdiqlə</b> edə bilərsiniz. <b>Nöqtə Təyini</b> 51-material Excel cədvəli, CSV və KMZ ixracı ilə işləyir.</p>
+                    </div>
+                </div>
+                <div class="guide-item">
+                    <span class="guide-ico" style="--g-tone:#ef4444"><i class="fa-solid fa-screwdriver-wrench"></i></span>
+                    <div>
+                        <strong>Qəza, Təmir-Bərpa, Tapşırıq &amp; İcazə</strong>
+                        <p>Yuxarı paneldə <b>Tapşırıq</b>, <b>İcazə</b> və <b>Təmir-Bərpa</b> (bənövşəyi/çəhrayı — qəzadan ayrı) açılıb-bağlanan paneldən müstəqildir; açanda əvvəl siyahı, altda <span class="guide-kbd">+</span> düyməsi çıxır.</p>
+                    </div>
+                </div>
+                <div class="guide-item">
+                    <span class="guide-ico" style="--g-tone:#38bdf8"><i class="fa-solid fa-car-side"></i></span>
+                    <div>
+                        <strong>Canlı Maşınlar (GPS) &amp; Qlobal Axtarış</strong>
+                        <p><b>🚗 Maşınlar</b> canlı GPS mövqeyini klasterlərlə göstərir (sönülü olanda 0 yük). <span class="guide-kbd">Ctrl+K</span> ilə bütün layihə, mufta və nöqtələrdə ani axtarış edin.</p>
                     </div>
                 </div>
             </div>
@@ -955,9 +1008,9 @@
     <script src="js/i18n.js?v=20261201u"></script>
     <script src="js/app.js?v=20261202e"></script>
     <script src="js/tools.js?v=20261201x"></script>
-    <script src="js/az-border.js?v=20261202a"></script>
+    <script src="js/az-border.js?v=20261203s"></script>
     <script src="js/gps-vehicles.js?v=20261203g"></script>
     <script src="js/survey-excel-catalog.js?v=20261203k"></script>
-    <script src="js/saha-unified.js?v=20261203r"></script>
+    <script src="js/saha-unified.js?v=20261204a"></script>
 </body>
 </html>

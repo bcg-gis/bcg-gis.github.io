@@ -2370,3 +2370,79 @@ body.saha-sun-mode .baza-sec-hdr {
     border-bottom-color: #cbd5e1 !important;
 }
 body.saha-sun-mode .baza-drag-grip { color: #64748b !important; }
+
+/* 9) Nöqtə Təyini & Sahə: Sol / Sağ Kənar Siyirmə Modalları (Qızıl Qayda: xəritə mərkəzi açıq qalır!) */
+.saha-modal-bg.dock-right,
+.saha-modal-bg.dock-left {
+    background: transparent !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    pointer-events: none;
+    padding: 58px 10px 104px;
+    align-items: stretch;
+}
+.saha-modal-bg.dock-right { justify-content: flex-end; }
+.saha-modal-bg.dock-left  { justify-content: flex-start; }
+.saha-modal-bg.dock-right .saha-modal-card,
+.saha-modal-bg.dock-left  .saha-modal-card {
+    pointer-events: auto;
+    width: min(350px, 84vw) !important;
+    max-height: 100% !important;
+    height: auto;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+.saha-modal-bg.dock-right .saha-modal-body,
+.saha-modal-bg.dock-left  .saha-modal-body {
+    flex: 1;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+.saha-modal-bg.dock-left .sv-lp-wrap,
+.saha-modal-bg.dock-right .sv-lp-wrap {
+    max-height: none !important;
+    overflow: visible !important;
+}
+.sv-quick-pt-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 9px;
+    border-radius: 7px;
+    border: 1px solid var(--imp-line-hi, rgba(148,163,184,0.28));
+    background: rgba(255,255,255,0.05);
+    color: #e2e8f0;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    text-align: left;
+    transition: background 120ms ease, border-color 120ms ease;
+}
+.sv-quick-pt-btn:hover {
+    background: rgba(8, 145, 178, 0.28);
+    border-color: #22d3ee;
+    color: #fff;
+}
+.sv-quick-pt-btn:active { transform: scale(0.97); }
+body.saha-sun-mode .sv-quick-pt-btn {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    border-color: #94a3b8 !important;
+}
+body.saha-sun-mode .sv-quick-pt-btn:hover {
+    background: #e0f2fe !important;
+    border-color: #0284c7 !important;
+}
+
+/* Məlumat (ℹ️) bələdçisi: rejimə görə (Status | Sahə | Optikçi | HOME) */
+.guide-home-list,
+.guide-optic-list { display: none; }
+body[data-workspace-mode="admin_home"] .guide-status-list,
+body[data-workspace-mode="admin_home"] .guide-field-list,
+body[data-workspace-mode="admin_home"] .guide-optic-list { display: none !important; }
+body[data-workspace-mode="admin_home"] .guide-home-list { display: flex !important; }
+body[data-user-role="optic"] .guide-status-list,
+body[data-user-role="optic"] .guide-field-list,
+body[data-user-role="optic"] .guide-home-list { display: none !important; }
+body[data-user-role="optic"] .guide-optic-list { display: flex !important; }

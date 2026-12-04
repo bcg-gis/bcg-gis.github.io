@@ -58,7 +58,8 @@
         const out = [];
         const feats = Array.isArray(gj?.features) ? gj.features : [];
         feats.forEach(f => {
-            const name = String(f?.properties?.Name || f?.properties?.name || "RM").trim();
+            let name = String(f?.properties?.Name || f?.properties?.name || "RM").trim();
+            if (/^aran\b/i.test(name)) name = "Cənub RM";
             const g = f?.geometry;
             if (!g) return;
             const addRing = arr => {
@@ -131,11 +132,81 @@
 
     loadBorders();
 
+    /* ========================================================================
+       OPTİKÇİ RM MARŞRUTU (Turan bəyin rəsmi bölgüsü)
+       ======================================================================== */
+    function normAz(s) {
+        return String(s || "")
+            .toLowerCase()
+            .replace(/ə/g, "e").replace(/ğ/g, "g").replace(/ş/g, "s")
+            .replace(/ç/g, "c").replace(/ö/g, "o").replace(/ü/g, "u")
+            .replace(/ı/g, "i").replace(/İ/g, "i")
+            .replace(/[^a-z0-9]+/g, " ").trim();
+    }
+
+    const OPTIC_ROSTER = [
+        { name: "Rəhim Ağamirzəyev",  tokens: ["rehim", "rahim", "agamirzeyev"],        rms: null }, // Ümumi
+        { name: "Elizamin Həbillahov", tokens: ["elizamin", "alizamin", "hebillahov", "habillahov"], rms: null }, // Ümumi
+        { name: "Elmir Bayramov",     tokens: ["elmir", "bayramov"],                    rms: ["Bakı RM1", "Bakı RM2"] },
+        { name: "Teymur Hüseynov",    tokens: ["teymur", "huseynov"],                   rms: ["Bakı RM1", "Bakı RM2"] },
+        { name: "Şakir Muxtarov",     tokens: ["sakir", "shakir", "muxtarov", "mukhtarov"], rms: ["Qərb RM"] },
+        { name: "Turan Məmmədov",     tokens: ["turan memmedov", "turan mammadov", "memmedov"], rms: ["Şimal Qərb RM"] },
+        { name: "Emil Bağırov",       tokens: ["emil", "bagirov"],                      rms: ["Şimal RM"] },
+        { name: "İsmayıl Ağamalıyev", tokens: ["ismayil", "ismail", "agamaliyev"],      rms: ["Cənub RM"] },
+        { name: "Nicat",              tokens: ["nicat", "nijat"],                       rms: ["Qarabağ RM"] },
+        { name: "Xəyyam",             tokens: ["xeyyam", "xayyam", "khayyam"],          rms: ["Qarabağ RM"] }
+    ];
+
+    function matchOpticProfile(userName, userEmail) {
+        const hay = `${normAz(userName)} ${normAz(String(userEmail || "").split("@")[0])}`.trim();
+        if (!hay) return null;
+        for (const p of OPTIC_ROSTER) {
+            if (p.tokens.some(tk => hay.includes(tk))) return p;
+        }
+        return null;
+    }
+
+    function getUserAllowedRms(userName, userEmail) {
+        const prof = matchOpticProfile(userName, userEmail);
+        if (!prof) return null; // Tanınmayan və ya Ümumi optikçi — hamısını görsün
+        return prof.rms; // null = Ümumi (bütün RM-lər), array = yalnız öz RM-ləri
+    }
+
+    function getUserRmLabel(userName, userEmail) {
+        const rms = getUserAllowedRms(userName, userEmail);
+        if (!rms) return "🌐 Ümumi (Bütün RM-lər)";
+        return `📍 ${rms.join(", ")}`;
+    }
+
+    function canUserSeeCoord(lng, lat, userName, userEmail) {
+        const allowed = getUserAllowedRms(userName, userEmail);
+        if (!allowed) return true; // Ümumi
+        if (!loaded) return true;
+        const rm = findRm(lng, lat);
+        if (!rm) return true;
+        const normAllowed = allowed.map(normAz);
+        return normAllowed.includes(normAz(rm));
+    }
+
+    function getOpticsForRm(rmName) {
+        if (!rmName) return [];
+        const target = normAz(rmName);
+        return OPTIC_ROSTER.filter(p => !p.rms || p.rms.some(r => normAz(r) === target)).map(p => p.name);
+    }
+
     window.BCG_AZ_BORDER = {
         isLoaded: () => loaded,
         isPointInside,
         findRm,
         validateGeom,
         reload: loadBorders
+    };
+
+    window.BCG_OPTIC_RM = {
+        ROSTER: OPTIC_ROSTER,
+        getUserAllowedRms,
+        getUserRmLabel,
+        canUserSeeCoord,
+        getOpticsForRm
     };
 })();
