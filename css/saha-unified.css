@@ -2957,3 +2957,25 @@ body[data-workspace-mode="admin_home"] .mft-pop .maplibregl-popup-content { back
 body[data-workspace-mode="admin_home"] .mft-pop .maplibregl-popup-tip { border-top-color: #ffffff; border-bottom-color: #ffffff; }
 body[data-workspace-mode="admin_home"] .mft-pop-splice { background: #f8f9fa; }
 body[data-workspace-mode="admin_home"] .mft-pop-btn { background: var(--ge-sel); color: var(--ge-blue); border-color: #d2e3fc; }
+
+/* ============================================================================
+   HOME v2 — "çox ağ" düzəlişi: yumşaq boz-mavi tonlar (göz yormur), real ikonlar
+   ============================================================================ */
+body[data-workspace-mode="admin_home"] { --ge-ink: #1f2933; --ge-ink2: #52606d; --ge-line: #cbd2d9; --ge-hover: #dde3ea; --ge-sel: #cfe0f5; --ge-blue: #1d5fbf; --ge-panel: #e9edf2; --ge-panel2: #f3f5f8; }
+body[data-workspace-mode="admin_home"] .app-bar,
+body[data-workspace-mode="admin_home"] .appbar,
+body[data-workspace-mode="admin_home"] header.topbar { background: #dfe4ea !important; border-bottom: 1px solid var(--ge-line) !important; }
+body[data-workspace-mode="admin_home"] .mode-rail { background: var(--ge-panel) !important; }
+body[data-workspace-mode="admin_home"] .ah-tabs { background: var(--ge-panel2) !important; }
+body[data-workspace-mode="admin_home"] .admin-home-drawer { background: var(--ge-panel) !important; }
+body[data-workspace-mode="admin_home"] .gl-search { background: #ffffff; border-color: var(--ge-line); }
+body[data-workspace-mode="admin_home"] .gl-tb { background: var(--ge-panel2); }
+body[data-workspace-mode="admin_home"] .gl-sec-h { color: var(--ge-ink2); background: #dfe4ea; border-radius: 6px; padding: 6px 8px; }
+body[data-workspace-mode="admin_home"] .gl-menu,
+body[data-workspace-mode="admin_home"] .gl-dlg { background: var(--ge-panel2); }
+body[data-workspace-mode="admin_home"] .mft-pop .maplibregl-popup-content { background: var(--ge-panel2); }
+body[data-workspace-mode="admin_home"] .mft-pop .maplibregl-popup-tip { border-top-color: var(--ge-panel2); border-bottom-color: var(--ge-panel2); }
+/* Ağacda real ikonlar (xəritədəki ilə eyni) */
+.gl-pt-img { width: 16px; height: 16px; flex: none; object-fit: contain; filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.55)); }
+.gl-ln-ic { width: 16px; height: 4px; background: var(--lc, #3b82f6); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.18); }
+.gl-ln-ic.dash { background: repeating-linear-gradient(90deg, var(--lc, #3b82f6) 0 4px, transparent 4px 7px); box-shadow: none; }

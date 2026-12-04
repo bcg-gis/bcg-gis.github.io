@@ -6225,7 +6225,28 @@
        Ərazidən gələn təsdiqli layihələr, muftalar və FO xətlər Mənim Xəritəmdə CANLI qovluq kimi görünür.
        ======================================================================== */
     const bridgeIsFo = it => Boolean(it && it.type === "line" && (/^cable(12|24|48)$/i.test(it.objType || "") || (Array.isArray(it.excelKeys) && it.excelKeys.some(k => /^fo(12|24|48)/i.test(k)))));
-    const bridgeSimple = it => ({ id: it.id, name: it.name, type: it.type, objType: it.objType, owner: it.owner, coords: it.coords, group: (it.pointLabel || "").trim(), waiting: isMuftaItemObj(it) ? isWaitingMufta(it) : undefined });
+    const bridgeIconCache = new Map();
+    // Xəritədəki ilə EYNİ ikon/rəng (Baza siyahısında dairə yox, real ikon görünsün)
+    function bridgeVisual(it) {
+        const meta = getObjMeta(it.objType);
+        const cat = window.BCG_SURVEY_CATALOG;
+        const firstEx = (cat && Array.isArray(it.excelKeys) && it.excelKeys.length) ? cat.BY_KEY.get(it.excelKeys[0]) : null;
+        if (it.type === "line") return { color: firstEx?.color || meta.color || "#3b82f6", dash: firstEx ? Boolean(firstEx.dash) : Boolean(meta.dash) };
+        if (it.type === "polygon") return { color: meta.color || "#38bdf8" };
+        let shape, own, col;
+        if (isMuftaItemObj(it)) {
+            const w = isWaitingMufta(it);
+            shape = meta.shape || "triangle"; own = w ? "bcg" : (it.owner || "bcg"); col = w ? "#f59e0b" : (meta.bcgColor || "#FFFFFF");
+        } else {
+            shape = firstEx?.shape || meta.shape || "square"; own = it.owner || "bcg"; col = firstEx?.color || meta.bcgColor || "#FFFFFF";
+        }
+        const key = `${shape}|${own}|${col}`;
+        if (!bridgeIconCache.has(key)) {
+            try { bridgeIconCache.set(key, renderPointIconCanvas(shape, own, 40, col).toDataURL("image/png")); } catch (_) { bridgeIconCache.set(key, ""); }
+        }
+        return { icon: bridgeIconCache.get(key), color: col };
+    }
+    const bridgeSimple = it => ({ id: it.id, name: it.name, type: it.type, objType: it.objType, owner: it.owner, coords: it.coords, group: (it.pointLabel || "").trim(), waiting: isMuftaItemObj(it) ? isWaitingMufta(it) : undefined, ...bridgeVisual(it) });
     const bridgeApproved = it => it.sourceRole !== "optic" && !isMuftaItemObj(it) && (it.approvalStatus === "map_ok" || it.verified);
     window.BCG_SAHA_BRIDGE = {
         isAdmin: () => rbac().can("verifyMap"),

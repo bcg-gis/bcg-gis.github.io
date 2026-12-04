@@ -398,8 +398,8 @@
             return `<i class="fa-solid fa-folder gl-ic-link" style="color:#16a34a"></i>`;
         }
         if (it.kind === "folder") return `<i class="fa-solid ${it.open ? "fa-folder-open" : "fa-folder"} gl-ic-folder"></i>`;
-        if (it.kind === "point") return `<i class="fdot big" style="background:${esc(st.color || "#facc15")}"></i>`;
-        if (it.kind === "line") return `<i class="gl-ln-ic" style="background:${esc(st.color || "#38bdf8")}"></i>`;
+        if (it.kind === "point") { const u = ownPointIcon(st); return u ? `<img class="gl-pt-img" src="${u}" alt="">` : `<i class="fdot big" style="background:${esc(st.color || "#facc15")}"></i>`; }
+        if (it.kind === "line") return `<i class="gl-ln-ic" style="--lc:${esc(st.color || "#38bdf8")}"></i>`;
         return `<i class="gl-pg-ic" style="border-color:${esc(st.color || "#38bdf8")};background:${esc(st.color || "#38bdf8")}40"></i>`;
     }
     function matchesFilter(it) {
@@ -410,9 +410,18 @@
         return it.kind === "folder" && descendants(it.id).some(d => String(d.name || "").toLowerCase().includes(q) || (isLink(d) && linkItems(d).some(x => String(x.name || "").toLowerCase().includes(q))));
     }
     const vOpen = new Set(); // canlı qovluq daxilindəki qrup (nöqtə) açıq/bağlı
-    const fieldKindIcon = o => o.type === "line" ? `<i class="gl-ln-ic" style="background:#0284c7"></i>`
-        : o.type === "polygon" ? `<i class="gl-pg-ic" style="border-color:#0284c7;background:#0284c740"></i>`
-        : `<i class="fdot big" style="background:${o.waiting === true ? "#f59e0b" : o.waiting === false ? "#16a34a" : "#facc15"}"></i>`;
+    const fieldKindIcon = o => o.type === "line" ? `<i class="gl-ln-ic ${o.dash ? "dash" : ""}" style="--lc:${esc(o.color || "#3b82f6")}"></i>`
+        : o.type === "polygon" ? `<i class="gl-pg-ic" style="border-color:${esc(o.color || "#38bdf8")};background:${esc(o.color || "#38bdf8")}40"></i>`
+        : o.icon ? `<img class="gl-pt-img" src="${o.icon}" alt="">`
+        : `<i class="fdot big" style="background:${o.waiting === true ? "#f59e0b" : "#16a34a"}"></i>`;
+    const ownIconCache = new Map();
+    function ownPointIcon(st) {
+        const shape = st.icon || "pin", color = st.color || "#facc15", key = shape + color;
+        if (!ownIconCache.has(key)) {
+            try { const c = document.createElement("canvas"); c.width = c.height = 64; c.getContext("2d").putImageData(drawIcon(shape, color), 0, 0); ownIconCache.set(key, c.toDataURL("image/png")); } catch (_) { ownIconCache.set(key, ""); }
+        }
+        return ownIconCache.get(key);
+    }
     function renderLinkKids(node, depth) {
         const list = linkItems(node).filter(o => !filterText || String(o.name || "").toLowerCase().includes(filterText.toLowerCase()));
         if (!list.length) return `<div class="gl-vempty" style="padding-left:${26 + depth * 14}px">${linkMissing(node) ? "Bu layihə bazada artıq yoxdur" : "Boşdur"}</div>`;
@@ -693,7 +702,7 @@
                 pid = subs.get(o.group).id;
             }
             const [icon, color] = OBJ_ICON(o.objType);
-            const style = kind === "point" ? { icon, color: o.waiting === true ? "#f59e0b" : color, scale: 1 } : { color: "#0284c7", width: kind === "line" ? 3 : 2, ...(kind === "polygon" ? { fillOpacity: 0.25 } : {}) };
+            const style = kind === "point" ? { icon, color: o.waiting === true ? "#f59e0b" : color, scale: 1 } : { color: o.color || "#0284c7", width: kind === "line" ? 3 : 2, ...(kind === "polygon" ? { fillOpacity: 0.25 } : {}) };
             out.push({ id: uid("glo"), parent_id: pid, kind, name: o.name || `Obyekt ${i + 1}`, description: "", style, coords: JSON.parse(JSON.stringify(o.coords)), visible: true, open: false, sort_order: i + 1, created_by: me(), scope });
         });
         return out;
@@ -1085,7 +1094,7 @@
     const x = s => String(s ?? "").replace(/[<>&'"]/g, c => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", "'": "&apos;", '"': "&quot;" }[c]));
     function kmlFor(it, ind = "  ") {
         if (isLink(it)) {
-            const pm = linkItems(it).filter(o => Array.isArray(o.coords)).map(o => kmlFor({ kind: o.type === "line" ? "line" : o.type === "polygon" ? "polygon" : "point", name: o.name, coords: o.coords, style: o.type === "point" || !o.type ? { icon: OBJ_ICON(o.objType)[0], color: o.waiting === true ? "#f59e0b" : OBJ_ICON(o.objType)[1] } : { color: "#0284c7", width: 3 } }, ind + "  ")).join("");
+            const pm = linkItems(it).filter(o => Array.isArray(o.coords)).map(o => kmlFor({ kind: o.type === "line" ? "line" : o.type === "polygon" ? "polygon" : "point", name: o.name, coords: o.coords, style: o.type === "point" || !o.type ? { icon: OBJ_ICON(o.objType)[0], color: o.waiting === true ? "#f59e0b" : OBJ_ICON(o.objType)[1] } : { color: o.color || "#0284c7", width: 3 } }, ind + "  ")).join("");
             return `${ind}<Folder><name>${x(it.name)}</name>\n${pm}${ind}</Folder>\n`;
         }
         if (it.kind === "folder") {
