@@ -682,6 +682,7 @@
             const subName = resolveSubGroup(it.objType, it.owner);
             const sel = it.id === rt.selectedId;
             if (it.type === "point" && Array.isArray(it.coords)) {
+                if (!isPointInsideAzDisplay(it.coords[0], it.coords[1])) return;
                 const cat = window.BCG_SURVEY_CATALOG;
                 const firstEx = (cat && Array.isArray(it.excelKeys) && it.excelKeys.length) ? cat.BY_KEY.get(it.excelKeys[0]) : null;
                 const ptShape = firstEx?.shape || meta.shape || "square";
@@ -745,10 +746,9 @@
                     if (isOptic) {
                         if (!isMuftaItem) return;
                         const wM = isWaitingMufta(it);
-                        if (activeOpticTab === "waiting" && !wM) return;
-                        if (activeOpticTab === "done" && wM) return;
-                        if (activeOpticTab !== "waiting" && activeOpticTab !== "done") return;
-                        if (Array.isArray(it.coords) && !opticCanSeeCoord(it.coords[0], it.coords[1], it.createdBy)) return;
+                        if (wM && !activeOpticTabs.has("waiting")) return;
+                        if (!wM && !activeOpticTabs.has("done")) return;
+                        if (!Array.isArray(it.coords) || !opticCanSeeCoord(it.coords[0], it.coords[1])) return;
                     } else if (isFieldRole) {
                         if (it.sourceRole === "optic" || !visProjIds.has(it.projectId)) return;
                     } else if (isHome) {
@@ -765,6 +765,7 @@
                     const sel = it.id === rt.selectedId;
 
                     if (isMuftaItem && it.type === "point" && Array.isArray(it.coords)) {
+                        if (!isPointInsideAzDisplay(it.coords[0], it.coords[1])) return;
                         const waiting = isWaitingMufta(it);
                         const ownTag = it.owner === "other" ? "AZRC" : "BCG";
                         const mLabel = waiting ? `⏳ ${it.name} (Gözləyir)` : `${it.name} (${ownTag})`;
@@ -933,10 +934,10 @@
         }
         m.getSource("saha-target-src").setData({ type: "FeatureCollection", features: targetFeats });
 
-        // Aktiv optik qəzalar: HOME Qəza tabında və Optikçidə YALNIZ Qəzalar tabı aktiv olanda görünür!
-        const showActiveFaults = (isHome && activeAdminHomeTab === "daily") || (isOptic && rt.mode === "field" && activeOpticTab === "faults");
+        // Aktiv optik qəzalar: HOME Qəza tabında və Optikçidə Qəzalar tabı seçili olanda (yalnız Azərbaycan/RM daxili!)
+        const showActiveFaults = (isHome && activeAdminHomeTab === "daily") || (isOptic && rt.mode === "field" && activeOpticTabs.has("faults"));
         const activeFltList = showActiveFaults
-            ? (store.faults || []).filter(f => f && f.status === "active" && Number.isFinite(Number(f.lat)) && Number.isFinite(Number(f.lng)) && (!isOptic || opticCanSeeCoord(Number(f.lng), Number(f.lat), f.reported_by)))
+            ? (store.faults || []).filter(f => f && f.status === "active" && Number.isFinite(Number(f.lat)) && Number.isFinite(Number(f.lng)) && isPointInsideAzDisplay(Number(f.lng), Number(f.lat)) && (!isOptic || opticCanSeeCoord(Number(f.lng), Number(f.lat))))
             : [];
         const faultFeats = activeFltList.map(f => {
             const stg = getFaultStage(f);
@@ -963,16 +964,17 @@
         m.getSource("saha-faults-src")?.setData({ type: "FeatureCollection", features: faultFeats });
         m.getSource("saha-faults-line-src")?.setData({ type: "FeatureCollection", features: faultLineFeats });
 
-        // Təmir-Bərpa gündəlik nöqtələr (HOME-da hamısı; Optikçidə YALNIZ Təmir-Bərpa tabı aktiv olanda!)
-        const showRepairs = (isHome && store.homeVis?.repairs !== false) || (isOptic && rt.mode === "field" && activeOpticTab === "repairs");
+        // Təmir-Bərpa gündəlik nöqtələr (HOME-da hamısı; Optikçidə Təmir-Bərpa tabı seçili olanda öz RM-i!)
+        const showRepairs = (isHome && store.homeVis?.repairs !== false) || (isOptic && rt.mode === "field" && activeOpticTabs.has("repairs"));
         const repairFeats = showRepairs ? (store.tasks || [])
             .filter(t => {
                 if (!t || t.target_role !== "repair" || t.status === "done") return false;
                 if (!Number.isFinite(Number(t.lat)) || !Number.isFinite(Number(t.lng))) return false;
+                if (!isPointInsideAzDisplay(Number(t.lng), Number(t.lat))) return false;
                 if (isOptic) {
                     const meta = parseRepairMeta(t);
                     if (meta.probType !== "Optik") return false;
-                    if (!opticCanSeeCoord(Number(t.lng), Number(t.lat), t.created_by)) return false;
+                    if (!opticCanSeeCoord(Number(t.lng), Number(t.lat))) return false;
                 }
                 return true;
             })
@@ -1763,19 +1765,21 @@
             setTxt("optCntRep", opticRepairs.length);
             setTxt("optCntTask", optTaskCnt);
             if (rmBadgeText) setTxt("optRmBadgeTop", rmBadgeText);
-            document.querySelectorAll("#optTabs .ah-tab[data-opttab]").forEach(t => t.classList.toggle("active", t.dataset.opttab === activeOpticTab));
+            document.querySelectorAll("#optTabs .ah-tab[data-opttab]").forEach(t => t.classList.toggle("active", activeOpticTabs.has(t.dataset.opttab)));
 
-            if (activeOpticTab === "waiting") {
-                wrap.innerHTML = waitingMuftas.length
-                    ? buildMuftaTreeHtml(waitingMuftas, "waiting", store.opticOpen.nodes)
-                    : `<div class="saha-tree-empty" style="padding:14px">⏳ İcrada olan (gözləyən) mufta yoxdur.</div>`;
-            } else if (activeOpticTab === "done") {
-                wrap.innerHTML = doneMuftas.length
-                    ? buildMuftaTreeHtml(doneMuftas, "done", store.opticOpen.nodes)
-                    : `<div class="saha-tree-empty" style="padding:14px">✅ İcra olunan mufta hələ yoxdur.</div>`;
-            } else if (activeOpticTab === "faults") {
-                wrap.innerHTML = `${foReadyHtml || `<div class="saha-tree-empty" style="padding:10px">Aktiv qəza yoxdur.</div>`}
-                <div style="margin-top:6px">
+            const sections = [];
+            if (activeOpticTabs.has("waiting")) {
+                sections.push(`<div class="baza-sec-hdr"><span>⏳ İcrada Olan Muftalar</span><small>${waitingMuftas.length}</small></div>`
+                    + (waitingMuftas.length ? buildMuftaTreeHtml(waitingMuftas, "waiting", store.opticOpen.nodes) : `<div class="saha-tree-empty" style="padding:8px">Gözləyən mufta yoxdur.</div>`));
+            }
+            if (activeOpticTabs.has("done")) {
+                sections.push(`<div class="baza-sec-hdr"><span>✅ İcra Olunan Muftalar</span><small>${doneMuftas.length}</small></div>`
+                    + (doneMuftas.length ? buildMuftaTreeHtml(doneMuftas, "done", store.opticOpen.nodes) : `<div class="saha-tree-empty" style="padding:8px">İcra olunan mufta yoxdur.</div>`));
+            }
+            if (activeOpticTabs.has("faults")) {
+                sections.push(`<div class="baza-sec-hdr"><span>🚨 Qəzalar</span><small>${foReadyFaults.length + redActiveFaults.length}</small></div>`
+                    + `${foReadyHtml || `<div class="saha-tree-empty" style="padding:8px">Aktiv qəza yoxdur.</div>`}
+                <div style="margin-top:4px">
                     <div class="saha-node saha-node-proj" data-opt-toggle="fault" style="border-left-color:#ef4444">
                         <span class="saha-caret">${store.opticOpen.fault === true ? "▾" : "▸"}</span>
                         <i class="fa-solid fa-triangle-exclamation" style="color:#f87171"></i>
@@ -1783,12 +1787,19 @@
                         <span class="saha-sub-metric">${faults.length}</span>
                     </div>
                     ${faultRows}
-                </div>`;
-            } else if (activeOpticTab === "repairs") {
-                wrap.innerHTML = opticRepairsHtml || `<div class="saha-tree-empty" style="padding:14px">🛠️ Sizin RM-də aktiv optik təmir-bərpa yoxdur.</div>`;
-            } else if (activeOpticTab === "tasks") {
-                wrap.innerHTML = renderMyTasksSidebarBlock("optic") || `<div class="saha-tree-empty" style="padding:14px">📋 Aktiv tapşırıq yoxdur.</div>`;
+                </div>`);
             }
+            if (activeOpticTabs.has("repairs")) {
+                sections.push(`<div class="baza-sec-hdr"><span>🛠️ Təmir-Bərpa (Optik)</span><small>${opticRepairs.length}</small></div>`
+                    + (opticRepairsHtml || `<div class="saha-tree-empty" style="padding:8px">Sizin RM-də aktiv optik təmir-bərpa yoxdur.</div>`));
+            }
+            if (activeOpticTabs.has("tasks")) {
+                sections.push(`<div class="baza-sec-hdr"><span>📋 Tapşırıqlar</span><small>${optTaskCnt}</small></div>`
+                    + (renderMyTasksSidebarBlock("optic") || `<div class="saha-tree-empty" style="padding:8px">Aktiv tapşırıq yoxdur.</div>`));
+            }
+            wrap.innerHTML = sections.length
+                ? sections.join("")
+                : `<div class="saha-tree-empty" style="padding:16px">Yuxarıdan istədiyiniz 1 və ya bir neçə bölməni seçin.</div>`;
 
             wrap.querySelectorAll("[data-opt-toggle]").forEach(row => row.onclick = e => {
                 if (e.target.closest("input,button")) return;
@@ -2402,12 +2413,16 @@
         return res;
     }
 
-    function opticCanSeeCoord(lng, lat, createdBy = "") {
-        if (rbac().getRole() !== "optic") return true;
-        const me = (rbac().getUserEmail() || "").toLowerCase();
-        if (me && createdBy && String(createdBy).toLowerCase() === me) return true;
-        if (!window.BCG_OPTIC_RM?.canUserSeeCoord) return true;
-        if (!Number.isFinite(Number(lng)) || !Number.isFinite(Number(lat))) return true;
+    function isPointInsideAzDisplay(lng, lat) {
+        if (!window.BCG_AZ_BORDER?.isLoaded?.()) return true;
+        if (!Number.isFinite(Number(lng)) || !Number.isFinite(Number(lat))) return false;
+        return window.BCG_AZ_BORDER.isPointInside(Number(lng), Number(lat));
+    }
+
+    function opticCanSeeCoord(lng, lat) {
+        if (rbac().getRole() !== "optic") return isPointInsideAzDisplay(lng, lat);
+        if (!Number.isFinite(Number(lng)) || !Number.isFinite(Number(lat))) return false;
+        if (!window.BCG_OPTIC_RM?.canUserSeeCoord) return isPointInsideAzDisplay(lng, lat);
         return window.BCG_OPTIC_RM.canUserSeeCoord(Number(lng), Number(lat), rbac().getUserName(), rbac().getUserEmail());
     }
 
@@ -4575,7 +4590,7 @@
        7C) HOME İNVENTAR — CANLI XƏRİTƏ + SAHƏ / MUFTA / QƏZA + BİTMİŞ STATUS LAYİHƏLƏRİ
        ======================================================================== */
     let activeAdminHomeTab = "projects";
-    let activeOpticTab = "waiting"; // waiting | done | faults | repairs | tasks
+    const activeOpticTabs = new Set(["waiting"]); // çoxlu seçim: waiting | done | faults | repairs | tasks
 
     function getCompletedStatusProjects() {
         const live = (window.state && Array.isArray(window.state.projects)) ? window.state.projects : [];
@@ -7458,11 +7473,18 @@
         });
         document.querySelectorAll("#optTabs .ah-tab[data-opttab]").forEach(btn => {
             btn.addEventListener("click", () => {
-                activeOpticTab = btn.dataset.opttab || "waiting";
-                setSideOpen(true);
+                const k = btn.dataset.opttab || "waiting";
+                if (activeOpticTabs.has(k)) activeOpticTabs.delete(k);
+                else activeOpticTabs.add(k);
+                if (activeOpticTabs.size > 0) setSideOpen(true);
                 renderLeftTree();
                 refreshMap();
             });
+        });
+        window.addEventListener("bcg-az-border-loaded", () => {
+            renderLeftTree();
+            if (rt.mode === "admin_home") renderAdminHome();
+            refreshMap();
         });
         document.getElementById("optSunBtn")?.addEventListener("click", toggleSunMode);
         document.getElementById("optRefreshTopBtn")?.addEventListener("click", () => {
@@ -7503,7 +7525,7 @@
         setInterval(() => {
             if (document.hidden || !window.map || window.map.isMoving?.()) return;
             const roleNow = rbac().getRole();
-            const faultsVisible = (rt.mode === "admin_home" && activeAdminHomeTab === "daily") || (roleNow === "optic" && rt.mode === "field" && activeOpticTab === "faults");
+            const faultsVisible = (rt.mode === "admin_home" && activeAdminHomeTab === "daily") || (roleNow === "optic" && rt.mode === "field" && activeOpticTabs.has("faults"));
             if (!faultsVisible || !(store.faults || []).length || !window.map.getLayer?.("saha-faults-ring")) return;
             pulseOn = !pulseOn;
             try {

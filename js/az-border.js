@@ -82,6 +82,8 @@
             if (!res.ok) return;
             const gj = await res.json();
             parseGeoJson(gj);
+            rmCache.clear();
+            try { window.dispatchEvent(new CustomEvent("bcg-az-border-loaded")); } catch (_) {}
         } catch (err) {
             console.warn("Azərbaycan sərhəd faylı (rm_F.json) yüklənmədi:", err);
         }
@@ -187,11 +189,11 @@
     }
 
     function canUserSeeCoord(lng, lat, userName, userEmail) {
-        const allowed = getUserAllowedRms(userName, userEmail);
-        if (!allowed) return true; // Ümumi
-        if (!loaded) return true;
+        if (!loaded) return false;
         const rm = findRm(lng, lat);
-        if (!rm) return true;
+        if (!rm) return false; // Azərbaycan sərhədindən kənarda olan nöqtə HEÇ VAXT göstərilməsin!
+        const allowed = getUserAllowedRms(userName, userEmail);
+        if (!allowed) return true; // Ümumi (Rəhim, Elizamin) — bütün Azərbaycan RM-ləri
         const normAllowed = allowed.map(normAz);
         return normAllowed.includes(normAz(rm));
     }
