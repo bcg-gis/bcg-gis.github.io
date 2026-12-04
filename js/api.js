@@ -1382,6 +1382,33 @@ const api = (() => {
             unwrap(await client.from("work_permits").delete().eq("id", id));
         },
 
+        // 🌍 Mənim Xəritəm (HOME → Baza) — Google Earth tipli kitabxana
+        async fetchGisLibrary() {
+            if (!client) return [];
+            const rows = [];
+            for (let from = 0; ; from += 1000) {
+                const { data, error } = await client.from("gis_library").select("*").order("sort_order", { ascending: true }).range(from, from + 999);
+                if (error) throw error;
+                rows.push(...(data || []));
+                if (!data || data.length < 1000) break;
+            }
+            return rows;
+        },
+        async upsertGisLibrary(rows) {
+            if (!client || !Array.isArray(rows) || !rows.length) return;
+            for (let i = 0; i < rows.length; i += 500) {
+                const { error } = await client.from("gis_library").upsert(rows.slice(i, i + 500), { onConflict: "id" });
+                if (error) throw error;
+            }
+        },
+        async deleteGisLibrary(ids) {
+            if (!client || !Array.isArray(ids) || !ids.length) return;
+            for (let i = 0; i < ids.length; i += 300) {
+                const { error } = await client.from("gis_library").delete().in("id", ids.slice(i, i + 300));
+                if (error) throw error;
+            }
+        },
+
         async triggerWebPush(payload) {
             if (!configured || !payload) return { ok: false, error: "Supabase konfiqurasiya olunmayıb" };
             try {

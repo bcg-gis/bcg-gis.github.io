@@ -735,6 +735,7 @@
         const isSurveyDraftMode = rt.mode === "field" && rt.sahaSubmode === "survey" && rbac().can("viewSurvey");
         const isHomeSurveyTab = isHome && activeHomeTabs.has("surveys") && rbac().can("viewSurvey");
         const isHomeProjTab = isHome && activeHomeTabs.has("projects");
+        try { window.BCG_GIS_LIB?.setMapActive?.(isHomeProjTab); } catch (_) {}
         const isHomePendTab = isHome && activeHomeTabs.has("pending");
         const isHomeDailyTab = isHome && activeHomeTabs.has("daily");
         const visProjIds = new Set(store.projects.filter(p => p.visible !== false && p.pmoId !== "optic_mufta" && p.name !== "Optik Muftalar").map(p => p.id));
@@ -5574,6 +5575,13 @@
                 <div style="display:flex;flex-direction:column;gap:5px">${muftaFolderHtml}${allLinesFolderHtml}</div>
                 <div class="baza-sec-hdr" style="margin-top:10px"><span>📁 Ərazidən Gələn Layihələr</span><small>${orderedApprovedProjs.length} layihə · dartıb sırala</small></div>
                 <div id="bazaPrjList" style="display:flex;flex-direction:column;gap:5px">${approvedTreeHtml || `<div style="color:#64748b;font-size:11.5px;padding:10px 6px">Ərazidən təsdiqlənmiş layihə hələ yoxdur.</div>`}</div>`;
+            // 🌍 Mənim Xəritəm (Google Earth tipli kitabxana) — Baza-nın ən yuxarısında
+            if (window.BCG_GIS_LIB) {
+                const glHost = document.createElement("div");
+                glHost.className = "gl-host";
+                body.insertBefore(glHost, body.firstChild);
+                window.BCG_GIS_LIB.mount(glHost);
+            }
             body.querySelectorAll("[data-indet='1']").forEach(cb => { cb.indeterminate = true; });
             bindPhotoClicks(body);
 
