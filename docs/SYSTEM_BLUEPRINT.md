@@ -8,7 +8,7 @@
 - **Ön tərəf (Frontend):** Saf HTML/CSS/Vanilla JS (heç bir Webpack/Vite/React build tələb etmir — fayllar birbaşa GitHub Pages üzərindən işləyir: `https://github.com/bcg-gis/bcg-gis.github.io.git`).
 - **Xəritə mühərriki:** MapLibre GL JS (raster altlıqlar: Google Hybrid `lyrs=y&hl=az`, Google Satellite `lyrs=s`, Google Street `lyrs=m`, ESRI Dark Gray `Canvas/World_Dark_Gray_Base`, Blank; maxZoom `21–23`).
 - **Arxa tərəf (Backend):** Supabase (PostgreSQL + RLS + Storage `field-photos` + Realtime + 2 Edge Function: `gps-vehicles`, `send-push`) + Google Sheets (PMO Excel canlı oxuma + gələcəkdə Nöqtə Təyini Apps Script).
-- **PWA & Keş:** [sw.js](sw.js) (`CACHE_NAME = "bcg-gis-pwa-v128"`, Web Push RFC 8291/8292 arxa plan bildirişləri). Hər JS/CSS dəyişikliyindən sonra [index.html](index.html)-də `?v=...` və [sw.js](sw.js)-də `CACHE_NAME` nömrəsi artırılmalıdır!
+- **PWA & Keş:** [sw.js](sw.js) (`CACHE_NAME = "bcg-gis-pwa-v130"`, Web Push RFC 8291/8292 arxa plan bildirişləri). Hər JS/CSS dəyişikliyindən sonra [index.html](index.html)-də `?v=...` və [sw.js](sw.js)-də `CACHE_NAME` nömrəsi artırılmalıdır!
 - **Canlıya çıxarış:** İstifadəçi [Sayti-Yenile-GitHub.cmd](Sayti-Yenile-GitHub.cmd) faylını işə salaraq (`git add -A && git commit && git push origin main`) saytı yeniləyir.
 
 ---
@@ -52,6 +52,13 @@
 7. **`work_permits`**: İcazə & Qazıntı müddətləri (`project_title`, `point_name`, `authority` [Bələdiyyə/Azərişıq/AAYDA/İcra/Digər], `permit_type`, `permit_no`, `status` [`waiting|approved|closed`], `expiry_date`, `lat`, `lng`, `note`).
 8. **Əsas (`app.js` / `api.js`) cədvəlləri:** `projects`, `segments` (`||BCGMETA||`), `contractors`, `materials`, `notes`, `share_links` (həm paylaşım linkləri, həm də `CLOUD_SYNC_TOKEN` ilə bulud istifadəçi reyestri `adminUsers` + `deletedUsers` + overrides).
 9. **Storage Bucket:** `field-photos` (public oxuma/yazma).
+
+### Təhlükəsizlik & Performans Qaydaları (2026-12-04)
+- **Parollar:** istifadəçi reyestrində (`share_links.view.adminUsers`) və brauzerdə **açıq parol saxlanmır** — yalnız `passHash` (PBKDF2-SHA256, 120k iterasiya, fərdi duz). Köhnə açıq parollar admin sinxronlaşdıranda (`syncCloudRegistry`) avtomatik hash-ə çevrilir. Parolsuz (OTP) istifadəçi lokal ehtiyat girişlə açılmır; yeni istifadəçiyə parol məcburidir (min. 6).
+- **admin.html:** girişsiz / admin olmayan istifadəçini `index.html`-ə qaytarır; kilid yalnız admin rolunun öz parolu ilə açılır (sabit parol yoxdur).
+- **RLS:** [docs/security-hardening.sql](security-hardening.sql) — sahə cədvəlləri yalnız `authenticated` üçün (ADDIM 0 yoxlaması ilə).
+- **Bulud reyestri yükü:** `view.snapshot`-a layihələr yazılmır (yalnız materials/notes/users); `startLiveSync` ehtiyat yoxlaması 60 san (Realtime ani xəbər verir).
+- **Admin "👁️ Rol kimi bax":** `sessionStorage` `bcg.rbac.preview.v1`; yalnız həqiqi admin; önizləmədə bütün yazma əməliyyatları bloklanır.
 
 ### Edge Functions & Supabase Secrets
 - **`gps-vehicles`** — Secrets: `GPS_AZ_BASE_URL` (default `https://baku.gps.az`), `GPS_AZ_LOGIN`, `GPS_AZ_PASSWORD`.

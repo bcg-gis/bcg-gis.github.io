@@ -445,16 +445,16 @@ function normalizeUserRole(raw) {
 const RBAC_PREVIEW_KEY = "bcg.rbac.preview.v1";
 const ROLE_PREVIEW_OPTIONS = [
     { id: "admin", role: "admin", label: "👑 Admin (normal iş)" },
-    { id: "pmo", role: "pmo", label: "📊 PMO Excel kimi bax", name: "PMO (önizləmə)" },
-    { id: "view", role: "view", label: "👁️ Yalnız Baxış kimi bax", name: "Baxış (önizləmə)" },
-    { id: "field", role: "field", label: "👷 Sahə mühəndisi kimi bax", name: "Sahə Mühəndisi (önizləmə)" },
-    { id: "optic_all", role: "optic", label: "🔧 Optikçi — 🌐 Ümumi", name: "Rəhim Ağamirzəyev" },
-    { id: "optic_baku", role: "optic", label: "🔧 Optikçi — Bakı RM1, RM2", name: "Elmir Bayramov" },
-    { id: "optic_qerb", role: "optic", label: "🔧 Optikçi — Qərb RM", name: "Şakir Muxtarov" },
-    { id: "optic_simalqerb", role: "optic", label: "🔧 Optikçi — Şimal Qərb RM", name: "Turan Məmmədov" },
-    { id: "optic_simal", role: "optic", label: "🔧 Optikçi — Şimal RM", name: "Emil Bağırov" },
-    { id: "optic_cenub", role: "optic", label: "🔧 Optikçi — Cənub RM", name: "İsmayıl Ağamalıyev" },
-    { id: "optic_qarabag", role: "optic", label: "🔧 Optikçi — Qarabağ RM", name: "Nicat" }
+    { id: "pmo", role: "pmo", label: "📊 PMO Excel kimi bax", name: "PMO (önizləmə)", badge: "PMO Excel" },
+    { id: "view", role: "view", label: "👁️ Yalnız Baxış kimi bax", name: "Baxış (önizləmə)", badge: "Yalnız Baxış" },
+    { id: "field", role: "field", label: "👷 Sahə mühəndisi kimi bax", name: "Sahə Mühəndisi (önizləmə)", badge: "Sahə Mühəndisi" },
+    { id: "optic_all", role: "optic", label: "🔧 Optikçi — 🌐 Ümumi", name: "Rəhim Ağamirzəyev", badge: "Optikçi · Ümumi" },
+    { id: "optic_baku", role: "optic", label: "🔧 Optikçi — Bakı RM1, RM2", name: "Elmir Bayramov", badge: "Optikçi · Bakı RM1, RM2" },
+    { id: "optic_qerb", role: "optic", label: "🔧 Optikçi — Qərb RM", name: "Şakir Muxtarov", badge: "Optikçi · Qərb RM" },
+    { id: "optic_simalqerb", role: "optic", label: "🔧 Optikçi — Şimal Qərb RM", name: "Turan Məmmədov", badge: "Optikçi · Şimal Qərb RM" },
+    { id: "optic_simal", role: "optic", label: "🔧 Optikçi — Şimal RM", name: "Emil Bağırov", badge: "Optikçi · Şimal RM" },
+    { id: "optic_cenub", role: "optic", label: "🔧 Optikçi — Cənub RM", name: "İsmayıl Ağamalıyev", badge: "Optikçi · Cənub RM" },
+    { id: "optic_qarabag", role: "optic", label: "🔧 Optikçi — Qarabağ RM", name: "Nicat", badge: "Optikçi · Qarabağ RM" }
 ];
 function readRolePreview() {
     try {
@@ -561,7 +561,7 @@ function renderRole() {
     const email = state.user?.email || "";
     const displayName = state.user?.name || email;
     const pvNow = getRolePreview();
-    $("roleBadge").textContent = pvNow ? `🔍 Önizləmə: ${pvNow.label.replace(/^\S+\s/, "")}` : window.BCG_RBAC.label(r);
+    $("roleBadge").textContent = pvNow ? `🔍 Önizləmə: ${pvNow.badge || window.BCG_RBAC.label(r)}` : window.BCG_RBAC.label(r);
     $("userEmail").textContent = displayName;
     $("userAvatar").textContent = (displayName || "U").charAt(0).toUpperCase();
     $("importBtn").hidden = !window.BCG_RBAC.can("kmzManage");
@@ -603,7 +603,8 @@ async function handleLogin(event) {
         $("loginError").textContent = t(result.error === "credentials" ? "loginFailed" : "loginNetwork");
         return;
     }
-    try { localStorage.setItem("bcg.admin.auth_pass.v1", password); } catch {}
+    // TƏHLÜKƏSİZLİK: parol brauzer yaddaşına YAZILMIR (əvvəl açıq mətn kimi saxlanırdı)
+    try { localStorage.removeItem("bcg.admin.auth_pass.v1"); } catch {}
     $("loginError").textContent = "";
     $("loginPass").value = "";
     await enterApp(result.user);
@@ -10995,6 +10996,11 @@ document.addEventListener("DOMContentLoaded", init);
             const rawRole = ($("uRole") || $("newUserPerm"))?.value || "viewer";
             const role = rawRole === "view" ? "viewer" : (rawRole === "edit" ? "editor" : rawRole);
             if (!name || !email) return;
+            // Parolsuz (OTP) istifadəçi sistemdə OTP axını olmadığı üçün açıla bilmir — parol məcburidir (Supabase min. 6 simvol)
+            if (!pass || pass.length < 6) {
+                toast("⚠️ Parol məcburidir və ən azı 6 simvol olmalıdır", true);
+                return;
+            }
             const cleanEmail = email.toLowerCase();
             const delSet = getDeletedUsersEmailSet();
             delSet.delete(cleanEmail);
@@ -11004,10 +11010,9 @@ document.addEventListener("DOMContentLoaded", init);
                 id: Date.now(),
                 name,
                 email,
-                password: pass,
                 role,
-                authMode: pass ? `🔑 Şifrə (${pass})` : "📧 Email kodu ilə",
-                passMask: pass || "OTP",
+                authMode: "🔑 Şifrə",
+                passMask: "••••••••",
                 lastLogin: "Hələ daxil olmayıb",
                 lastAction: "Admin tərəfindən yaradıldı",
                 customAdded: true
@@ -11015,7 +11020,8 @@ document.addEventListener("DOMContentLoaded", init);
             list.unshift(newUserObj);
             writeStore(USERS_STORE_KEY, list);
             if (typeof api !== "undefined" && api.registerAdminUserInCloud) {
-                api.registerAdminUserInCloud(newUserObj).catch(() => {});
+                // Parol yalnız yaddaşda ötürülür: Supabase Auth hesabı yaradılır, reyestrə isə yalnız hash yazılır
+                api.registerAdminUserInCloud({ ...newUserObj, password: pass }).catch(() => {});
             }
             if ($("uName")) $("uName").value = "";
             if ($("newUserName")) $("newUserName").value = "";

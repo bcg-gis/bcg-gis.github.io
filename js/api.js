@@ -377,7 +377,12 @@ const api = (() => {
             localWriteAt = Date.now();
             const nowIso = new Date().toISOString();
             lastCloudUpdatedAt = nowIso;
-            const adminUsers = getAdminUsersList();
+            // Açıq parollar buluda GETMİR: hash-ə çevrilir və lokal reyestr də təmizlənir
+            const adminUsers = await migrateUsersToHashes(getAdminUsersList());
+            try {
+                const rawLocal = JSON.parse(localStorage.getItem(USERS_STORAGE_KEY) || "null");
+                if (Array.isArray(rawLocal)) localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(await migrateUsersToHashes(rawLocal)));
+            } catch {}
             let contractors = {};
             let bcgLeads = [];
             let segMeta = {};
@@ -458,7 +463,70 @@ const api = (() => {
                 });
             } catch {}
         }
+        try {
+            if (userObj?.email && userObj?.password) {
+                const passHash = await hashPassword(String(userObj.password).trim());
+                const k = String(userObj.email).trim().toLowerCase();
+                const raw = JSON.parse(localStorage.getItem(USERS_STORAGE_KEY) || "[]");
+                if (Array.isArray(raw)) {
+                    localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(raw.map(u =>
+                        String(u?.email || "").trim().toLowerCase() === k ? stripPlainPassword({ ...u, passHash }) : u)));
+                }
+            }
+        } catch {}
         await syncCloudRegistry();
+    }
+
+    /* ====================================================================
+       PAROL TƏHLÜKƏSİZLİYİ: buludda və brauzerdə açıq parol SAXLANMIR.
+       - Supabase Auth əsas yoxlamadır; lokal ehtiyat giriş yalnız PBKDF2-SHA256 hash ilə (120k iterasiya, fərdi duz)
+       - Köhnə açıq parollar admin növbəti dəfə sinxronlaşdıranda avtomatik hash-ə çevrilir və silinir
+       ==================================================================== */
+    const PW_ITER = 120000;
+    const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
+    const unb64 = str => Uint8Array.from(atob(str), c => c.charCodeAt(0));
+    async function hashPassword(pass, saltB64 = null) {
+        const salt = saltB64 ? unb64(saltB64) : crypto.getRandomValues(new Uint8Array(16));
+        const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(String(pass)), "PBKDF2", false, ["deriveBits"]);
+        const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt, iterations: PW_ITER, hash: "SHA-256" }, key, 256);
+        return `pbkdf2$${PW_ITER}$${b64(salt)}$${b64(bits)}`;
+    }
+    async function verifyPasswordHash(pass, stored) {
+        try {
+            const parts = String(stored || "").split("$");
+            if (parts.length !== 4 || parts[0] !== "pbkdf2") return false;
+            const salt = unb64(parts[2]);
+            const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(String(pass)), "PBKDF2", false, ["deriveBits"]);
+            const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt, iterations: Number(parts[1]) || PW_ITER, hash: "SHA-256" }, key, 256);
+            const a = b64(bits), b = parts[3];
+            if (a.length !== b.length) return false;
+            let diff = 0;
+            for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+            return diff === 0;
+        } catch { return false; }
+    }
+    // İstifadəçi obyektindən açıq parolu təmizlə (passHash qalır); authMode-dakı "(parol)" hissəsi də silinir
+    function stripPlainPassword(u) {
+        if (!u || typeof u !== "object") return u;
+        const c = { ...u };
+        delete c.password;
+        c.passMask = (u.passMask === "OTP" && !u.passHash && !extractUserPassword(u)) ? "OTP" : "••••••••";
+        if (typeof c.authMode === "string") c.authMode = c.authMode.replace(/\s*\([^)]*\)\s*$/, "").trim() || "🔑 Şifrə";
+        return c;
+    }
+    async function migrateUsersToHashes(list) {
+        const out = [];
+        for (const u of (Array.isArray(list) ? list : [])) {
+            if (!u || typeof u !== "object") { out.push(u); continue; }
+            const plain = extractUserPassword(u);
+            let passHash = u.passHash;
+            if (plain && !passHash) {
+                try { passHash = await hashPassword(plain); } catch { passHash = undefined; }
+                if (!passHash) { out.push(u); continue; } // WebCrypto yoxdursa (köhnə brauzer) toxunma
+            }
+            out.push(stripPlainPassword(passHash ? { ...u, passHash } : u));
+        }
+        return out;
     }
 
     function extractUserPassword(u) {
@@ -475,7 +543,7 @@ const api = (() => {
         return "";
     }
 
-    function findAdminPanelUser(email, password) {
+    async function findAdminPanelUser(email, password) {
         const cleanEmail = String(email || "").trim().toLowerCase();
         const cleanPass = String(password || "").trim();
         if (!cleanEmail || !cleanPass) return null;
@@ -488,10 +556,15 @@ const api = (() => {
         });
         if (!found) return null;
 
-        const storedPass = extractUserPassword(found);
-        const isOtpUser = !storedPass && /otp|email\s*kodu/i.test(String(found.authMode || ""));
+        // Parolsuz ("OTP") istifadəçi lokal ehtiyat girişlə HEÇ VAXT açılmır (əvvəl istənilən parolla açılırdı!)
+        let ok = false;
+        if (found.passHash) ok = await verifyPasswordHash(cleanPass, found.passHash);
+        if (!ok) {
+            const storedPass = extractUserPassword(found);
+            ok = Boolean(storedPass) && storedPass === cleanPass;
+        }
 
-        if ((storedPass && storedPass === cleanPass) || isOtpUser) {
+        if (ok) {
             return {
                 id: found.supabaseId || `local_user_${found.id || cleanEmail}`,
                 email: String(found.email).trim(),
@@ -556,14 +629,14 @@ const api = (() => {
             const authRes = await authPromise;
             if (!authRes.error && authRes.data?.user) {
                 await registryPromise;
-                const m = findAdminPanelUser(cleanEmail, password);
+                const m = await findAdminPanelUser(cleanEmail, password);
                 markAdminUserLogin(cleanEmail);
                 if (m) localStorage.setItem(LOCAL_SESSION_KEY, JSON.stringify({ ...m, id: authRes.data.user.id, isLocalUser: false }));
                 else localStorage.removeItem(LOCAL_SESSION_KEY);
                 return { user: authRes.data.user };
             }
             await registryPromise;
-            let localMatch = findAdminPanelUser(cleanEmail, password);
+            let localMatch = await findAdminPanelUser(cleanEmail, password);
 
             try {
                 const { data, error, thrown } = authRes;
@@ -581,7 +654,7 @@ const api = (() => {
                 // Əgər Supabase Auth-da tapılmadısa, amma Admin Paneldə yaradılıbsa (başqa kompüter/telefonda belə):
                 if (!localMatch) {
                     await pullCloudRegistry(true);
-                    localMatch = findAdminPanelUser(cleanEmail, password);
+                    localMatch = await findAdminPanelUser(cleanEmail, password);
                 }
                 if (localMatch) {
                     markAdminUserLogin(cleanEmail);
@@ -1135,6 +1208,21 @@ const api = (() => {
         syncCloudRegistry,
         pullCloudRegistry,
         registerAdminUserInCloud,
+        // admin.html kilidi üçün: admin rolunda olan istifadəçinin parolunu hash ilə yoxla (açıq parol siyahısı YOXDUR)
+        async verifyAdminPassword(email, password) {
+            const m = await findAdminPanelUser(email, password);
+            if (m && String(m.role || "").toLowerCase() === "admin") return true;
+            // Supabase Auth ilə yoxla (yalnız müvəqqəti klient; mövcud sessiyaya toxunmur)
+            try {
+                if (!configured || !email || !password) return false;
+                const tmp = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
+                const { data, error } = await tmp.auth.signInWithPassword({ email: String(email).trim(), password });
+                if (error || !data?.user) return false;
+                const reg = getAdminUsersList().find(u => String(u.email || "").trim().toLowerCase() === String(email).trim().toLowerCase());
+                // signOut ÇAĞIRILMIR: qlobal signOut adminin bütün cihazlardakı sessiyasını bağlayardı; bu sessiya onsuz da yaddaşa yazılmır
+                return String(reg?.role || "").toLowerCase() === "admin";
+            } catch { return false; }
+        },
 
         async loadSharedExtras(token) {
             return unwrap(await client.rpc("get_shared_extras", { link: token }));

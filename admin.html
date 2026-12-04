@@ -589,7 +589,7 @@
                             <input class="input" type="email" id="uEmail" placeholder="kamran@bcg.az" required>
                         </label>
                         <label>
-                            <span>🔑 Şifrə (boş qalsa = 📧 Email OTP kodu)</span>
+                            <span>🔑 Şifrə (məcburi, ən azı 6 simvol)</span>
                             <div style="display:flex;gap:5px">
                                 <input class="input" type="text" id="uPass" placeholder="Məs: Bcg#2026" style="flex:1">
                                 <button class="btn" type="button" id="uGenPassBtn" title="Təsadüfi şifrə yarat">🎲</button>
@@ -686,8 +686,8 @@
     </main>
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" crossorigin="anonymous"></script>
-    <script src="js/config.js?v=20261118l"></script>
-    <script src="js/api.js?v=20261118l"></script>
+    <script src="js/config.js?v=20261202h"></script>
+    <script src="js/api.js?v=20261204c"></script>
     <script>
         const USERS_KEY = "bcg.admin.users.v1";
         const DELETED_USERS_KEY = "bcg.deleted.users.v1";
@@ -1092,6 +1092,11 @@
             const pass = $("uPass").value.trim();
             const role = $("uRole").value;
             if (!name || !email) return;
+            // Parol məcburidir (OTP axını yoxdur; Supabase Auth min. 6 simvol)
+            if (!pass || pass.length < 6) {
+                toast("⚠️ Parol məcburidir və ən azı 6 simvol olmalıdır");
+                return;
+            }
 
             const cleanEmail = email.toLowerCase();
             const delSet = getDeletedUsersSet();
@@ -1103,10 +1108,9 @@
                 id: Date.now(),
                 name,
                 email,
-                password: pass,
-                passMask: pass || "OTP",
+                passMask: "••••••••",
                 role,
-                authMode: pass ? `🔑 Şifrə (${pass})` : "📧 Email kodu ilə (OTP)",
+                authMode: "🔑 Şifrə",
                 lastLogin: "Hələ daxil olmayıb",
                 lastAction: "Admin tərəfindən yaradıldı",
                 customAdded: true
@@ -1114,7 +1118,8 @@
             users.unshift(newUserObj);
             saveUsers(users);
             if (typeof api !== "undefined" && api.registerAdminUserInCloud) {
-                api.registerAdminUserInCloud(newUserObj).catch(() => {});
+                // Parol yalnız yaddaşda ötürülür; reyestrə yalnız PBKDF2 hash yazılır
+                api.registerAdminUserInCloud({ ...newUserObj, password: pass }).catch(() => {});
             }
 
             const logs = getLogs();
@@ -1236,22 +1241,25 @@
             }
         });
 
-        // 🔒 Admin Parol Yoxlaması (Admin giriş etdiyi parol ilə eyni olmalıdır)
-        $("adminLockForm")?.addEventListener("submit", e => {
+        // 🔒 Admin Parol Yoxlaması — sabit/standart parol YOXDUR; yalnız admin rolundakı istifadəçinin öz parolu (hash və ya Supabase Auth ilə)
+        try { localStorage.removeItem("bcg.admin.auth_pass.v1"); } catch {}
+        $("adminLockForm")?.addEventListener("submit", async e => {
             e.preventDefault();
             const entered = ($("adminLockPass")?.value || "").trim();
-            const savedAdminPass = localStorage.getItem("bcg.admin.auth_pass.v1");
-            const validPasses = new Set(["admin123", "Bcg#2026", "admin"]);
-            if (savedAdminPass) validPasses.add(savedAdminPass);
-            getUsers().filter(u => u.role === "admin").forEach(u => {
-                if (u.password) validPasses.add(String(u.password).trim());
-                const m = String(u.authMode || "").match(/\(([^)]+)\)/);
-                if (m && m[1]) validPasses.add(m[1].trim());
-            });
-
-            // Əgər savedAdminPass varsa, birbaşa onunla və ya standart admin şifrəsi ilə yoxla
-            const isMatch = validPasses.has(entered);
-            if (isMatch && entered.length > 0) {
+            const submitBtn = e.submitter || $("adminLockForm").querySelector('button[type="submit"]');
+            if (submitBtn) submitBtn.disabled = true;
+            let isMatch = false;
+            if (entered.length > 0 && typeof api !== "undefined" && api.verifyAdminPassword) {
+                let sessEmail = "";
+                try { sessEmail = JSON.parse(localStorage.getItem("bcg.local.session.v1") || "null")?.email || ""; } catch {}
+                const admins = getUsers().filter(u => String(u.role || "").toLowerCase() === "admin").map(u => u.email);
+                const candidates = [...new Set([sessEmail, ...admins].filter(Boolean))];
+                for (const em of candidates) {
+                    if (await api.verifyAdminPassword(em, entered)) { isMatch = true; break; }
+                }
+            }
+            if (submitBtn) submitBtn.disabled = false;
+            if (isMatch) {
                 $("adminLockBackdrop").hidden = true;
                 toast("🔓 Admin girişi təsdiqləndi");
             } else {
@@ -1288,6 +1296,22 @@
 
         updateAdminStorage();
         renderAll();
+        // 🔐 Giriş yoxlaması: sistemə daxil olmayan və ya admin olmayan istifadəçi bu səhifəni aça bilməz
+        (async () => {
+            try {
+                if (typeof api === "undefined" || !api.getUser) return location.replace("index.html");
+                const u = await api.getUser();
+                if (!u || !u.email) return location.replace("index.html");
+                const em = String(u.email).trim().toLowerCase();
+                const reg = getUsers().find(x => String(x.email || "").trim().toLowerCase() === em);
+                const role = String(u.role || reg?.role || "").toLowerCase();
+                if (role !== "admin") {
+                    if (api.pullCloudRegistry) { try { await api.pullCloudRegistry(true); } catch {} }
+                    const reg2 = getUsers().find(x => String(x.email || "").trim().toLowerCase() === em);
+                    if (String(reg2?.role || "").toLowerCase() !== "admin") return location.replace("index.html");
+                }
+            } catch { location.replace("index.html"); }
+        })();
         if (typeof api !== "undefined" && api.pullCloudRegistry) {
             api.pullCloudRegistry().then(() => {
                 renderAll();

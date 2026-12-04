@@ -2567,3 +2567,33 @@ body.rbac-preview #roleBadge {
 body:not([data-workspace-mode="status"]) .reopen-sidebar-btn {
     display: none !important;
 }
+
+/* Qayda 1 (Status): uzun legend yuxarı daşıb appbar və "Layihələr panelini aç" düyməsinin altına girmirdi —
+   indi xəritə hündürlüyünə sığır və öz içində sürüşür */
+.legend {
+    max-height: calc(100% - 70px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+}
+@media (max-width: 860px) {
+    /* Status telefonda: "Layihələr panelini aç" yalnız ikon — ortadakı Status/HOME zolağının altına düşmür */
+    .reopen-sidebar-btn {
+        padding: 0 11px !important;
+        left: 8px !important;
+        top: 8px !important;
+    }
+    .reopen-sidebar-btn span { display: none; }
+    /* Status telefonda: "+" (yeni nöqtə) düyməsi sağdakı alət zolağının (Ölçmə) üstünə düşmürdü — sola keçir */
+    body[data-workspace-mode="status"] .map-marker-dock {
+        right: auto !important;
+        left: 12px !important;
+        bottom: 14px !important;
+        align-items: flex-start !important;
+    }
+    /* Sahə telefonda: nöqtə/xətt yerləşdirilərkən sol panel gizlənir — seçici və Cancel/OK panelin üstünə düşmür */
+    body.mm-placing .saha-side,
+    body.mm-placing .saha-side-foot {
+        display: none !important;
+    }
+}
