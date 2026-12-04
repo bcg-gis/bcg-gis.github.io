@@ -3562,22 +3562,18 @@
         }).join("");
 
         openModal(`📏 Bu Xətt Nədir? (${lenM} m)`, `
-            <div style="font-size:11.5px;color:#67e8f9;background:rgba(8,145,178,0.16);border:1px solid rgba(34,211,238,0.35);padding:7px 9px;border-radius:8px">
-                Çəkilən uzunluq: <b>${lenM} m</b>. Eyni xətt üçün <b>1 və ya bir neçə</b> iş/material seçə bilərsiniz (məs. <i>Qazıntı + PE boru F50 + FO-24 bronlu</i>).
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:11px;color:#67e8f9;background:rgba(8,145,178,0.16);border:1px solid rgba(34,211,238,0.35);padding:6px 8px;border-radius:8px">
+                <span><b>${lenM} m</b> · 1 kliklə əlavə olunar</span>
+                <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;color:#fde68a;font-weight:700">
+                    <input type="checkbox" id="svLpMultiCb"> Çoxlu seçim
+                </label>
             </div>
             <div class="sv-lp-wrap">${groupsHtml}</div>
-            <div class="saha-btn-row" style="margin-top:4px">
+            <div class="saha-btn-row" id="svLpMultiBtns" hidden style="margin-top:4px">
                 <button class="saha-foot-btn" id="svLpCancelBtn" type="button">Ləğv et</button>
-                <button class="saha-foot-btn primary" id="svLpConfirmBtn" type="button" style="background:#0891b2;border-color:#22d3ee"><i class="fa-solid fa-check"></i> ✓ Xətti Əlavə Et (${lenM} m)</button>
+                <button class="saha-foot-btn primary" id="svLpConfirmBtn" type="button" style="background:#0891b2;border-color:#22d3ee"><i class="fa-solid fa-check"></i> ✓ Əlavə Et (${lenM} m)</button>
             </div>`, body => {
-            body.querySelectorAll(".sv-lp-cb").forEach(cb => {
-                cb.onchange = () => cb.closest(".sv-lp-chip")?.classList.toggle("checked", cb.checked);
-            });
-            body.querySelector("#svLpCancelBtn").onclick = () => {
-                document.getElementById("sahaKmzModal").hidden = true;
-            };
-            body.querySelector("#svLpConfirmBtn").onclick = () => {
-                const picked = Array.from(body.querySelectorAll(".sv-lp-cb:checked")).map(c => c.value);
+            const commitPicked = picked => {
                 if (!picked.length) return notify("Ən azı 1 material / iş növü seçin", "warning");
                 const names = picked.map(k => cat.BY_KEY.get(k)?.label || k);
                 const shortName = names.length === 1 ? names[0] : `${names[0]} (+${names.length - 1})`;
@@ -3606,6 +3602,23 @@
                 refreshMap();
                 selectItem(item.id, false, 5000, false);
                 notify(`✓ Əlavə edildi: ${shortName} (${lenM} m)`, "success");
+            };
+            const multiCb = body.querySelector("#svLpMultiCb");
+            const multiBtns = body.querySelector("#svLpMultiBtns");
+            multiCb.onchange = () => { multiBtns.hidden = !multiCb.checked; };
+            body.querySelectorAll(".sv-lp-cb").forEach(cb => {
+                cb.onchange = () => {
+                    cb.closest(".sv-lp-chip")?.classList.toggle("checked", cb.checked);
+                    if (!multiCb.checked && cb.checked) {
+                        commitPicked([cb.value]);
+                    }
+                };
+            });
+            body.querySelector("#svLpCancelBtn").onclick = () => {
+                document.getElementById("sahaKmzModal").hidden = true;
+            };
+            body.querySelector("#svLpConfirmBtn").onclick = () => {
+                commitPicked(Array.from(body.querySelectorAll(".sv-lp-cb:checked")).map(c => c.value));
             };
         }, { dock: "right" });
     }
