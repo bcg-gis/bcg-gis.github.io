@@ -3162,11 +3162,7 @@ body[data-workspace-mode="admin_home"] .ah-user-chip {
 .ah-uc-t b { font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ah-uc-t small { font-size: 10.5px; color: #fbbf24; font-weight: 600; }
 /* Status-dakı xətkeş (ölçmə) HOME-da da — yalnız ölçmə qrupu */
-body[data-workspace-mode="admin_home"] #toolDock { display: flex !important; }
-body[data-workspace-mode="admin_home"] #toolDock .fly-group:not([data-fly="measure"]) { display: none !important; }
-body[data-workspace-mode="admin_home"] .tool-area { display: flex !important; }
-body[data-workspace-mode="admin_home"] .tool-area #drawPanel,
-body[data-workspace-mode="admin_home"] .tool-area #saveMenu { display: none !important; }
+/* HOME xətkeşi müstəqildir (gis-library) — Status-un ölçmə aləti HOME-da göstərilmir */
 /* Xəritənin sol kənarında Nişan / Xətt / Poliqon alət zolağı */
 .gl-maptools {
     position: fixed; z-index: 1400; display: flex; flex-direction: column; gap: 4px; padding: 5px;
@@ -3204,3 +3200,43 @@ body[data-workspace-mode="admin_home"] .tool-area #saveMenu { display: none !imp
 #ahBody.ah-tree-mode .saha-node-sub,
 #ahBody.ah-tree-mode .saha-node-items { margin-left: 14px !important; padding-left: 8px !important; border-left: 1px dashed #8d969f !important; background: transparent !important; }
 #ahBody.ah-tree-mode .gl-fsvg { width: 18px; height: 16px; flex: none; }
+
+/* ============================================================================
+   HOME v6 — loqo menyusu, sağ-yuxarı ikon alətləri, yanıb-sönən canlı nöqtə və qəza tabı, GE ikon qalereyası
+   ============================================================================ */
+/* Loqo + ad yenidən görünür; ⋮ düyməsi yoxdur — alətlər loqoya klikdə açılır */
+body[data-workspace-mode="admin_home"] .appbar .brand { display: flex !important; align-items: center; gap: 8px; cursor: pointer; padding: 4px 10px 4px 6px; border-radius: 10px; user-select: none; }
+body[data-workspace-mode="admin_home"] .appbar .brand:hover,
+body[data-workspace-mode="admin_home"] .appbar .brand.open { background: rgba(255, 255, 255, 0.1); }
+body[data-workspace-mode="admin_home"] .appbar .brand::after { content: "\f078"; font: 900 10px "Font Awesome 6 Free"; color: #9fb0c2; margin-left: 2px; transition: transform 0.15s; }
+body[data-workspace-mode="admin_home"] .appbar .brand.open::after { transform: rotate(180deg); }
+@media (min-width: 861px) { body[data-workspace-mode="admin_home"] .appbar .brand-sub { display: inline !important; } }
+body[data-workspace-mode="admin_home"] #menuBtn { display: none !important; }
+body[data-workspace-mode="admin_home"] .appbar { justify-content: flex-start; }
+body[data-workspace-mode="admin_home"] .top-actions { left: 8px; right: auto !important; }
+body[data-workspace-mode="admin_home"] .ah-user-chip { margin-left: auto !important; margin-right: 8px !important; cursor: default; }
+/* Xəritə alətləri: sağ-yuxarıda, yalnız ikon, kiçik */
+.gl-maptools { padding: 3px; gap: 2px; border-radius: 10px; }
+.gl-mt { width: 34px; height: 34px; border-radius: 8px; gap: 0; }
+.gl-mt i { font-size: 15px; }
+/* Canlı qovluq dairəsi yanıb-sönür */
+@keyframes glLivePulse { 0%, 100% { opacity: 1; box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.25); } 50% { opacity: 0.35; box-shadow: 0 0 0 5px rgba(22, 163, 74, 0); } }
+.gl-live-dot { animation: glLivePulse 1.6s ease-in-out infinite; }
+/* Aktiv qəza olanda "Qəza / Gündəlik" tabı qırmızı yanıb-sönür */
+@keyframes ahAlarm { 0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); border-color: #b9c2cc; } 50% { box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.35); border-color: #ef4444; background: #fee2e2; } }
+body[data-workspace-mode="admin_home"] #ahTabs .ah-tab.ah-alarm:not(.active) { animation: ahAlarm 1.4s ease-in-out infinite; }
+body[data-workspace-mode="admin_home"] #ahTabs .ah-tab.ah-alarm .ah-cnt { background: #ef4444 !important; color: #fff !important; }
+@media (prefers-reduced-motion: reduce) { .gl-live-dot, body[data-workspace-mode="admin_home"] #ahTabs .ah-tab.ah-alarm:not(.active) { animation: none; } }
+/* Google Earth tipli ikon qalereyası (Xüsusiyyətlər) */
+.gl-icons-ge { display: grid !important; grid-template-columns: repeat(auto-fill, minmax(34px, 1fr)); gap: 3px !important; max-height: 250px; overflow-y: auto; padding: 6px; background: #ffffff; border: 1px solid #c3ccd6; border-radius: 8px; }
+.gl-icons-ge .gl-ic { width: 34px; height: 34px; padding: 2px; border-radius: 6px; border: 1px solid transparent; background: transparent; }
+.gl-icons-ge .gl-ic:hover { background: #eef3f8; border-color: #c3ccd6; }
+.gl-icons-ge .gl-ic.on { background: #cfe0f5; border-color: #1d5fbf; }
+
+/* v146: müstəqil HOME xətkeşi, alət ayırıcı, nişan əlavə edərkən ikon seçimi */
+.gl-mt-sep { height: 1px; margin: 2px 4px; background: #c3ccd6; }
+.gl-hud-icbtn { width: 34px; height: 30px; padding: 0; border: 1px solid #c3ccd6; border-radius: 8px; background: #f5f7fa; cursor: pointer; display: grid; place-items: center; }
+.gl-hud-icbtn img { width: 24px; height: 24px; }
+.gl-hud-icbtn:hover { border-color: #1d5fbf; }
+.gl-hud-icons { max-height: 230px; margin-top: 2px; }
+.gl-hud-icons .gl-ic img, .gl-icons-ge .gl-ic img { width: 100%; height: 100%; display: block; }

@@ -259,10 +259,66 @@
     }
 
     /* ---------------------------------------------------------------- map icons */
+    // Google Earth tipli ikon kataloqu: sancaqlar, hərfli/rəqəmli "paddle"lar, fiqurlar və simvollar (Font Awesome)
+    const PIN_COLORS = ["#facc15", "#3b82f6", "#22c55e", "#06b6d4", "#ec4899", "#a855f7", "#ef4444", "#ffffff"];
+    const FA_SYMBOLS = [
+        ["f1b9", "Maşın"], ["f207", "Avtobus"], ["f0d1", "Yük maşını"], ["f238", "Qatar"], ["f072", "Təyyarə"], ["f21a", "Gəmi"], ["f52f", "Yanacaq"], ["f018", "Yol"],
+        ["f015", "Ev"], ["f1ad", "Bina"], ["f275", "Zavod"], ["f494", "Anbar"], ["f0f8", "Xəstəxana"], ["f19c", "İdarə"], ["f540", "Parkinq"], ["f2e7", "Restoran"],
+        ["f519", "Antena"], ["f7c0", "Peyk"], ["f1eb", "Wi-Fi"], ["f6ff", "Şəbəkə"], ["f233", "Server"], ["f0e7", "Enerji"], ["f1e6", "Elektrik"], ["f0eb", "İşıq"],
+        ["f0ad", "Təmir"], ["f7d9", "Alətlər"], ["f807", "Kaska"], ["f552", "Alət qutusu"], ["f466", "Qutu"], ["f071", "Diqqət"], ["f06a", "Xəbərdarlıq"], ["f06d", "Yanğın"],
+        ["f095", "Telefon"], ["f0e0", "Poçt"], ["f030", "Kamera"], ["f03d", "Video"], ["f024", "Bayraq"], ["f005", "Ulduz"], ["f004", "Ürək"], ["f129", "Məlumat"],
+        ["f1bb", "Ağac"], ["f6fc", "Dağ"], ["f773", "Su"], ["f183", "Adam"], ["e533", "Qrup"], ["f023", "Kilid"], ["f05e", "Qadağa"], ["f00c", "Hazır"]
+    ];
+    const ICON_CATALOG = [
+        ...PIN_COLORS.map(c => ({ id: "pushpin", color: c, label: "Sancaq" })),
+        ...["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"].map(l => ({ id: `paddle:${l}`, color: "#ef4444", label: `Nişan ${l}` })),
+        // Google Earth kimi: hər fiqurlu nişan bir neçə rəngdə
+        ...["#3b82f6", "#22c55e", "#06b6d4", "#ec4899", "#facc15", "#ffffff", "#ef4444", "#a855f7"].flatMap(c => ["blank", "dot", "sq", "star", "dia"].map(k => ({ id: `paddle-${k}`, color: c, label: "Nişan" }))),
+        ...ICONS.map(ic => ({ id: ic.id, label: ic.label })),
+        ...FA_SYMBOLS.map(([cp, l]) => ({ id: `fa:${cp}`, label: l }))
+    ];
+    const lighten = (hex, k) => { const n = parseInt(String(hex).replace("#", ""), 16); if (!Number.isFinite(n)) return hex; const f = v => Math.round(v + (255 - v) * k); return `rgb(${f(n >> 16 & 255)},${f(n >> 8 & 255)},${f(n & 255)})`; };
+    function drawIconExt(g, shape, color) {
+        const stroke = color === "#ffffff" ? "#334155" : "#ffffff";
+        if (shape === "pushpin") { // Google Earth "thumbtack"
+            g.save(); g.shadowColor = "rgba(0,0,0,0.4)"; g.shadowBlur = 3;
+            g.strokeStyle = "#475569"; g.lineWidth = 3.5; g.beginPath(); g.moveTo(30, 34); g.lineTo(22, 60); g.stroke();
+            g.fillStyle = color; g.strokeStyle = color === "#ffffff" ? "#64748b" : "rgba(0,0,0,0.45)"; g.lineWidth = 2;
+            g.beginPath(); g.ellipse(36, 30, 15, 6, -0.45, 0, Math.PI * 2); g.fill(); g.stroke();
+            g.beginPath(); g.moveTo(30, 28); g.lineTo(34, 10); g.lineTo(46, 14); g.lineTo(42, 30); g.closePath(); g.fill(); g.stroke();
+            g.beginPath(); g.ellipse(40, 11, 9, 5, -0.45, 0, Math.PI * 2); g.fillStyle = lighten(color, 0.35); g.fill(); g.stroke();
+            g.restore(); return true;
+        }
+        if (shape.startsWith("paddle")) {
+            g.save(); g.shadowColor = "rgba(0,0,0,0.4)"; g.shadowBlur = 3;
+            g.beginPath(); g.moveTo(32, 62); g.bezierCurveTo(22, 46, 13, 36, 13, 24); g.arc(32, 24, 19, Math.PI, 0); g.bezierCurveTo(51, 36, 42, 46, 32, 62); g.closePath();
+            g.fillStyle = color; g.fill(); g.shadowBlur = 0; g.lineWidth = 2.5; g.strokeStyle = color === "#ffffff" ? "#64748b" : "rgba(0,0,0,0.35)"; g.stroke();
+            const ink = color === "#ffffff" || color === "#facc15" ? "#1f2933" : "#ffffff";
+            const lab = shape.startsWith("paddle:") ? shape.slice(7) : "";
+            g.fillStyle = ink; g.textAlign = "center"; g.textBaseline = "middle";
+            if (lab) { g.font = `800 ${lab.length > 1 ? 18 : 22}px Inter, Arial, sans-serif`; g.fillText(lab, 32, 25); }
+            else if (shape === "paddle-dot") { g.beginPath(); g.arc(32, 24, 7, 0, Math.PI * 2); g.fill(); }
+            else if (shape === "paddle-sq") g.fillRect(25, 17, 14, 14);
+            else if (shape === "paddle-dia") { g.beginPath(); g.moveTo(32, 15); g.lineTo(41, 24); g.lineTo(32, 33); g.lineTo(23, 24); g.closePath(); g.fill(); }
+            else if (shape === "paddle-star") { g.beginPath(); for (let i = 0; i < 10; i++) { const r = i % 2 ? 4.5 : 10, a = Math.PI / 5 * i - Math.PI / 2; g.lineTo(32 + r * Math.cos(a), 25 + r * Math.sin(a)); } g.closePath(); g.fill(); }
+            g.restore(); return true;
+        }
+        if (shape.startsWith("fa:")) { // simvol: rəngli dairə + ağ Font Awesome işarəsi
+            g.save(); g.shadowColor = "rgba(0,0,0,0.4)"; g.shadowBlur = 3;
+            g.beginPath(); g.arc(32, 32, 24, 0, Math.PI * 2); g.fillStyle = color; g.fill();
+            g.shadowBlur = 0; g.lineWidth = 3; g.strokeStyle = stroke; g.stroke();
+            g.fillStyle = color === "#ffffff" || color === "#facc15" ? "#1f2933" : "#ffffff";
+            g.font = '900 24px "Font Awesome 6 Free"'; g.textAlign = "center"; g.textBaseline = "middle";
+            g.fillText(String.fromCodePoint(parseInt(shape.slice(3), 16)), 32, 33);
+            g.restore(); return true;
+        }
+        return false;
+    }
     function drawIcon(shape, color) {
         const S = 64, c = document.createElement("canvas");
         c.width = c.height = S;
         const g = c.getContext("2d");
+        if (drawIconExt(g, String(shape || "pin"), color)) return g.getImageData(0, 0, S, S);
         g.lineWidth = 5; g.strokeStyle = color === "#ffffff" ? "#0f172a" : "#ffffff"; g.fillStyle = color;
         g.shadowColor = "rgba(0,0,0,0.45)"; g.shadowBlur = 4;
         const star = (cx, cy, r1, r2, n) => { g.beginPath(); for (let i = 0; i < n * 2; i++) { const r = i % 2 ? r2 : r1; const a = Math.PI / n * i - Math.PI / 2; g.lineTo(cx + r * Math.cos(a), cy + r * Math.sin(a)); } g.closePath(); };
@@ -339,7 +395,7 @@
                 if (it.kind === "point") {
                     const shape = st.icon || "pin";
                     pts.push({ type: "Feature", geometry: { type: "Point", coordinates: it.coords }, properties: {
-                        id: it.id, icon: ensureIcon(m, shape, color), lbl: ensureLabel(m, it.name), scale: Number(st.scale) || 1, anchor: shape === "pin" || shape === "flag" ? "bottom" : "center"
+                        id: it.id, icon: ensureIcon(m, shape, color), lbl: ensureLabel(m, it.name), scale: Number(st.scale) || 1, anchor: shape === "pin" || shape === "flag" || String(shape).startsWith("paddle") || shape === "pushpin" ? "bottom" : "center"
                     } });
                 } else if (it.kind === "line" && it.coords.length >= 2) {
                     lines.push({ type: "Feature", geometry: { type: "LineString", coordinates: it.coords }, properties: { id: it.id, color, width: Number(st.width) || 3 } });
@@ -479,6 +535,8 @@
     const ownIconCache = new Map();
     function ownPointIcon(st) {
         const shape = st.icon || "pin", color = st.color || "#facc15", key = shape + color;
+        const faWait = String(shape).startsWith("fa:") && !(document.fonts?.check?.('900 24px "Font Awesome 6 Free"'));
+        if (faWait) { try { const c = document.createElement("canvas"); c.width = c.height = 64; c.getContext("2d").putImageData(drawIcon(shape, color), 0, 0); return c.toDataURL("image/png"); } catch (_) { return ""; } }
         if (!ownIconCache.has(key)) {
             try { const c = document.createElement("canvas"); c.width = c.height = 64; c.getContext("2d").putImageData(drawIcon(shape, color), 0, 0); ownIconCache.set(key, c.toDataURL("image/png")); } catch (_) { ownIconCache.set(key, ""); }
         }
@@ -1110,7 +1168,7 @@
             ${measureHtml(it.kind, it.coords)}
             <label class="gl-fld"><span>Təsvir</span><textarea class="saha-sel" id="glPDesc" rows="3" style="height:auto;padding:8px">${esc(String(it.description || "").replace(/<[^>]+>/g, " "))}</textarea></label>
             <div class="gl-fld"><span>Rəng</span><div class="gl-swatches">${COLORS.map(c => `<button type="button" class="gl-sw ${st.color === c ? "on" : ""}" data-gl-col="${c}" style="background:${c}" title="${c}"></button>`).join("")}<input type="color" id="glPColor" value="${esc(st.color || (isPt ? "#facc15" : "#38bdf8"))}"></div></div>
-            ${isPt ? `<div class="gl-fld"><span>İkon</span><div class="gl-icons">${ICONS.map(ic => `<button type="button" class="gl-ic ${(st.icon || "pin") === ic.id ? "on" : ""}" data-gl-ic="${ic.id}" title="${ic.label}"><canvas width="64" height="64" data-gl-icprev="${ic.id}"></canvas></button>`).join("")}</div></div>
+            ${isPt ? `<div class="gl-fld"><span>İkon</span><div class="gl-icons gl-icons-ge">${ICON_CATALOG.map((ic, i) => `<button type="button" class="gl-ic ${(st.icon || "pin") === ic.id && (!ic.color || ic.color === st.color) ? "on" : ""}" data-gl-ic="${esc(ic.id)}" ${ic.color ? `data-gl-iccol="${ic.color}"` : ""} title="${esc(ic.label)}"><canvas width="64" height="64" data-gl-icprev="${esc(ic.id)}" ${ic.color ? `data-fixed="${ic.color}"` : ""}></canvas></button>`).join("")}</div></div>
                 <label class="gl-fld"><span>Ölçü</span><input type="range" id="glPScale" min="0.6" max="2" step="0.1" value="${st.scale || 1}"></label>`
             : `<label class="gl-fld"><span>Xətt qalınlığı</span><input type="range" id="glPWidth" min="1" max="10" step="1" value="${st.width || 3}"></label>
                ${it.kind === "polygon" ? `<label class="gl-fld"><span>Dolğu şəffaflığı</span><input type="range" id="glPFill" min="0" max="0.8" step="0.05" value="${st.fillOpacity ?? 0.25}"></label>` : ""}`}`,
@@ -1128,9 +1186,9 @@
             });
         bindCopy(bg);
         const paintIcons = () => bg.querySelectorAll("[data-gl-icprev]").forEach(cv => {
-            cv.getContext("2d").putImageData(drawIcon(cv.dataset.glIcprev, bg.querySelector("#glPColor").value), 0, 0);
+            cv.getContext("2d").putImageData(drawIcon(cv.dataset.glIcprev, cv.dataset.fixed || bg.querySelector("#glPColor").value), 0, 0);
         });
-        if (isPt) paintIcons();
+        if (isPt) { paintIcons(); try { document.fonts?.load('900 24px "Font Awesome 6 Free"').then(paintIcons); } catch (_) {} }
         bg.querySelectorAll("[data-gl-col]").forEach(b => b.onclick = () => {
             bg.querySelector("#glPColor").value = b.dataset.glCol;
             bg.querySelectorAll("[data-gl-col]").forEach(x => x.classList.toggle("on", x === b));
@@ -1139,6 +1197,7 @@
         bg.querySelector("#glPColor").addEventListener("input", () => { if (isPt) paintIcons(); });
         bg.querySelectorAll("[data-gl-ic]").forEach(b => b.onclick = () => {
             st.icon = b.dataset.glIc;
+            if (b.dataset.glIccol) { bg.querySelector("#glPColor").value = b.dataset.glIccol; paintIcons(); }
             bg.querySelectorAll("[data-gl-ic]").forEach(x => x.classList.toggle("on", x === b));
         });
     }
@@ -1152,6 +1211,10 @@
     };
     function iconFromHref(href) {
         const h = String(href || "").toLowerCase();
+        const pd = h.match(/\/paddle\/([a-z]|10|[1-9])\.png/);
+        if (pd) return `paddle:${pd[1].toUpperCase()}`;
+        if (/\/paddle\//.test(h)) return "paddle-blank";
+        if (/pushpin/.test(h)) return "pushpin";
         if (/star/.test(h)) return "star";
         if (/square|rect/.test(h)) return "square";
         if (/triangle/.test(h)) return "triangle";
@@ -1305,7 +1368,12 @@
         const c = (it.coords || []);
         let style = "", geom = "";
         if (it.kind === "point") {
-            style = `<Style><IconStyle><color>${kmlHex(st.color || "#facc15")}</color><scale>${Number(st.scale) || 1}</scale><Icon><href>${ICON_HREF[st.icon || "pin"] || ICON_HREF.pin}</href></Icon></IconStyle></Style>`;
+            const icn = String(st.icon || "pin");
+            const href = icn.startsWith("paddle:") ? `http://maps.google.com/mapfiles/kml/paddle/${icn.slice(7)}.png`
+                : icn === "pushpin" ? "http://maps.google.com/mapfiles/kml/pushpin/wht-pushpin.png"
+                : icn.startsWith("paddle-") ? "http://maps.google.com/mapfiles/kml/paddle/wht-blank.png"
+                : (ICON_HREF[icn] || ICON_HREF.pin);
+            style = `<Style><IconStyle><color>${kmlHex(st.color || "#facc15")}</color><scale>${Number(st.scale) || 1}</scale><Icon><href>${href}</href></Icon></IconStyle></Style>`;
             geom = `<Point><coordinates>${c[0]},${c[1]},0</coordinates></Point>`;
         } else if (it.kind === "line") {
             style = `<Style><LineStyle><color>${kmlHex(st.color || "#38bdf8")}</color><width>${Number(st.width) || 3}</width></LineStyle></Style>`;
@@ -1602,7 +1670,7 @@
             if (ptInside(p0)) draw.coords = [p0];
             const el = document.createElement("div");
             el.className = "gl-place-pin";
-            el.innerHTML = `<svg viewBox="0 0 24 34" width="30" height="42"><path d="M12 33s11-11.6 11-20A11 11 0 0 0 1 13c0 8.4 11 20 11 20z" fill="#facc15" stroke="#1f2933" stroke-width="1.4"/><circle cx="12" cy="12.5" r="4.2" fill="#1f2933"/></svg>`;
+            el.innerHTML = `<img alt="" src="${ownPointIcon({ icon: "pushpin", color: "#facc15" })}" style="width:40px;height:40px;display:block">`;
             draw.marker = new maplibregl.Marker({ element: el, anchor: "bottom", draggable: true });
             if (draw.coords.length) draw.marker.setLngLat(draw.coords[0]).addTo(m);
             draw.marker.on("dragend", () => {
@@ -1662,7 +1730,7 @@
             toast("✅ Həndəsə yadda saxlanıldı", "success");
             return;
         }
-        const style = d.kind === "point" ? { icon: "pin", color: "#facc15", scale: 1 }
+        const style = d.kind === "point" ? { icon: d.icon || "pushpin", color: d.icColor || "#facc15", scale: 1.1 }
             : d.kind === "line" ? { color: d.color, width: 3 } : { color: d.color, width: 2, fillOpacity: 0.25 };
         const typed = d.mode === "point" ? (document.getElementById("glHudName")?.value || "").trim() : "";
         const it = { id: uid("glo"), parent_id: d.parentId || null, kind: d.kind, name: typed || DEF_NAME[d.kind], description: "", style, coords, visible: true, open: false, sort_order: nextSort(d.parentId || null, d.scope), created_by: me(), scope: d.scope };
@@ -1694,6 +1762,25 @@
         if (it.visible === false) { it.visible = true; }
         drawStart("edit", { id, kind: it.kind, coords: it.kind === "point" ? [it.coords] : it.coords, color: it.style?.color || (it.kind === "point" ? "#facc15" : "#38bdf8") });
     }
+    // Nişan əlavə edərkən Google Earth tipli ikon cədvəli (HUD-un içində açılır)
+    function toggleHudIcons(h) {
+        let g = h.querySelector(".gl-hud-icons");
+        if (g) { g.remove(); return; }
+        g = document.createElement("div");
+        g.className = "gl-icons-ge gl-hud-icons";
+        g.innerHTML = ICON_CATALOG.map(ic => `<button type="button" class="gl-ic" data-i="${esc(ic.id)}" data-c="${ic.color || ""}" title="${esc(ic.label)}"><img alt="" src="${ownPointIcon({ icon: ic.id, color: ic.color || draw?.icColor || "#facc15" })}"></button>`).join("");
+        h.appendChild(g);
+        g.addEventListener("click", e => {
+            const b = e.target.closest("[data-i]");
+            if (!b || !draw) return;
+            draw.icon = b.dataset.i;
+            if (b.dataset.c) draw.icColor = b.dataset.c;
+            const src = ownPointIcon({ icon: draw.icon, color: draw.icColor || "#facc15" });
+            const im = h.querySelector("#glHudIcBtn img"); if (im) im.src = src;
+            const pin = draw.marker?.getElement(); if (pin) pin.innerHTML = `<img alt="" src="${src}" style="width:40px;height:40px;display:block">`;
+            g.remove();
+        });
+    }
     function startEditField(vid) {
         const B = bridge(), info = B?.itemInfo?.(vid);
         if (!info || !Array.isArray(info.coords)) return;
@@ -1703,7 +1790,7 @@
     // Xəritənin SOL kənarında (paneldən sağda) şaquli alət zolağı: Nişan · Xətt · Poliqon
     function renderMapTools() {
         let bar = document.getElementById("glMapTools");
-        const show = mapActive && canEdit() && hostEl && hostEl.isConnected;
+        const show = mapActive && hostEl && hostEl.isConnected;
         if (!show) { bar?.remove(); return; }
         if (!bar) {
             bar = document.createElement("div");
@@ -1721,19 +1808,29 @@
             if (dr && "MutationObserver" in window) new MutationObserver(placeMapTools).observe(dr, { attributes: true, attributeFilter: ["class", "style"] });
             window.addEventListener("resize", placeMapTools);
         }
-        const B = (mode, ic, t) => `<button type="button" class="gl-mt ${draw?.mode === mode ? "on" : ""}" data-gl-draw="${mode}" title="${t}"><i class="fa-solid ${ic}"></i><span>${t.split(" ")[0]}</span></button>`;
-        bar.innerHTML = B("point", "fa-location-dot", "Nişan əlavə et") + B("line", "fa-route", "Xətt çək") + B("polygon", "fa-draw-polygon", "Poliqon çək");
+        const B = (mode, ic, t) => `<button type="button" class="gl-mt ${draw?.mode === mode ? "on" : ""}" data-gl-draw="${mode}" title="${t}" aria-label="${t}"><i class="fa-solid ${ic}"></i></button>`;
+        bar.innerHTML = (canEdit() ? B("point", "fa-location-dot", "Nişan əlavə et") + B("line", "fa-route", "Xətt çək") + B("polygon", "fa-draw-polygon", "Poliqon çək") + `<span class="gl-mt-sep"></span>` : "")
+            + B("ruler", "fa-ruler", "Xətkeş — məsafə / sahə ölç (yalnız HOME üçün, Status-a düşmür)");
         placeMapTools();
     }
+    // QIZIL QAYDA: sol panel "position:fixed" olduğu üçün offsetParent null olur — görünməni display ilə yoxla
+    function drawerRect() {
+        const dr = document.getElementById("adminHomeDrawer");
+        if (!dr || dr.classList.contains("collapsed") || getComputedStyle(dr).display === "none") return null;
+        const r = dr.getBoundingClientRect();
+        return r.width ? r : null;
+    }
+    // Alət zolağı: xəritənin SAĞ-YUXARI küncündə, sağdakı xəritə düymələrinin solunda (yalnız ikon)
     function placeMapTools() {
         const bar = document.getElementById("glMapTools");
         if (!bar) return;
         const mr = document.getElementById("map")?.getBoundingClientRect();
         if (!mr) return;
-        const dr = document.getElementById("adminHomeDrawer");
-        const drR = dr && !dr.classList.contains("collapsed") && dr.offsetParent ? dr.getBoundingClientRect() : null;
         const top = document.querySelector(".admin-home-top")?.getBoundingClientRect();
-        bar.style.left = `${Math.max(mr.left, drR ? drR.right : mr.left) + 10}px`;
+        const tb = document.querySelector(".toolbar")?.getBoundingClientRect();
+        const rightEdge = tb && tb.width && tb.left > mr.left ? tb.left - 8 : mr.right - 10;
+        bar.style.left = "auto";
+        bar.style.right = `${Math.max(0, innerWidth - rightEdge)}px`;
         bar.style.top = `${Math.max(mr.top, top ? top.bottom : mr.top) + 10}px`;
     }
     function hudMeasure() {
@@ -1775,7 +1872,8 @@
             let btns = "", hint = "";
             if (d.mode === "point") {
                 hint = "Sarı nişanı dartıb istədiyiniz yerə aparın (və ya xəritəyə klikləyin) · ad yazın · OK";
-                btns = `<input class="gl-hud-name" id="glHudName" value="${esc(DEF_NAME.point)}" placeholder="Ad" autocomplete="off">` + B("finish", "fa-check", "OK", !n, "primary") + B("cancel", "fa-xmark", "Ləğv");
+                btns = `<button type="button" class="gl-hud-icbtn" id="glHudIcBtn" title="İkon seç (Google Earth cədvəli)"><img alt="" src="${ownPointIcon({ icon: d.icon || "pushpin", color: d.icColor || "#facc15" })}"></button>`
+                    + `<input class="gl-hud-name" id="glHudName" value="${esc(DEF_NAME.point)}" placeholder="Ad" autocomplete="off">` + B("finish", "fa-check", "OK", !n, "primary") + B("cancel", "fa-xmark", "Ləğv");
             }
             else if (d.mode === "edit") {
                 hint = d.kind === "point" ? "Ağ dairəni dartıb yeni yerə aparın · Enter — saxla · Esc — ləğv" : "Ağ təpələri dartın · ara nöqtəni dartıb yeni təpə yaradın · təpəyə sağ klik — sil · Ctrl+Z — geri";
@@ -1794,6 +1892,7 @@
                 <div class="gl-hud-m" id="glHudMeas"></div>
                 <div class="gl-hud-row">${btns}</div>
                 <div class="gl-hud-hint">${hint}</div>`;
+            h.querySelector("#glHudIcBtn")?.addEventListener("click", () => toggleHudIcons(h));
             const ni = h.querySelector("#glHudName");
             if (ni) {
                 if (prevName != null) ni.value = prevName;
@@ -1807,10 +1906,11 @@
         const mr = mapEl?.getBoundingClientRect();
         if (!mr) return;
         const dr = document.getElementById("adminHomeDrawer");
-        const drR = dr && !dr.classList.contains("collapsed") && dr.offsetParent ? dr.getBoundingClientRect() : null;
+        const drR = drawerRect();
         const top = document.querySelector(".admin-home-top")?.getBoundingClientRect();
-        const left = Math.max(mr.left, drR ? drR.right : mr.left) + (document.getElementById("glMapTools") ? 78 : 12); // soldakı alət zolağı
-        const right = mr.right - 56; // sağdakı xəritə alətləri
+        const left = Math.max(mr.left, drR ? drR.right : mr.left) + 12;
+        const tb = document.getElementById("glMapTools")?.getBoundingClientRect();
+        const right = (tb && tb.width ? tb.left : mr.right - 56) - 10; // sağdakı alət zolaqları ilə üst-üstə düşməsin
         h.style.maxWidth = `${Math.max(240, right - left)}px`;
         h.style.left = `${(left + right) / 2}px`;
         h.style.top = `${Math.max(mr.top, top ? top.bottom : mr.top) + 10}px`;
@@ -1952,6 +2052,7 @@
     window.BCG_GIS_LIB = {
         mount(el) {
             hostEl = el;
+            try { document.fonts?.load('900 24px "Font Awesome 6 Free"'); } catch (_) {}
             if (!pulled) { pulled = true; loadCache(); pull(); startRealtime(); }
             ensureLinks();   // yeni təsdiqlənən sahə layihələri avtomatik Mənim Xəritəmə düşür
             renderTree();

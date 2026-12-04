@@ -5438,7 +5438,11 @@
         if (cF) cF.textContent = unseenResolved.length ? `${activeFaults.length} · +${unseenResolved.length}✓` : `${activeFaults.length}`;
         if (cSv) cSv.textContent = surveys.length;
         const dailyTabEl = document.querySelector('#ahTabs .ah-tab[data-ahtab="daily"]');
-        if (dailyTabEl) dailyTabEl.classList.toggle("has-new-done", unseenResolved.length > 0);
+        if (dailyTabEl) {
+            dailyTabEl.classList.toggle("has-new-done", unseenResolved.length > 0);
+            dailyTabEl.classList.toggle("ah-alarm", activeFaults.length > 0); // aktiv qəza varsa tab qırmızı yanıb-sönür
+            dailyTabEl.title = activeFaults.length ? `${activeFaults.length} aktiv qəza var` : "Qəza / Gündəlik";
+        }
 
         document.querySelectorAll("#ahTabs .ah-tab[data-ahtab]").forEach(t => t.classList.toggle("active", activeHomeTabs.has(t.dataset.ahtab)));
 
@@ -6572,7 +6576,32 @@
             else (row.querySelector(":scope > input[type=checkbox]") || caret).insertAdjacentHTML("afterend", svg);
         });
     }
+    // HOME: loqo + ad görünür; köməkçi alətlər loqoya yığılıb — loqoya klik → açılır, yenə klik / kənara klik → bağlanır
+    function bindBrandMenu() {
+        const brand = document.querySelector(".appbar .brand");
+        if (!brand || brand.__ahMenu) return;
+        brand.__ahMenu = true;
+        brand.setAttribute("role", "button");
+        brand.setAttribute("tabindex", "0");
+        brand.title = "Alətlər menyusu";
+        const toggle = e => {
+            if (rt.mode !== "admin_home") return;
+            e.stopPropagation();
+            const ta = document.getElementById("topActions");
+            const open = ta?.classList.toggle("open");
+            brand.classList.toggle("open", Boolean(open));
+            brand.setAttribute("aria-expanded", String(Boolean(open)));
+        };
+        brand.addEventListener("click", toggle);
+        brand.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(e); } });
+        document.addEventListener("click", e => {
+            if (rt.mode !== "admin_home") return;
+            const ta = document.getElementById("topActions");
+            if (ta?.classList.contains("open") && !e.target.closest("#topActions, .appbar .brand, .theme-menu")) { ta.classList.remove("open"); brand.classList.remove("open"); }
+        });
+    }
     function syncHomeUserChip() {
+        bindBrandMenu();
         const bar = document.querySelector(".appbar");
         if (!bar) return;
         let chip = document.getElementById("ahUserChip");
@@ -6580,8 +6609,7 @@
             chip = document.createElement("div");
             chip.id = "ahUserChip";
             chip.className = "ah-user-chip";
-            chip.title = "Menyu";
-            chip.addEventListener("click", () => document.getElementById("menuBtn")?.click());
+            chip.title = "İstifadəçi";
             bar.insertBefore(chip, document.getElementById("menuBtn") || null);
         }
         const name = (document.getElementById("userEmail")?.textContent || "").trim();

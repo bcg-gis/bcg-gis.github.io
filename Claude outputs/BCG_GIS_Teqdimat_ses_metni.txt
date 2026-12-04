@@ -1,0 +1,20 @@
+BCG Fiber-Optik GIS — təqdimat üçün səs mətni (hər hissə ekranda göstərilən vaxta uyğundur)
+
+
+[00:00–00:08] BCG Fiber-Optik GIS — fiber şəbəkənin bütün işini, layihədən sahəyə, sahədən bazaya qədər bir xəritədə birləşdirən platformadır.
+
+[00:08–00:18] Status rejimi PMO cədvəli ilə canlı bağlıdır: hər layihənin icra faizi, kabel uzunluğu və statusu xəritədə rənglə görünür.
+
+[00:18–00:28] HOME → Baza Google Earth kimi işləyir: qovluqlar, KMZ idxal-ixrac, sahədən gələn layihələr və muftalar canlı qovluqlarda avtomatik görünür.
+
+[00:28–00:36] Bir axtarış qutusu ilə yer adını, koordinatı və ya öz obyektimizi tapıb xəritədə dərhal ora keçirik.
+
+[00:36–00:45] Sahə mühəndisi işi və materialları birbaşa xəritədə qeyd edir; ofis təsdiq edəndən sonra məlumat Bazaya düşür.
+
+[00:45–00:55] Optikçi muftanı xəritədə qeyd edir və svarka sxemini lif rəngləri ilə yazır; sonradan hər kəs hansı lifin hara getdiyini görür.
+
+[00:55–01:04] Qəza üç mərhələdə izlənir: qəza bildirilir, sahə FO çəkir, optikçi muftanı vurur — ofis hər addımı canlı görür.
+
+[01:04–01:14] Beş rol var və hər kəs yalnız öz işini görür. Məlumat Azərbaycan sərhədi ilə qorunur, parollar şifrələnmiş saxlanılır.
+
+[01:14–01:22] Nəticədə: bir platforma, beş rol və sahədən ofisə canlı məlumat axını. Diqqətinizə görə təşəkkür edirik.
