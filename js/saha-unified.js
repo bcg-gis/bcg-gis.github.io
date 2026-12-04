@@ -503,7 +503,7 @@
 
     function ensureLabelImg(id, text) {
         const clean = String(text || "").slice(0, 30);
-        const key = `saha3-txt-${id}-${clean}`;
+        const key = `saha3-txt-${clean}`;
         if (!window.map || regLabels.has(key) || window.map.hasImage?.(key)) {
             regLabels.add(key);
             return key;
@@ -565,7 +565,12 @@
 
     function ensureMapLayers() {
         const m = window.map;
-        if (!m || !m.isStyleLoaded?.()) return false;
+        if (!m) return false;
+        // Əgər əsas Sahə mənbələri və qatları artıq qurulubsa, peyk tile-ları yüklənərkən isStyleLoaded()=false olsa belə dərhal true qaytar!
+        if (m.getSource("saha-pts-src") && m.getLayer("saha-points") && m.getSource("saha-repair-src") && m.getSource("saha-home-cluster-src")) {
+            return true;
+        }
+        if (!m.isStyleLoaded?.() && !m.getStyle?.()) return false;
         const addSrc = id => { if (!m.getSource(id)) m.addSource(id, { type: "geojson", data: { type: "FeatureCollection", features: [] } }); };
         ["saha-polys-src", "saha-lines-src", "saha-pts-src", "saha-lbls-src", "saha-mufta-pts-src", "saha-mufta-lbls-src", "saha-cluster-src", "saha-home-cluster-src", "saha-faults-src", "saha-faults-line-src", "saha-repair-src", "saha-ref-polys-src", "saha-ref-lines-src", "saha-ref-pts-src", "saha-ref-lbls-src", "saha-draft-src", "saha-verts-src", "saha-target-src", "saha-myloc-src"].forEach(addSrc);
 
@@ -643,13 +648,19 @@
         const m = window.map;
         if (!m || !m.getStyle?.()) return;
         const isStatus = rt.mode === "status";
-        (m.getStyle().layers || []).forEach(l => {
-            if (/^(routes|route|pmo|draw)-/i.test(l.id)) {
-                try { m.setLayoutProperty(l.id, "visibility", isStatus ? "visible" : "none"); } catch (_) {}
-            } else if (/^saha-/i.test(l.id)) {
-                try { m.setLayoutProperty(l.id, "visibility", isStatus ? "none" : "visible"); } catch (_) {}
-            }
-        });
+        const layers = m.getStyle().layers || [];
+        for (let i = 0; i < layers.length; i++) {
+            const lid = layers[i].id;
+            let want = null;
+            if (/^(routes|route|pmo|draw)-/i.test(lid)) want = isStatus ? "visible" : "none";
+            else if (/^saha-/i.test(lid)) want = isStatus ? "none" : "visible";
+            if (!want) continue;
+            try {
+                if (m.getLayoutProperty(lid, "visibility") !== want) {
+                    m.setLayoutProperty(lid, "visibility", want);
+                }
+            } catch (_) {}
+        }
     }
 
     function refreshMap() {
@@ -2501,6 +2512,10 @@
             return;
         }
 
+        if (prj) {
+            prj.visible = true;
+            prj.open = true;
+        }
         if (isHomeInvEdit && item) {
             item.verified = true;
             item.approvalStatus = "map_ok";
@@ -3437,6 +3452,7 @@
             </div>`, body => {
             body.querySelectorAll("[data-exln-key]").forEach(btn => btn.onclick = () => {
                 const ot = btn.dataset.exlnKey;
+                if (prj) { prj.visible = true; prj.open = true; }
                 const nm = nextItemName(prj.id, ot, "bcg");
                 const item = { id: uid("ln"), projectId: prj.id, type: "line", objType: ot, owner: "bcg", name: nm, pointLabel: ptLbl, coords: pts, visible: true, verified: Boolean(isHomeInvEdit), approvalStatus: isHomeInvEdit ? "map_ok" : undefined, createdBy: author, createdAt: new Date().toISOString() };
                 pushUndo();
