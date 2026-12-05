@@ -3618,3 +3618,57 @@ body[data-workspace-mode="admin_home"] .gl-row.sel { background: #cfe0f5 !import
 body[data-workspace-mode="admin_home"] .gl-ge-secb .gl-search { margin-bottom: 4px; background: #ffffff !important; border: 1px solid #a9b6c4 !important; border-radius: 4px !important; height: 30px; }
 @media (max-width: 1360px) { body[data-workspace-mode="admin_home"] .appbar .brand-sub { display: none !important; } }
 .gl-row.hit { background: #cfe0f5 !important; } .gl-row.hit .gl-name { font-weight: 600; }
+
+/* ============================================================================
+   v156 — Loqo sətri sol panel kimi AĞ; köməkçi alətlər sadə (əvvəlki chip dizaynı),
+          yalnız ikonlar rəngli; aktiv alət yumşaq mavi fonla seçilir
+   ============================================================================ */
+body[data-workspace-mode="admin_home"] .appbar {
+    background: #ffffff !important; color: #1f2933 !important;
+    border-bottom: 1px solid #d6dde4 !important; box-shadow: 0 1px 2px rgba(15, 23, 34, 0.06) !important;
+}
+body[data-workspace-mode="admin_home"] .appbar > .bar-btn,
+body[data-workspace-mode="admin_home"] .appbar .brand,
+body[data-workspace-mode="admin_home"] .appbar .brand strong { color: #1f2933 !important; }
+body[data-workspace-mode="admin_home"] .appbar .brand-sub { color: #5f6b7a !important; opacity: 1; border-color: #d6dde4 !important; }
+body[data-workspace-mode="admin_home"] .ah-apps-btn { color: #44546a !important; }
+body[data-workspace-mode="admin_home"] .ah-apps-btn:hover,
+body[data-workspace-mode="admin_home"] .ah-apps-btn.open { background: #eef2f6 !important; }
+body[data-workspace-mode="admin_home"] .ah-user-chip { color: #1f2933 !important; }
+body[data-workspace-mode="admin_home"] .ah-uc-t small { color: #b45309 !important; }
+body[data-workspace-mode="admin_home"] .ah-user-chip .ah-uc-av { box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px #4285f4 !important; }
+/* Status / HOME rejim düymələri ağ zolaqda */
+@media (min-width: 861px) {
+    body.rail-in-bar[data-workspace-mode="admin_home"] .appbar .mode-rail { border-color: #d6dde4 !important; background: #f6f8fa !important; }
+    body.rail-in-bar[data-workspace-mode="admin_home"] .appbar .mode-rail-btn { color: #5f6b7a !important; }
+    body.rail-in-bar[data-workspace-mode="admin_home"] .appbar .mode-rail-btn:hover:not(.active) { background: #e8edf2 !important; }
+    body.rail-in-bar[data-workspace-mode="admin_home"] .appbar .mode-rail-btn.active { color: #ffffff !important; background: #1d5fbf !important; }
+}
+/* Köməkçi alətlər: sadə ağ chip, boz yazı, rəngli ikon */
+body[data-workspace-mode="admin_home"] .ah-bar-tools { border-left-color: #d6dde4 !important; gap: 6px !important; }
+body[data-workspace-mode="admin_home"] .ah-bar-tools .ah-tab {
+    height: 32px !important; padding: 0 12px 0 10px !important; border-radius: 999px !important;
+    background: #ffffff !important; border: 1px solid #dadce0 !important; color: #3c4043 !important;
+    font: 500 12.5px/1 Inter, system-ui, sans-serif !important; box-shadow: none !important;
+}
+body[data-workspace-mode="admin_home"] .ah-bar-tools .ah-tab:hover { background: #f1f3f4 !important; }
+body[data-workspace-mode="admin_home"] .ah-bar-tools .ah-tab i { filter: none !important; font-size: 14px !important; }
+body[data-workspace-mode="admin_home"] .ah-bar-tools .ah-tab[data-ahtab="pending"] i { color: #d97706 !important; }
+body[data-workspace-mode="admin_home"] .ah-bar-tools .ah-tab[data-ahtab="daily"] i { color: #dc2626 !important; }
+body[data-workspace-mode="admin_home"] .ah-bar-tools .ah-tab[data-ahtab="surveys"] i { color: #0284c7 !important; }
+body[data-workspace-mode="admin_home"] .ah-bar-tools .ah-tab[data-ahtab="tasks"] i { color: #7c3aed !important; }
+body[data-workspace-mode="admin_home"] .ah-bar-tools .ah-tab[data-ahtab="permits"] i { color: #b45309 !important; }
+body[data-workspace-mode="admin_home"] .ah-bar-tools #ahOpenRepairsBtn i { color: #c026d3 !important; }
+body[data-workspace-mode="admin_home"] .ah-bar-tools #ahGpsVehiclesBtn i { color: #059669 !important; }
+body[data-workspace-mode="admin_home"] .ah-bar-tools #ahRefreshBtn i { color: #16a34a !important; }
+body[data-workspace-mode="admin_home"] .ah-bar-tools #ahNotifPermBtn i { color: #ca8a04 !important; }
+body[data-workspace-mode="admin_home"] .ah-bar-tools #ahRefreshBtn,
+body[data-workspace-mode="admin_home"] .ah-bar-tools #ahNotifPermBtn { width: 32px !important; padding: 0 !important; }
+body[data-workspace-mode="admin_home"] .ah-bar-tools .ah-tab .ah-cnt { background: #e8eaed !important; color: #3c4043 !important; }
+/* aktiv: sadə — yumşaq mavi fon, mavi yazı; ikon öz rəngində qalır */
+body[data-workspace-mode="admin_home"] .ah-bar-tools .ah-tab.active,
+body[data-workspace-mode="admin_home"] .ah-bar-tools .ah-tab[data-ahtab].active {
+    background: #e8f0fe !important; border-color: #aecbfa !important; color: #1a56c4 !important; box-shadow: none !important;
+}
+body[data-workspace-mode="admin_home"] .ah-bar-tools .ah-tab.active .ah-cnt { background: #d2e3fc !important; color: #1a56c4 !important; }
+body[data-workspace-mode="admin_home"] .ah-bar-tools .ah-tab.ah-alarm:not(.active) { background: #fdecea !important; border-color: #f5c2c0 !important; color: #b42318 !important; }
