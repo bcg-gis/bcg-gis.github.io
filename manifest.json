@@ -1,18 +1,26 @@
 {
+  "id": "./index.html",
   "name": "BCG – Fiber Optik GIS Paneli",
   "short_name": "BCG GIS",
   "description": "Baku Communications Group fiber optik şəbəkəsinin GIS idarəetmə paneli",
+  "lang": "az",
+  "dir": "ltr",
   "start_url": "./index.html",
+  "scope": "./",
   "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
   "orientation": "any",
   "background_color": "#0e1a2b",
   "theme_color": "#0e1a2b",
+  "categories": ["business", "productivity", "utilities"],
   "icons": [
-    {
-      "src": "favicon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
-    }
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ],
+  "shortcuts": [
+    { "name": "Qəza / Gündəlik", "short_name": "Qəza", "url": "./?homeTab=daily", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
   ]
 }

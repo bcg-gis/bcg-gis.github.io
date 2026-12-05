@@ -3672,3 +3672,22 @@ body[data-workspace-mode="admin_home"] .ah-bar-tools .ah-tab[data-ahtab].active 
 }
 body[data-workspace-mode="admin_home"] .ah-bar-tools .ah-tab.active .ah-cnt { background: #d2e3fc !important; color: #1a56c4 !important; }
 body[data-workspace-mode="admin_home"] .ah-bar-tools .ah-tab.ah-alarm:not(.active) { background: #fdecea !important; border-color: #f5c2c0 !important; color: #b42318 !important; }
+
+/* v157 — Yuxarı zolaq alətləri kompakt: hamısı sığsın */
+body[data-workspace-mode="admin_home"] .ah-bar-tools { gap: 4px !important; margin: 0 6px 0 8px !important; padding-left: 8px !important; overflow: visible !important; flex: 0 1 auto; }
+body[data-workspace-mode="admin_home"] .ah-bar-tools .ah-tab {
+    height: 27px !important; padding: 0 8px 0 7px !important; gap: 5px !important; font-size: 11.5px !important;
+}
+body[data-workspace-mode="admin_home"] .ah-bar-tools .ah-tab i { font-size: 12.5px !important; }
+body[data-workspace-mode="admin_home"] .ah-bar-tools .ah-tab .ah-cnt { font-size: 9.5px !important; padding: 0 5px !important; }
+body[data-workspace-mode="admin_home"] .ah-bar-tools #ahRefreshBtn,
+body[data-workspace-mode="admin_home"] .ah-bar-tools #ahNotifPermBtn { width: 27px !important; min-width: 27px !important; }
+body[data-workspace-mode="admin_home"] .ah-bar-tools .ah-lbl,
+body[data-workspace-mode="admin_home"] .ah-bar-tools .ah-lbl2 { display: inline !important; }
+@media (max-width: 1700px) { body[data-workspace-mode="admin_home"] .appbar .brand-sub { display: none !important; } }
+@media (max-width: 1560px) { body[data-workspace-mode="admin_home"] .ah-user-chip .ah-uc-t { display: none !important; } }
+@media (max-width: 1380px) {
+    body[data-workspace-mode="admin_home"] .ah-bar-tools .ah-lbl,
+    body[data-workspace-mode="admin_home"] .ah-bar-tools .ah-lbl2 { display: none !important; }
+    body[data-workspace-mode="admin_home"] .ah-bar-tools .ah-tab { padding: 0 7px !important; }
+}
