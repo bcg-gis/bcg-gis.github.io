@@ -1217,7 +1217,7 @@
                     <button class="saha-top-btn" id="sahaSearchBtn" style="flex:0 0 auto;padding:6px 8px" title="Qlobal axtarış (Ctrl+K)"><i class="fa-solid fa-magnifying-glass"></i></button>
                     <button class="saha-top-btn" id="sahaSunModeBtn" style="flex:0 0 auto;padding:6px 8px" title="Günəş / Tünd tema keçidi"><i class="fa-solid fa-sun"></i></button>
                     <button class="saha-top-btn" id="sahaManualRefreshBtn" style="flex:0 0 auto;padding:6px 8px" title="Bazadan canlı yenilə"><i class="fa-solid fa-arrows-rotate"></i></button>
-                    <button class="saha-top-btn" id="sahaOpticPushBtn" hidden style="flex:0 0 auto;padding:6px 8px" title="FO çəkildi bildirişini aktivləşdir"><i class="fa-solid fa-bell"></i></button>
+                    <button class="saha-top-btn" id="sahaOpticPushBtn" hidden style="flex:0 0 auto;padding:6px 8px" title="Bildirişlər: FO çəkildi + səhər hava təhlükəsizliyi xəbərdarlığı"><i class="fa-solid fa-bell"></i></button>
                 </div>
                 <div class="saha-submode-bar" id="sahaSubmodeBar">
                     <button class="saha-submode-btn active" data-saha-sub="exec" title="Gündəlik icra işləri">1) İcra</button>
@@ -2063,7 +2063,7 @@
                 <i class="fa-solid ${t.icon}"></i> ${t.lbl} <span class="ah-cnt">${t.cnt}</span></button>`).join("")}
             <button class="ah-tab optic-tool" data-opt-tool="sahaSearchBtn" title="Axtarış (Ctrl+K)"><i class="fa-solid fa-magnifying-glass"></i></button>
             <button class="ah-tab optic-tool" data-opt-tool="sahaSunModeBtn" title="Günəş / Tünd tema"><i class="fa-solid fa-sun"></i></button>
-            ${pushBtn && !pushBtn.hidden ? `<button class="ah-tab optic-tool" data-opt-tool="sahaOpticPushBtn" title="FO çəkildi bildirişini aktivləşdir"><i class="fa-solid fa-bell"></i></button>` : ""}
+            ${pushBtn && !pushBtn.hidden ? `<button class="ah-tab optic-tool" data-opt-tool="sahaOpticPushBtn" title="Bildirişlər: FO çəkildi + səhər hava təhlükəsizliyi xəbərdarlığı"><i class="fa-solid fa-bell"></i></button>` : ""}
             <button class="ah-tab optic-tool" data-opt-tool="sahaManualRefreshBtn" title="Bazadan canlı yenilə"><i class="fa-solid fa-arrows-rotate"></i></button>`;
     }
 
@@ -3223,9 +3223,24 @@
         return out;
     }
 
+    // Telefonun yeri (icazə verilibsə) — hava bildirişi üçün; 30 dəq-lik keş
+    function getPushLocation() {
+        return new Promise(resolve => {
+            if (!navigator.geolocation) return resolve(null);
+            let done = false;
+            const fin = v => { if (!done) { done = true; resolve(v); } };
+            setTimeout(() => fin(null), 9000);
+            navigator.geolocation.getCurrentPosition(
+                p => fin(insideAzLL(p.coords.longitude, p.coords.latitude) ? { lat: +p.coords.latitude.toFixed(4), lng: +p.coords.longitude.toFixed(4), loc_at: new Date().toISOString() } : null),
+                () => fin(null),
+                { enableHighAccuracy: false, maximumAge: 30 * 60 * 1000, timeout: 8000 }
+            );
+        });
+    }
+    function insideAzLL(lng, lat) { try { return window.BCG_AZ_BORDER?.isPointInside && window.BCG_AZ_BORDER.isLoaded?.() ? window.BCG_AZ_BORDER.isPointInside(lng, lat) : (lat > 38 && lat < 42 && lng > 44.5 && lng < 51); } catch (_) { return true; } }
     async function subscribeOfficePush(silent = false) {
         const myRole = rbac().getRole();
-        if (!rbac().can("viewHome") && myRole !== "optic") return false;
+        if (!rbac().can("viewHome") && myRole !== "optic" && myRole !== "field") return false;
         if (!("serviceWorker" in navigator) || !("PushManager" in window) || typeof Notification === "undefined") {
             if (!silent) notify("Bu brauzer arxa plan Push bildirişini dəstəkləmir (iPhone-da saytı Ana ekrana əlavə edin)", "warning");
             return false;
@@ -3254,7 +3269,7 @@
             const json = sub.toJSON();
             const db = getDbApi();
             if (db && db.savePushSubscription && json?.endpoint && json?.keys?.p256dh && json?.keys?.auth) {
-                await db.savePushSubscription({
+                const basePayload = {
                     endpoint: json.endpoint,
                     p256dh: json.keys.p256dh,
                     auth: json.keys.auth,
@@ -3262,7 +3277,11 @@
                     user_name: rbac().getUserName(),
                     user_role: rbac().getRole(),
                     user_agent: (navigator.userAgent || "").slice(0, 180)
-                });
+                };
+                // Sahə / Optikçi: səhər hava xəbərdarlığı üçün son yer (lat/lng). Sütun yoxdursa yersiz yazılır.
+                const loc = (myRole === "field" || myRole === "optic") ? await getPushLocation() : null;
+                try { await db.savePushSubscription(loc ? { ...basePayload, ...loc } : basePayload); }
+                catch (e) { if (loc) await db.savePushSubscription(basePayload); else throw e; }
             }
             [document.getElementById("ahNotifPermBtn"), document.getElementById("sahaOpticPushBtn")].forEach(btn => {
                 if (!btn) return;
@@ -6482,8 +6501,8 @@
             };
         }
         const optPushBtn = document.getElementById("sahaOpticPushBtn");
-        if (optPushBtn) optPushBtn.hidden = r !== "optic";
-        if ((rbac().can("viewHome") || r === "optic") && typeof Notification !== "undefined" && Notification.permission === "granted") {
+        if (optPushBtn) optPushBtn.hidden = r !== "optic" && r !== "field";
+        if ((rbac().can("viewHome") || r === "optic" || r === "field") && typeof Notification !== "undefined" && Notification.permission === "granted") {
             subscribeOfficePush(true);
         }
     }
@@ -6604,6 +6623,7 @@
         brand.setAttribute("tabindex", "0");
         brand.title = "Alətlər menyusu";
         const toggle = e => {
+            return; // v154: alətlər yalnız sağdakı 9 nöqtəli düymədədir — loqo menyu açmır
             if (rt.mode !== "admin_home") return;
             e.stopPropagation();
             const ta = document.getElementById("topActions");
@@ -6969,7 +6989,7 @@
         }
         const optPushBtn = document.getElementById("sahaOpticPushBtn");
         if (optPushBtn && typeof Notification !== "undefined") {
-            optPushBtn.hidden = rbac().getRole() !== "optic";
+            optPushBtn.hidden = !["optic", "field"].includes(rbac().getRole()); // hava + qəza bildirişləri
             optPushBtn.onclick = () => subscribeOfficePush(false);
         }
         // Push bildirişinə kliklənəndə birbaşa HOME Qəza/Təsdiq tabını aç

@@ -1,5 +1,5 @@
 ﻿/* BCG GIS — PWA Service Worker (v140) + Background Web Push */
-const CACHE_NAME = "bcg-gis-pwa-v153";
+const CACHE_NAME = "bcg-gis-pwa-v154";
 
 self.addEventListener("install", event => {
     self.skipWaiting();
@@ -39,7 +39,7 @@ self.addEventListener("push", event => {
             if (txt) data.body = txt;
         }
     }
-    const isFault = data.kind === "fault";
+    const isFault = data.kind === "fault" || data.kind === "weather"; // hava xəbərdarlığı da ekranda qalır
     const options = {
         body: data.body || "",
         silent: false,

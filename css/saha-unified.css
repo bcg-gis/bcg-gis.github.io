@@ -3529,3 +3529,33 @@ body[data-workspace-mode="admin_home"] .appbar .mode-rail { margin-right: 0 !imp
 .gl-pm-ll:focus { outline: 2px solid #1d5fbf; outline-offset: 0; }
 .gl-pm-btns { display: flex; gap: 6px; justify-content: flex-end; width: 100%; margin-top: 2px; }
 .gl-pin-sel { outline: 2px solid #facc15; outline-offset: 2px; border-radius: 2px; }
+
+/* ============================================================================
+   v154 — Baza solda sabit (chip deyil); köməkçi chip-lər kiçik və SAĞDA; loqo menyusu yoxdur
+   ============================================================================ */
+body[data-workspace-mode="admin_home"] #ahTabs .ah-tab[data-ahtab="projects"],
+body[data-workspace-mode="admin_home"] #ahTabs .ah-tab[data-ahtab="projects"].active {
+    height: 34px !important; padding: 0 16px !important; border-radius: 8px !important;
+    background: #1d5fbf !important; color: #ffffff !important; border: 1px solid #123f80 !important;
+    box-shadow: 0 1px 3px rgba(15, 23, 34, 0.25) !important; font: 700 13px/1 Inter, system-ui, sans-serif !important;
+}
+body[data-workspace-mode="admin_home"] #ahTabs .ah-tab[data-ahtab="projects"] i { color: #ffffff !important; }
+body[data-workspace-mode="admin_home"] #ahTabs .ah-tab[data-ahtab="projects"] .ah-cnt { background: rgba(255, 255, 255, 0.22) !important; color: #fff !important; }
+body[data-workspace-mode="admin_home"] #ahTabs .ah-tab[data-ahtab="projects"]:not(.active) { background: #ffffff !important; color: #1d5fbf !important; }
+body[data-workspace-mode="admin_home"] #ahTabs .ah-tab[data-ahtab="projects"]:not(.active) i { color: #1d5fbf !important; }
+/* köməkçilər: kiçik chip, sağa */
+body[data-workspace-mode="admin_home"] #ahTabs .ah-tab:not([data-ahtab="projects"]):not(#ahDrawerToggle) {
+    height: 30px !important; padding: 0 11px 0 9px !important; font-size: 12.5px !important; gap: 6px !important;
+}
+body[data-workspace-mode="admin_home"] #ahTabs .ah-tab:not([data-ahtab="projects"]) i { font-size: 13px !important; }
+body[data-workspace-mode="admin_home"] #ahTabs .ah-tab[data-ahtab="pending"] { margin-left: auto !important; }
+body[data-workspace-mode="admin_home"] #ahTabs #ahRefreshBtn, body[data-workspace-mode="admin_home"] #ahTabs #ahNotifPermBtn { width: 30px !important; min-width: 30px; }
+/* loqo: sadəcə loqo (menyu oxu yoxdur) */
+body[data-workspace-mode="admin_home"] .appbar .brand { cursor: default !important; }
+body[data-workspace-mode="admin_home"] .appbar .brand::after { content: none !important; display: none !important; }
+body[data-workspace-mode="admin_home"] .appbar .brand:hover { background: transparent !important; }
+/* Nişan paneli: Təsvir / Stil tabları */
+.gl-pm-tabs { width: 100%; margin-top: 4px; }
+.gl-pm-pane { width: 100%; min-height: 0 !important; padding: 8px !important; }
+.gl-pm-pane textarea { width: 100%; min-height: 56px; resize: vertical; border: 1px solid #c3ccd6; border-radius: 6px; padding: 6px 8px; font: 12px Inter, system-ui, sans-serif; color: #1f2933; background: #fff; }
+.gl-hud { max-width: 460px; }

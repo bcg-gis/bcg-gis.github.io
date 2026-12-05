@@ -270,7 +270,7 @@
         ["f1bb", "Ağac"], ["f6fc", "Dağ"], ["f773", "Su"], ["f183", "Adam"], ["e533", "Qrup"], ["f023", "Kilid"], ["f05e", "Qadağa"], ["f00c", "Hazır"]
     ];
     const ICON_CATALOG = [
-        ...PIN_COLORS.map(c => ({ id: "pushpin", color: c, label: "Sancaq" })),
+        ...PIN_COLORS.map(c => ({ id: "pin", color: c, label: "Nişan" })),
         ...["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"].map(l => ({ id: `paddle:${l}`, color: "#ef4444", label: `Nişan ${l}` })),
         // Google Earth kimi: hər fiqurlu nişan bir neçə rəngdə
         ...["#3b82f6", "#22c55e", "#06b6d4", "#ec4899", "#facc15", "#ffffff", "#ef4444", "#a855f7"].flatMap(c => ["blank", "dot", "sq", "star", "dia"].map(k => ({ id: `paddle-${k}`, color: c, label: "Nişan" }))),
@@ -280,29 +280,6 @@
     const lighten = (hex, k) => { const n = parseInt(String(hex).replace("#", ""), 16); if (!Number.isFinite(n)) return hex; const f = v => Math.round(v + (255 - v) * k); return `rgb(${f(n >> 16 & 255)},${f(n >> 8 & 255)},${f(n & 255)})`; };
     function drawIconExt(g, shape, color) {
         const stroke = color === "#ffffff" ? "#334155" : "#ffffff";
-        if (shape === "pushpin") { // Google Earth "thumbtack" — DOLU, iri: böyük baş, qalın gövdə, aydın kontur
-            if (String(color).toLowerCase() === "#ffffff") color = "#f5c518"; // GE: ağ = təbii sarı
-            const edge = "#3d3000", deep = lighten(color, -0.0);
-            g.save(); g.lineCap = "round"; g.lineJoin = "round";
-            // iynə (metal, qalın)
-            g.strokeStyle = "#5f6b78"; g.lineWidth = 4; g.beginPath(); g.moveTo(26, 38); g.lineTo(9, 62); g.stroke();
-            g.strokeStyle = "#d9dee4"; g.lineWidth = 1.4; g.beginPath(); g.moveTo(25, 38.5); g.lineTo(10, 60); g.stroke();
-            g.shadowColor = "rgba(0,0,0,0.45)"; g.shadowBlur = 3; g.shadowOffsetX = 1.5; g.shadowOffsetY = 2;
-            g.fillStyle = color; g.strokeStyle = edge; g.lineWidth = 2.2;
-            // alt disk (iri)
-            g.beginPath(); g.ellipse(29, 36, 16, 7, -0.62, 0, Math.PI * 2); g.fill(); g.stroke();
-            g.shadowColor = "transparent";
-            // gövdə — qalın silindr
-            g.beginPath(); g.moveTo(22.5, 33); g.lineTo(33.5, 12.5); g.lineTo(47.5, 21.5); g.lineTo(35.5, 41); g.closePath(); g.fill(); g.stroke();
-            // gövdədə işıq zolağı
-            g.fillStyle = "rgba(255,255,255,0.45)"; g.beginPath(); g.moveTo(27, 32); g.lineTo(35.5, 16); g.lineTo(38.5, 18); g.lineTo(30, 34); g.closePath(); g.fill();
-            // baş — iri dolu disk
-            g.fillStyle = color; g.beginPath(); g.ellipse(41, 15.5, 13.5, 7.8, -0.62, 0, Math.PI * 2); g.fill(); g.stroke();
-            g.fillStyle = lighten(color, 0.55); g.beginPath(); g.ellipse(39.5, 13.8, 8.5, 4, -0.62, 0, Math.PI * 2); g.fill();
-            g.fillStyle = "rgba(255,255,255,0.9)"; g.beginPath(); g.ellipse(37, 12.6, 3.4, 1.6, -0.62, 0, Math.PI * 2); g.fill();
-            void deep;
-            g.restore(); return true;
-        }
         if (shape.startsWith("paddle")) {
             g.save(); g.shadowColor = "rgba(0,0,0,0.4)"; g.shadowBlur = 3;
             g.beginPath(); g.moveTo(32, 62); g.bezierCurveTo(22, 46, 13, 36, 13, 24); g.arc(32, 24, 19, Math.PI, 0); g.bezierCurveTo(51, 36, 42, 46, 32, 62); g.closePath();
@@ -329,7 +306,10 @@
         return false;
     }
     // İkonlar 2× (128 px) çəkilir → böyüdəndə də kəskin qalır (64 px koordinat sistemi saxlanır)
+    const darken = (hex, k) => { const n = parseInt(String(hex).replace("#", ""), 16); if (!Number.isFinite(n)) return hex; const f = v => Math.round(v * (1 - k)); return `rgb(${f(n >> 16 & 255)},${f(n >> 8 & 255)},${f(n & 255)})`; };
     function drawIcon(shape, color) {
+        if (shape === "pushpin") shape = "pin"; // köhnə "sancaq" → standart nişan
+        if (shape === "pin" && String(color).toLowerCase() === "#ffffff") color = "#ea4335"; // standart (ağ) = Google qırmızısı
         const S = 64, R = 2, c = document.createElement("canvas");
         c.width = c.height = S * R;
         const g = c.getContext("2d");
@@ -340,8 +320,13 @@
         g.shadowColor = "rgba(0,0,0,0.45)"; g.shadowBlur = 4;
         const star = (cx, cy, r1, r2, n) => { g.beginPath(); for (let i = 0; i < n * 2; i++) { const r = i % 2 ? r2 : r1; const a = Math.PI / n * i - Math.PI / 2; g.lineTo(cx + r * Math.cos(a), cy + r * Math.sin(a)); } g.closePath(); };
         g.beginPath();
-        if (shape === "pin") {
-            g.moveTo(32, 60); g.bezierCurveTo(14, 38, 10, 30, 10, 22); g.arc(32, 22, 22, Math.PI, 0); g.bezierCurveTo(54, 30, 50, 38, 32, 60); g.closePath();
+        if (shape === "pin") { // standart nişan (Google Maps üslubu): dolu damcı, tünd kontur, tünd mərkəz nöqtə
+            g.shadowColor = "rgba(0,0,0,0.35)"; g.shadowBlur = 3; g.shadowOffsetY = 1.5;
+            g.moveTo(32, 62); g.bezierCurveTo(27, 52, 12, 40, 12, 24); g.arc(32, 24, 20, Math.PI, 0); g.bezierCurveTo(52, 40, 37, 52, 32, 62); g.closePath();
+            g.fillStyle = color; g.fill(); g.shadowColor = "transparent";
+            g.lineWidth = 2.2; g.strokeStyle = darken(color, 0.32); g.stroke();
+            g.beginPath(); g.arc(32, 24, 7.5, 0, Math.PI * 2); g.fillStyle = darken(color, 0.45); g.fill();
+            return g.getImageData(0, 0, S * R, S * R);
         } else if (shape === "circle") g.arc(32, 32, 20, 0, Math.PI * 2);
         else if (shape === "square") g.rect(13, 13, 38, 38);
         else if (shape === "triangle") { g.moveTo(32, 9); g.lineTo(56, 52); g.lineTo(8, 52); g.closePath(); }
@@ -353,7 +338,7 @@
         return g.getImageData(0, 0, S * R, S * R);
     }
     function ensureIcon(m, shape, color) {
-        const key = `gl-ic2-${shape}-${String(color).replace("#", "")}`;
+        const key = `gl-ic3-${shape}-${String(color).replace("#", "")}`;
         if (!regImages.has(key) && !m.hasImage?.(key)) { try { m.addImage(key, drawIcon(shape, color), { pixelRatio: 4 }); } catch (_) {} }
         regImages.add(key);
         return key;
@@ -424,7 +409,7 @@
                 if (it.kind === "point") {
                     const shape = st.icon || "pin";
                     pts.push({ type: "Feature", geometry: { type: "Point", coordinates: it.coords }, properties: {
-                        id: it.id, icon: ensureIcon(m, shape, color), lbl: ensureLabel(m, it.name), scale: Number(st.scale) || 1, op: st.opacity ?? 1, anchor: shape === "pin" || shape === "flag" || String(shape).startsWith("paddle") || shape === "pushpin" ? "bottom" : "center"
+                        id: it.id, icon: ensureIcon(m, shape === "pushpin" ? "pin" : shape, color), lbl: ensureLabel(m, it.name), scale: Number(st.scale) || 1, op: st.opacity ?? 1, anchor: shape === "pin" || shape === "flag" || String(shape).startsWith("paddle") || shape === "pushpin" ? "bottom" : "center"
                     } });
                 } else if (it.kind === "line" && it.coords.length >= 2) {
                     lines.push({ type: "Feature", geometry: { type: "LineString", coordinates: it.coords }, properties: { id: it.id, color, width: Number(st.width) || 2, op: st.opacity ?? 1 } });
@@ -1294,7 +1279,7 @@
         const pd = h.match(/\/paddle\/([a-z]|10|[1-9])\.png/);
         if (pd) return `paddle:${pd[1].toUpperCase()}`;
         if (/\/paddle\//.test(h)) return "paddle-blank";
-        if (/pushpin/.test(h)) return "pushpin";
+        if (/pushpin/.test(h)) return "pin";
         if (/star/.test(h)) return "star";
         if (/square|rect/.test(h)) return "square";
         if (/triangle/.test(h)) return "triangle";
@@ -1799,7 +1784,7 @@
             if (ptInside(p0)) draw.coords = [p0];
             const el = document.createElement("div");
             el.className = "gl-place-pin gl-pin-sel"; // Google Earth kimi sarı seçim çərçivəsi
-            el.innerHTML = `<img alt="" src="${ownPointIcon({ icon: "pushpin", color: "#ffffff" })}" style="width:40px;height:40px;display:block">`;
+            el.innerHTML = `<img alt="" src="${ownPointIcon({ icon: "pin", color: "#ffffff" })}" style="width:40px;height:40px;display:block">`;
             draw.marker = new maplibregl.Marker({ element: el, anchor: "bottom", draggable: true });
             if (draw.coords.length) draw.marker.setLngLat(draw.coords[0]).addTo(m);
             draw.marker.on("dragend", () => {
@@ -1861,10 +1846,15 @@
             toast("✅ Həndəsə yadda saxlanıldı", "success");
             return;
         }
-        const style = d.kind === "point" ? { icon: d.icon || "pushpin", color: d.icColor || "#ffffff", scale: 1 }
-            : d.kind === "line" ? { color: d.color, width: 2, opacity: 1 } : { color: d.color, width: 2, opacity: 1, fillOpacity: 0.25 };
         const typed = d.mode === "point" ? (document.getElementById("glHudName")?.value || "").trim() : "";
-        const it = { id: uid("glo"), parent_id: d.parentId || null, kind: d.kind, name: typed || DEF_NAME[d.kind], description: "", style, coords, visible: true, open: false, sort_order: nextSort(d.parentId || null, d.scope), created_by: me(), scope: d.scope };
+        const hudEl = document.getElementById("glDrawHud");
+        const hv = (id, def, lo, hi) => { const v = Number(String(hudEl?.querySelector(`#${id}`)?.value ?? def).replace(",", ".")); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : def; };
+        const pmDesc = d.mode === "point" ? (hudEl?.querySelector("#glHudDesc")?.value || "").trim() : "";
+        const pmScale = d.mode === "point" ? hv("glHudScale", 1, 0.3, 5) : 1;
+        const pmOp = d.mode === "point" ? hv("glHudOp", 100, 0, 100) / 100 : 1;
+        const style = d.kind === "point" ? { icon: d.icon || "pin", color: d.icColor || "#ffffff", scale: pmScale, opacity: pmOp }
+            : d.kind === "line" ? { color: d.color, width: 2, opacity: 1 } : { color: d.color, width: 2, opacity: 1, fillOpacity: 0.25 };
+        const it = { id: uid("glo"), parent_id: d.parentId || null, kind: d.kind, name: typed || DEF_NAME[d.kind], description: pmDesc, style, coords, visible: true, open: false, sort_order: nextSort(d.parentId || null, d.scope), created_by: me(), scope: d.scope };
         items.push(it); rebuildIndex();
         if (it.parent_id && byId.get(it.parent_id)) byId.get(it.parent_id).open = true;
         selected = new Set([it.id]);
@@ -1998,10 +1988,13 @@
             if (d.mode === "point") {
                 hint = "Sarı nişanı dartıb istədiyiniz yerə aparın (və ya xəritəyə klikləyin) · ad yazın · OK";
                 btns = `<div class="gl-pm-grid">
-                        <label>Ad:</label><div class="gl-pm-name"><input class="gl-hud-name" id="glHudName" value="${esc(DEF_NAME.point)}" placeholder="Ad" autocomplete="off"><button type="button" class="gl-hud-icbtn" id="glHudIcBtn" title="İkon seç (Google Earth cədvəli)"><img alt="" src="${ownPointIcon({ icon: d.icon || "pushpin", color: d.icColor || "#ffffff" })}"></button></div>
+                        <label>Ad:</label><div class="gl-pm-name"><input class="gl-hud-name" id="glHudName" value="${esc(DEF_NAME.point)}" placeholder="Ad" autocomplete="off"><button type="button" class="gl-hud-icbtn" id="glHudIcBtn" title="İkon seç (Google Earth cədvəli)"><img alt="" src="${ownPointIcon({ icon: d.icon || "pin", color: d.icColor || "#ffffff" })}"></button></div>
                         <label>En (lat):</label><input class="gl-pm-ll" id="glHudLat" inputmode="decimal" autocomplete="off">
                         <label>Uzunluq (lng):</label><input class="gl-pm-ll" id="glHudLng" inputmode="decimal" autocomplete="off">
-                    </div>` + `<div class="gl-pm-btns">${B("finish", "fa-check", "OK", !n, "primary")}${B("cancel", "fa-xmark", "Ləğv")}</div>`;
+                    </div>
+                    <div class="gl-ge-tabs gl-pm-tabs"><button type="button" class="on" data-pm-tab="desc">Təsvir</button><button type="button" data-pm-tab="style">Stil, Rəng</button></div>
+                    <div class="gl-ge-pane gl-pm-pane" data-pm-pane="desc"><textarea id="glHudDesc" rows="3" placeholder="Qeyd / təsvir…"></textarea></div>
+                    <div class="gl-ge-pane gl-pm-pane" data-pm-pane="style" hidden><div class="gl-ge-row"><label>Rəng ${cbox("glHudColor", d.icColor || "#ffffff")}</label><label>Ölçü ${spin("glHudScale", 1, 0.3, 5, 0.1)}</label><label>Şəffaflıq ${spin("glHudOp", 100, 0, 100, 5, "%")}</label></div></div>` + `<div class="gl-pm-btns">${B("finish", "fa-check", "OK", !n, "primary")}${B("cancel", "fa-xmark", "Ləğv")}</div>`;
             }
             else if (d.mode === "edit") {
                 hint = d.kind === "point" ? "Ağ dairəni dartıb yeni yerə aparın · Enter — saxla · Esc — ləğv" : "Ağ təpələri dartın · ara nöqtəni dartıb yeni təpə yaradın · təpəyə sağ klik — sil · Ctrl+Z — geri";
@@ -2027,6 +2020,17 @@
                 <div class="gl-hud-row">${btns}</div>
                 <div class="gl-hud-hint">${hint}</div>`;
             h.querySelector("#glHudIcBtn")?.addEventListener("click", () => toggleHudIcons(h));
+            h.querySelectorAll("[data-pm-tab]").forEach(t => t.onclick = () => {
+                h.querySelectorAll("[data-pm-tab]").forEach(x => x.classList.toggle("on", x === t));
+                h.querySelectorAll("[data-pm-pane]").forEach(p => { p.hidden = p.dataset.pmPane !== t.dataset.pmTab; });
+            });
+            bindCboxes(h, () => {
+                if (!draw) return;
+                draw.icColor = h.querySelector("#glHudColor")?.value || draw.icColor;
+                const src = ownPointIcon({ icon: draw.icon || "pin", color: draw.icColor || "#ffffff" });
+                const im = h.querySelector("#glHudIcBtn img"); if (im) im.src = src;
+                const pin = draw.marker?.getElement(); if (pin) pin.innerHTML = `<img alt="" src="${src}" style="width:40px;height:40px;display:block">`;
+            });
             // en/uzunluq əl ilə yazılanda nişan ora köçür
             const applyLL = () => {
                 if (!draw) return;
