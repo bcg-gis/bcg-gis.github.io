@@ -3760,3 +3760,29 @@ body[data-workspace-mode="field"] .saha-modal-bg.dock-left .sv-quick-pt-btn .sv-
         text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;
     }
 }
+
+/* v163 — Yerləşdirmə alətlərində aktiv düymə (Nöqtə/Xətt/Poliqon) görünmürdü: tünd fon + tünd ikon. İndi sarı fon, tünd ikon */
+body .mm-arc-btn.active,
+body:not(.saha-sun-mode) .mm-arc-btn.active { background: #f59e0b !important; color: #0f172a !important; border-color: #fde68a !important; }
+
+/* v164 — OPTİKÇİ: üst zolaq ekranın TAM enində (sağ kənara qədər); sağdakı xəritə alətləri zolağın ALTINA düşür.
+   Geri qaytar (↶) xəritə üzərində üzən düymə deyil, zolağın içində — heç nəyi örtmür (Qızıl Qayda 1). */
+body[data-user-role="optic"][data-workspace-mode="field"] .optic-top { right: 0 !important; }
+body[data-user-role="optic"][data-workspace-mode="field"] .optic-top .optic-tabs { width: 100%; border-radius: 0 !important; border-right: 0 !important; }
+body[data-user-role="optic"][data-workspace-mode="field"] .toolbar { top: calc(var(--optic-bar-h, 46px) + 8px) !important; }
+body[data-user-role="optic"][data-workspace-mode="field"] .tool-area { right: 58px !important; top: calc(var(--optic-bar-h, 46px) + 8px) !important; }
+body[data-user-role="optic"] .saha-map-float-left { display: none !important; }
+.optic-tabs .optic-tool[hidden] { display: none !important; }
+.optic-tabs .optic-undo { color: #fde68a !important; border-color: rgba(251, 191, 36, 0.55) !important; background: rgba(120, 53, 15, 0.45) !important; }
+@media (max-width: 599px) {
+    .optic-tabs .optic-tab {
+        flex: 1 1 calc((100% - 24px) / 7) !important; min-width: calc((100% - 24px) / 7) !important; max-width: calc((100% - 24px) / 7);
+        height: 44px !important;
+    }
+    .optic-tabs .optic-tab i { font-size: 13px; }
+    .optic-tabs .optic-tab .opt-sh { font-size: 10px; }
+    .optic-tabs .optic-tool, .optic-rm-pill { height: 34px !important; }
+    .optic-tabs .optic-tool { width: 36px; min-width: 36px; }
+}
+/* v164 — XƏTA DÜZƏLİŞİ: Sahə/Optikçi rejimində mufta pəncərəsi (svarka) CSS ilə gizlənirdi → muftaya klik heç nə açmırdı */
+body[data-workspace-mode="field"] .maplibregl-popup.mft-pop { display: flex !important; }

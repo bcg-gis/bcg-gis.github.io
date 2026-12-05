@@ -286,6 +286,7 @@
             b1.classList.toggle("undo-ready", has);
         }
         if (b2) b2.hidden = !has;
+        document.querySelectorAll('[data-opt-tool="sahaFloatUndoBtn"]').forEach(x => { x.hidden = !has; });
     }
 
     function setSahaSideClosed(closed) {
@@ -1938,6 +1939,8 @@
                 <button type="button" class="mft-pop-btn" data-mft-more="${esc(it.id)}"><i class="fa-solid fa-circle-info"></i> Ətraflı${canModifyItem(it) || (waiting && rbac().can("opticActions")) ? " / Əməliyyat" : ""}</button>
             </div>`;
         try { muftaPopup?.remove(); } catch (_) {}
+        // Telefon/planşet: pəncərə ekran kənarında kəsilməsin — muftanı ortaya gətir (pəncərə üstündə tam görünür)
+        try { if (window.innerWidth < 900) window.map.easeTo({ center: it.coords, offset: [0, Math.round(window.innerHeight * 0.22)], duration: 350 }); } catch (_) {}
         muftaPopup = new maplibregl.Popup({ closeButton: true, closeOnClick: true, maxWidth: "310px", offset: 14, className: "mft-pop" })
             .setLngLat(it.coords).setHTML(html).addTo(window.map);
         muftaPopup.getElement()?.querySelector("[data-mft-move]")?.addEventListener("click", () => {
@@ -2059,6 +2062,7 @@
         tabsEl.innerHTML = `
             <button class="ah-tab optic-tool" data-opt-tool="drawer" title="Siyahı panelini aç / bağla"><i class="fa-solid fa-bars"></i></button>
             ${rmBadgeText ? `<span class="optic-rm-pill" title="RM filtri">${esc(rmBadgeText)}</span>` : ""}
+            <button class="ah-tab optic-tool optic-undo" data-opt-tool="sahaFloatUndoBtn" title="Son əməliyyatı geri qaytar" ${undoStack.length > 0 && rbac().can("editMap") ? "" : "hidden"}><i class="fa-solid fa-rotate-left"></i></button>
             ${tabs.map(t => `<button class="ah-tab optic-tab ${isTabOn(t.k) ? "active" : ""}" data-opt-tab="${t.k}" style="--opt-col:${t.col}" aria-pressed="${isTabOn(t.k)}">
                 <i class="fa-solid ${t.icon}"></i><span class="opt-lbl">${t.lbl}</span><span class="opt-sh">${({ redActive: "Qəza", foReady: "FO", waiting: "İcrada", tasks: "Tapşırıq", repairs: "Təmir", done: "Bitən", archive: "Arxiv" })[t.k] || t.lbl}</span><span class="ah-cnt">${t.cnt}</span></button>`).join("")}
             <button class="ah-tab optic-tool" data-opt-tool="sahaSearchBtn" title="Axtarış (Ctrl+K)"><i class="fa-solid fa-magnifying-glass"></i></button>
@@ -6856,6 +6860,12 @@
                 const hitIt = findEditableItem(hitId);
                 // MUFTA: istənilən rol üçün kiçik məlumat pəncərəsi (svarka — hara nə gedir); redaktə "Ətraflı"dan
                 if (hitIt && isMuftaItemObj(hitIt)) {
+                    // OPTİKÇİ: icra olunmuş (vurulmuş) muftaya klik = birbaşa svarka sxemi redaktəsi
+                    if (rbac().getRole() === "optic" && !isWaitingMufta(hitIt) && opticEditsLeft(hitIt) > 0) {
+                        try { muftaPopup?.remove(); } catch (_) {}
+                        openMuftaSpliceEditorModal(hitId);
+                        return true;
+                    }
                     showMuftaPopup(hitId);
                     return true;
                 }
