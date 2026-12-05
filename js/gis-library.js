@@ -75,7 +75,14 @@
         while (cur && cur.parent_id) { if (cur.parent_id === ancId) return true; cur = byId.get(cur.parent_id); }
         return false;
     }
-    // RM sərhəd poliqonları ölkə sərhədinin ÖZÜDÜR — sərhəd yoxlamasından azaddır (Qızıl Qayda 3 pozulmur)
+    // RM sərhəd poliqonları ölkə sərhədinin ÖZÜDÜR — təpələri sərhəd xəttinin üstündədir, ona görə
+    // tam-sərhəd yoxlaması əvəzinə MƏRKƏZİ Azərbaycan daxilində olmalıdır (Qızıl Qayda 3 qorunur)
+    function rmCentroidInside(it) {
+        const c = it.coords.reduce((a, p) => [a[0] + p[0] / it.coords.length, a[1] + p[1] / it.coords.length], [0, 0]);
+        const B = window.BCG_AZ_BORDER;
+        if (!B?.isLoaded?.()) return true;
+        try { return B.validateGeom("point", c).ok; } catch (_) { return false; }
+    }
     function inRmSys(it) {
         let cur = it;
         while (cur) { if (cur.kind === "folder" && cur.style?.sys === "rm") return true; cur = cur.parent_id ? byId.get(cur.parent_id) : null; }
@@ -245,7 +252,7 @@
                 const rf = mk("RM sərhədləri", null, { sys: "rm" });
                 rf.sort_order = 1; rf.open = false;
                 (sp.items || []).filter(i => i.isPolygon && Array.isArray(i.coords) && i.coords.length >= 4).forEach((i, k) => {
-                    const ring = i.coords.slice();
+                    const ring = i.coords.map(c => [Number(c[1]), Number(c[0])]); // Status koordinatları [lat, lng] — MapLibre üçün [lng, lat]
                     const [f, l] = [ring[0], ring[ring.length - 1]];
                     if (f && l && f[0] === l[0] && f[1] === l[1]) ring.pop();
                     const col = i.customColor || i.fillColor || "#38bdf8";
@@ -254,6 +261,16 @@
                 });
                 rebuildIndex();
             }
+        }
+        // Köhnə (v165) səhv köçürmə düzəlişi: [lat, lng] qalıbsa (ilk ədəd < ikinci) → [lng, lat]
+        const rmRoot = items.find(it => it.kind === "folder" && it.style?.sys === "rm");
+        if (rmRoot) {
+            const fixed = [];
+            items.forEach(it => {
+                if (it.parent_id !== rmRoot.id || !Array.isArray(it.coords) || !Array.isArray(it.coords[0])) return;
+                if (Number(it.coords[0][0]) < Number(it.coords[0][1])) { it.coords = it.coords.map(c => [Number(c[1]), Number(c[0])]); fixed.push(it.id); }
+            });
+            if (fixed.length) { rebuildIndex(); if (canEdit()) created.push(...fixed); else saveCache(); }
         }
         if (created.length && canEdit()) persist(created); else if (created.length) saveCache();
     }
@@ -428,7 +445,7 @@
                 if (draw && draw.editId === it.id) return; // redaktə olunan obyekt yalnız redaktə təbəqəsində görünür
                 const st = it.style || {};
                 const color = st.color || (it.kind === "point" ? "#facc15" : "#38bdf8");
-                if (!insideAz(it.kind, it.coords) && !inRmSys(it)) return;
+                if (!insideAz(it.kind, it.coords) && !(inRmSys(it) && rmCentroidInside(it))) return;
                 if (it.kind === "point") {
                     const shape = st.icon || "pin";
                     pts.push({ type: "Feature", geometry: { type: "Point", coordinates: it.coords }, properties: {
