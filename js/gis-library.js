@@ -280,28 +280,27 @@
     const lighten = (hex, k) => { const n = parseInt(String(hex).replace("#", ""), 16); if (!Number.isFinite(n)) return hex; const f = v => Math.round(v + (255 - v) * k); return `rgb(${f(n >> 16 & 255)},${f(n >> 8 & 255)},${f(n & 255)})`; };
     function drawIconExt(g, shape, color) {
         const stroke = color === "#ffffff" ? "#334155" : "#ffffff";
-        if (shape === "pushpin") { // Google Earth "thumbtack": əyilmiş sancaq — iti iynə, konus gövdə, parlaq baş
-            // Google Earth məntiqi: rəng = ağ (standart) → sancağın öz təbii SARI rəngi
-            if (String(color).toLowerCase() === "#ffffff") color = "#f5c518";
-            const dark = "rgba(60,45,0,0.6)";
-            g.save();
-            g.lineCap = "round"; g.lineJoin = "round";
-            // iynə (metal)
-            g.strokeStyle = "#8a96a3"; g.lineWidth = 2.6; g.beginPath(); g.moveTo(27, 36); g.lineTo(12, 61); g.stroke();
-            g.strokeStyle = "#e5e9ee"; g.lineWidth = 0.9; g.beginPath(); g.moveTo(26.3, 36.5); g.lineTo(12.6, 59.5); g.stroke();
-            g.shadowColor = "rgba(0,0,0,0.35)"; g.shadowBlur = 2.5; g.shadowOffsetX = 1; g.shadowOffsetY = 1.5;
-            // alt disk
-            g.fillStyle = color; g.strokeStyle = dark; g.lineWidth = 1.6;
-            g.beginPath(); g.ellipse(30, 34, 12, 5.2, -0.62, 0, Math.PI * 2); g.fill(); g.stroke();
+        if (shape === "pushpin") { // Google Earth "thumbtack" — DOLU, iri: böyük baş, qalın gövdə, aydın kontur
+            if (String(color).toLowerCase() === "#ffffff") color = "#f5c518"; // GE: ağ = təbii sarı
+            const edge = "#3d3000", deep = lighten(color, -0.0);
+            g.save(); g.lineCap = "round"; g.lineJoin = "round";
+            // iynə (metal, qalın)
+            g.strokeStyle = "#5f6b78"; g.lineWidth = 4; g.beginPath(); g.moveTo(26, 38); g.lineTo(9, 62); g.stroke();
+            g.strokeStyle = "#d9dee4"; g.lineWidth = 1.4; g.beginPath(); g.moveTo(25, 38.5); g.lineTo(10, 60); g.stroke();
+            g.shadowColor = "rgba(0,0,0,0.45)"; g.shadowBlur = 3; g.shadowOffsetX = 1.5; g.shadowOffsetY = 2;
+            g.fillStyle = color; g.strokeStyle = edge; g.lineWidth = 2.2;
+            // alt disk (iri)
+            g.beginPath(); g.ellipse(29, 36, 16, 7, -0.62, 0, Math.PI * 2); g.fill(); g.stroke();
             g.shadowColor = "transparent";
-            // gövdə (konus)
-            const grd = g.createLinearGradient(26, 20, 44, 26); grd.addColorStop(0, lighten(color, 0.45)); grd.addColorStop(0.55, color); grd.addColorStop(1, color);
-            g.fillStyle = grd; g.beginPath(); g.moveTo(25.5, 31); g.lineTo(35, 14.5); g.lineTo(44.5, 20.5); g.lineTo(34, 35.5); g.closePath(); g.fill(); g.stroke();
-            // baş (yuxarı disk)
-            const hg = g.createRadialGradient(37, 12, 1, 40, 15, 11); hg.addColorStop(0, lighten(color, 0.75)); hg.addColorStop(1, color);
-            g.fillStyle = hg; g.beginPath(); g.ellipse(40.5, 16.5, 9.5, 5.4, -0.62, 0, Math.PI * 2); g.fill(); g.stroke();
-            // parıltı
-            g.fillStyle = "rgba(255,255,255,0.75)"; g.beginPath(); g.ellipse(37.5, 14.2, 3.2, 1.4, -0.62, 0, Math.PI * 2); g.fill();
+            // gövdə — qalın silindr
+            g.beginPath(); g.moveTo(22.5, 33); g.lineTo(33.5, 12.5); g.lineTo(47.5, 21.5); g.lineTo(35.5, 41); g.closePath(); g.fill(); g.stroke();
+            // gövdədə işıq zolağı
+            g.fillStyle = "rgba(255,255,255,0.45)"; g.beginPath(); g.moveTo(27, 32); g.lineTo(35.5, 16); g.lineTo(38.5, 18); g.lineTo(30, 34); g.closePath(); g.fill();
+            // baş — iri dolu disk
+            g.fillStyle = color; g.beginPath(); g.ellipse(41, 15.5, 13.5, 7.8, -0.62, 0, Math.PI * 2); g.fill(); g.stroke();
+            g.fillStyle = lighten(color, 0.55); g.beginPath(); g.ellipse(39.5, 13.8, 8.5, 4, -0.62, 0, Math.PI * 2); g.fill();
+            g.fillStyle = "rgba(255,255,255,0.9)"; g.beginPath(); g.ellipse(37, 12.6, 3.4, 1.6, -0.62, 0, Math.PI * 2); g.fill();
+            void deep;
             g.restore(); return true;
         }
         if (shape.startsWith("paddle")) {
@@ -1799,7 +1798,7 @@
             const c = m.getCenter(), p0 = [c.lng, c.lat];
             if (ptInside(p0)) draw.coords = [p0];
             const el = document.createElement("div");
-            el.className = "gl-place-pin";
+            el.className = "gl-place-pin gl-pin-sel"; // Google Earth kimi sarı seçim çərçivəsi
             el.innerHTML = `<img alt="" src="${ownPointIcon({ icon: "pushpin", color: "#ffffff" })}" style="width:40px;height:40px;display:block">`;
             draw.marker = new maplibregl.Marker({ element: el, anchor: "bottom", draggable: true });
             if (draw.coords.length) draw.marker.setLngLat(draw.coords[0]).addTo(m);
@@ -1954,6 +1953,7 @@
     function placeMapTools() {}
     function hudMeasure() {
         const d = draw, P = d.coords;
+        if (d.kind === "point" && d.mode === "point") return ""; // en/uzunluq aşağıdakı xanalarda
         if (d.kind === "point") return P.length ? `${P[0][1].toFixed(6)}, ${P[0][0].toFixed(6)}` : "Xəritəyə klikləyin";
         const live = d.cursor && !d.done && d.mode !== "edit" && !d.drag ? [...P, d.cursor] : P;
         if (d.kind === "polygon") {
@@ -1997,8 +1997,11 @@
             let btns = "", hint = "";
             if (d.mode === "point") {
                 hint = "Sarı nişanı dartıb istədiyiniz yerə aparın (və ya xəritəyə klikləyin) · ad yazın · OK";
-                btns = `<button type="button" class="gl-hud-icbtn" id="glHudIcBtn" title="İkon seç (Google Earth cədvəli)"><img alt="" src="${ownPointIcon({ icon: d.icon || "pushpin", color: d.icColor || "#ffffff" })}"></button>`
-                    + `<input class="gl-hud-name" id="glHudName" value="${esc(DEF_NAME.point)}" placeholder="Ad" autocomplete="off">` + B("finish", "fa-check", "OK", !n, "primary") + B("cancel", "fa-xmark", "Ləğv");
+                btns = `<div class="gl-pm-grid">
+                        <label>Ad:</label><div class="gl-pm-name"><input class="gl-hud-name" id="glHudName" value="${esc(DEF_NAME.point)}" placeholder="Ad" autocomplete="off"><button type="button" class="gl-hud-icbtn" id="glHudIcBtn" title="İkon seç (Google Earth cədvəli)"><img alt="" src="${ownPointIcon({ icon: d.icon || "pushpin", color: d.icColor || "#ffffff" })}"></button></div>
+                        <label>En (lat):</label><input class="gl-pm-ll" id="glHudLat" inputmode="decimal" autocomplete="off">
+                        <label>Uzunluq (lng):</label><input class="gl-pm-ll" id="glHudLng" inputmode="decimal" autocomplete="off">
+                    </div>` + `<div class="gl-pm-btns">${B("finish", "fa-check", "OK", !n, "primary")}${B("cancel", "fa-xmark", "Ləğv")}</div>`;
             }
             else if (d.mode === "edit") {
                 hint = d.kind === "point" ? "Ağ dairəni dartıb yeni yerə aparın · Enter — saxla · Esc — ləğv" : "Ağ təpələri dartın · ara nöqtəni dartıb yeni təpə yaradın · təpəyə sağ klik — sil · Ctrl+Z — geri";
@@ -2024,6 +2027,23 @@
                 <div class="gl-hud-row">${btns}</div>
                 <div class="gl-hud-hint">${hint}</div>`;
             h.querySelector("#glHudIcBtn")?.addEventListener("click", () => toggleHudIcons(h));
+            // en/uzunluq əl ilə yazılanda nişan ora köçür
+            const applyLL = () => {
+                if (!draw) return;
+                const num = v => parseFloat(String(v).replace(",", ".").replace(/[^0-9.\-]/g, ""));
+                const lat = num(h.querySelector("#glHudLat")?.value), lng = num(h.querySelector("#glHudLng")?.value);
+                if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+                const p = [lng, lat];
+                if (!ptInside(p)) { toast("⛔ Koordinat Azərbaycan sərhədindən kənardadır", "warning"); return; }
+                const wasEmpty = !draw.coords.length;
+                draw.coords = [p];
+                if (wasEmpty) { h.dataset.key = ""; } // OK düyməsini aktivləşdirmək üçün
+                draw.marker?.setLngLat(p);
+                if (draw.marker && !draw.marker._map) draw.marker.addTo(window.map);
+                window.map?.easeTo({ center: p, duration: 400 });
+                drawHud(); // xanalar yenidən yaradılmır (yazı itməsin)
+            };
+            ["#glHudLat", "#glHudLng"].forEach(q => { const el = h.querySelector(q); el?.addEventListener("change", applyLL); el?.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); applyLL(); } }); });
             const ni = h.querySelector("#glHudName");
             if (ni) {
                 if (prevName != null) ni.value = prevName;
@@ -2031,7 +2051,13 @@
             }
         }
         const mEl = h.querySelector("#glHudMeas");
-        if (mEl) mEl.innerHTML = hudMeasure();
+        if (mEl) { mEl.innerHTML = hudMeasure(); mEl.hidden = !mEl.innerHTML; }
+        // Nişan: en / uzunluq xanaları (Google Earth kimi) — fokusda deyilsə yenilə
+        const la = h.querySelector("#glHudLat"), lo = h.querySelector("#glHudLng");
+        if (la && lo && d.coords[0]) {
+            if (document.activeElement !== la) la.value = `${d.coords[0][1].toFixed(6)}°`;
+            if (document.activeElement !== lo) lo.value = `${d.coords[0][0].toFixed(6)}°`;
+        }
         // Yer: xəritənin görünən hissəsinin yuxarı-ortası (sol panel və üst tablarla üst-üstə düşmür)
         const mapEl = document.getElementById("map");
         const mr = mapEl?.getBoundingClientRect();
@@ -2534,6 +2560,66 @@
         const fl = p.querySelector(".gl-rfill b"), fi = p.querySelector("#glRlFill");
         if (fl && fi) fl.textContent = `${fi.value}%`;
     }
+
+    /* ================================================================
+       🪟 PƏNCƏRƏLƏR: başlıqdan tutub SÜRÜŞDÜR, kənarlarından / künclərindən tutub ÖLÇÜSÜNÜ DƏYİŞ
+       (Baza dialoqları + saytın ümumi pəncərəsi .saha-modal-card)
+       ================================================================ */
+    (function windowEnhancer() {
+        const SEL = ".gl-dlg, .saha-modal-card";
+        const HEAD = ".gl-dlg-h, .saha-edit-head";
+        const MINW = 280, MINH = 150;
+        const toFixed = card => {
+            const r = card.getBoundingClientRect();
+            Object.assign(card.style, { position: "fixed", left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px`, maxHeight: "none", maxWidth: "none", margin: "0", transform: "none" });
+            return r;
+        };
+        function enhance(card) {
+            if (card.__bcgWin) return;
+            card.__bcgWin = true;
+            card.classList.add("bcg-win");
+            ["n", "s", "e", "w", "ne", "nw", "se", "sw"].forEach(dir => {
+                const hnd = document.createElement("div");
+                hnd.className = `bcg-rh bcg-rh-${dir}`;
+                hnd.addEventListener("pointerdown", e => {
+                    e.preventDefault(); e.stopPropagation();
+                    const r = toFixed(card), sx = e.clientX, sy = e.clientY;
+                    hnd.setPointerCapture(e.pointerId);
+                    const mv = ev => {
+                        const dx = ev.clientX - sx, dy = ev.clientY - sy;
+                        let { left, top, width, height } = r;
+                        if (dir.includes("e")) width = Math.max(MINW, r.width + dx);
+                        if (dir.includes("s")) height = Math.max(MINH, r.height + dy);
+                        if (dir.includes("w")) { width = Math.max(MINW, r.width - dx); left = r.left + (r.width - width); }
+                        if (dir.includes("n")) { height = Math.max(MINH, r.height - dy); top = Math.max(0, r.top + (r.height - height)); }
+                        Object.assign(card.style, { left: `${left}px`, top: `${top}px`, width: `${Math.min(width, innerWidth)}px`, height: `${Math.min(height, innerHeight)}px` });
+                    };
+                    const up = () => { hnd.removeEventListener("pointermove", mv); hnd.removeEventListener("pointerup", up); };
+                    hnd.addEventListener("pointermove", mv); hnd.addEventListener("pointerup", up);
+                });
+                card.appendChild(hnd);
+            });
+            const head = card.querySelector(HEAD);
+            if (!head) return;
+            head.classList.add("bcg-win-drag");
+            head.title = head.title || "Tutub sürüşdürün";
+            head.addEventListener("pointerdown", e => {
+                if (e.button !== 0 || e.target.closest("button, input, select, textarea, a")) return;
+                const r = toFixed(card), dx = e.clientX - r.left, dy = e.clientY - r.top;
+                head.setPointerCapture(e.pointerId);
+                const mv = ev => {
+                    card.style.left = `${Math.min(innerWidth - 80, Math.max(80 - r.width, ev.clientX - dx))}px`;
+                    card.style.top = `${Math.min(innerHeight - 40, Math.max(0, ev.clientY - dy))}px`;
+                };
+                const up = () => { head.removeEventListener("pointermove", mv); head.removeEventListener("pointerup", up); };
+                head.addEventListener("pointermove", mv); head.addEventListener("pointerup", up);
+            });
+        }
+        let pend = 0;
+        const scan = () => { pend = 0; document.querySelectorAll(SEL).forEach(enhance); };
+        try { new MutationObserver(() => { if (!pend) pend = requestAnimationFrame(scan); }).observe(document.body, { childList: true, subtree: true }); } catch (_) {}
+        scan();
+    })();
 
     /* ---------------------------------------------------------------- public API */
     let pulled = false;

@@ -2992,7 +2992,12 @@
         modal.classList.toggle("dock-right", opts?.dock === "right");
         modal.classList.toggle("dock-left", opts?.dock === "left");
         const card = modal?.querySelector(".saha-modal-card");
-        if (card) card.style.width = opts?.dock ? "" : (opts?.wide ? "min(760px, 98vw)" : "min(460px, 100%)");
+        if (card) {
+            // istifadəçi əvvəlki pəncərəni sürüşdürüb / ölçüsünü dəyişibsə — yeni pəncərə yenə mərkəzdən başlasın
+            ["position", "left", "top", "height", "maxWidth", "margin", "transform"].forEach(k => { card.style[k] = ""; });
+            card.style.maxHeight = "85vh";
+            card.style.width = opts?.dock ? "" : (opts?.wide ? "min(760px, 98vw)" : "min(460px, 100%)");
+        }
         const body = document.getElementById("sahaKmzBody");
         body.innerHTML = html;
         modal.hidden = false;
@@ -6626,10 +6631,33 @@
             chip.title = "İstifadəçi";
             bar.insertBefore(chip, document.getElementById("menuBtn") || null);
         }
+        // Google tipli: sağda 9 nöqtəli "alətlər" düyməsi (yığılmış köməkçi alətlər) + istifadəçi avatarı
+        let apps = document.getElementById("ahAppsBtn");
+        if (!apps) {
+            apps = document.createElement("button");
+            apps.type = "button";
+            apps.id = "ahAppsBtn";
+            apps.className = "ah-apps-btn";
+            apps.title = "Alətlər";
+            apps.setAttribute("aria-label", "Alətlər");
+            apps.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">${[5, 12, 19].flatMap(y => [5, 12, 19].map(x => `<circle cx="${x}" cy="${y}" r="2.1" fill="currentColor"/>`)).join("")}</svg>`;
+            apps.addEventListener("click", e => {
+                e.stopPropagation();
+                const ta = document.getElementById("topActions");
+                const open = ta?.classList.toggle("open");
+                apps.classList.toggle("open", Boolean(open));
+            });
+            document.addEventListener("click", e => {
+                const ta = document.getElementById("topActions");
+                if (ta?.classList.contains("open") && !e.target.closest("#topActions, #ahAppsBtn, .appbar .brand, .theme-menu")) { ta.classList.remove("open"); apps.classList.remove("open"); }
+            });
+            bar.insertBefore(apps, chip);
+        }
         const name = (document.getElementById("userEmail")?.textContent || "").trim();
         const real = rbac().getRealRole?.() || rbac().getRole();
         const roleTxt = { admin: "GIS Admin", pmo: "PMO Excel", field: "Sahə Mühəndisi", optic: "Optikçi", view: "Yalnız Baxış" }[real] || (document.getElementById("roleBadge")?.textContent || "").trim();
-        chip.innerHTML = `<span class="ah-uc-av">${esc((name[0] || "?").toUpperCase())}</span><span class="ah-uc-t"><b>${esc(name || "—")}</b><small>${esc(roleTxt)}</small></span>`;
+        chip.title = `${name} · ${roleTxt}`;
+        chip.innerHTML = `<span class="ah-uc-t"><b>${esc(name || "—")}</b><small>${esc(roleTxt)}</small></span><span class="ah-uc-av">${esc((name[0] || "?").toUpperCase())}</span>`;
     }
     // renderAdminHome hər dəfə çəkiləndən sonra ağac görünüşü tətbiq olunur
     const __origRenderAdminHome = renderAdminHome;

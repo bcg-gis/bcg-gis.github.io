@@ -3449,3 +3449,83 @@ body.gl-drawing .maplibregl-canvas-container, body.gl-drawing .maplibregl-canvas
 body[data-workspace-mode="admin_home"] #ahTabs .ah-tab.ah-alarm:not(.active) { background: #fff1f1 !important; border-color: #ef4444 !important; color: #b91c1c !important; }
 @keyframes ahAlarm2 { 0%, 100% { outline: 0 solid rgba(239, 68, 68, 0); } 50% { outline: 4px solid rgba(239, 68, 68, 0.35); } }
 body[data-workspace-mode="admin_home"] #ahTabs .ah-tab.ah-alarm:not(.active) { animation: ahAlarm2 1.4s ease-in-out infinite !important; outline-offset: 0; }
+
+/* ============================================================================
+   v152 — Google Maps üslubu: yuxarıda dəyirmi "chip" düymələr (ikon + ad, ağ, kölgəli);
+          sağda 9 nöqtəli alətlər düyməsi + istifadəçi avatarı
+   ============================================================================ */
+body[data-workspace-mode="admin_home"] .ah-tabs {
+    background: transparent !important; border: 0 !important; box-shadow: none !important; border-radius: 0 !important;
+    padding: 8px 10px !important; gap: 8px !important;
+}
+body[data-workspace-mode="admin_home"] #ahTabs .ah-tab,
+body[data-workspace-mode="admin_home"] #ahTabs .ah-tab:not([data-ahtab="projects"]),
+body[data-workspace-mode="admin_home"] #ahTabs .ah-tab[data-ahtab="projects"] {
+    height: 34px !important; padding: 0 14px 0 12px !important; border-radius: 999px !important;
+    background: #ffffff !important; border: 0 !important; color: #1f1f1f !important;
+    box-shadow: 0 1px 2px rgba(60, 64, 67, 0.3), 0 1px 3px 1px rgba(60, 64, 67, 0.15) !important;
+    font: 500 13.5px/1 "Google Sans", Inter, system-ui, sans-serif !important; gap: 7px !important; margin-left: 0 !important;
+}
+body[data-workspace-mode="admin_home"] #ahTabs .ah-tab i { color: #444746 !important; font-size: 15px !important; }
+body[data-workspace-mode="admin_home"] #ahTabs .ah-tab:hover { background: #f1f3f4 !important; }
+body[data-workspace-mode="admin_home"] #ahTabs .ah-tab.active,
+body[data-workspace-mode="admin_home"] #ahTabs .ah-tab[data-ahtab].active,
+body[data-workspace-mode="admin_home"] #ahTabs .ah-tab[data-ahtab="projects"].active,
+body[data-workspace-mode="admin_home"] #ahTabs .ah-tab[data-ahtab="surveys"].active,
+body[data-workspace-mode="admin_home"] #ahTabs .ah-tab[data-ahtab="daily"].active,
+body[data-workspace-mode="admin_home"] #ahTabs .ah-tab:not([data-ahtab="projects"]).active {
+    background: #d3e3fd !important; border: 0 !important; color: #041e49 !important; box-shadow: 0 1px 2px rgba(60, 64, 67, 0.3), 0 1px 3px 1px rgba(60, 64, 67, 0.15) !important;
+}
+body[data-workspace-mode="admin_home"] #ahTabs .ah-tab.active i { color: #041e49 !important; }
+body[data-workspace-mode="admin_home"] #ahTabs .ah-tab .ah-cnt { background: #e9eef6 !important; color: #444746 !important; font-weight: 600; }
+body[data-workspace-mode="admin_home"] #ahTabs .ah-tab.active .ah-cnt { background: rgba(4, 30, 73, 0.12) !important; color: #041e49 !important; }
+body[data-workspace-mode="admin_home"] #ahTabs .ah-tab[data-ahtab="pending"] { margin-left: 0 !important; }
+body[data-workspace-mode="admin_home"] #ahTabs .ah-tab[data-ahtab="pending"]::before { display: none !important; }
+body[data-workspace-mode="admin_home"] #ahTabs .ah-tab.ah-alarm:not(.active) { background: #fce8e6 !important; color: #a50e0e !important; }
+body[data-workspace-mode="admin_home"] #ahTabs .ah-tab.ah-alarm:not(.active) i { color: #d93025 !important; }
+/* yenilə / bildiriş: dəyirmi ikon chip */
+body[data-workspace-mode="admin_home"] #ahTabs #ahRefreshBtn,
+body[data-workspace-mode="admin_home"] #ahTabs #ahNotifPermBtn { width: 34px !important; min-width: 34px; padding: 0 !important; justify-content: center; }
+/* sol panel tab chip-lərin altından başlayır, chip-lərin öz kölgəsi kifayətdir */
+body[data-workspace-mode="admin_home"] .admin-home-drawer { border-top: 0 !important; box-shadow: 1px 0 0 #c3ccd6 !important; }
+/* sağda alətlər (9 nöqtə) + avatar */
+.ah-apps-btn { display: none; }
+body[data-workspace-mode="admin_home"] .ah-apps-btn {
+    display: grid; place-items: center; width: 40px; height: 40px; margin-left: auto; border: 0; border-radius: 50%;
+    background: transparent; color: #e6ecf2; cursor: pointer;
+}
+body[data-workspace-mode="admin_home"] .ah-apps-btn:hover,
+body[data-workspace-mode="admin_home"] .ah-apps-btn.open { background: rgba(255, 255, 255, 0.14); }
+body[data-workspace-mode="admin_home"] .ah-user-chip { margin-left: 4px !important; margin-right: 6px !important; background: transparent !important; border: 0 !important; padding: 0 !important; gap: 10px !important; cursor: default; }
+body[data-workspace-mode="admin_home"] .ah-user-chip .ah-uc-t { align-items: flex-end; }
+body[data-workspace-mode="admin_home"] .ah-user-chip .ah-uc-av {
+    width: 34px; height: 34px; font-size: 14px; background: #1d5fbf;
+    box-shadow: 0 0 0 2px #243142, 0 0 0 4px #4285f4;
+}
+/* alətlər menyusu sağda, düymənin altında */
+body[data-workspace-mode="admin_home"] .top-actions { left: auto !important; right: 8px !important; }
+@media (max-width: 860px) { body[data-workspace-mode="admin_home"] .ah-user-chip .ah-uc-t { display: none; } }
+body[data-workspace-mode="admin_home"] .appbar .mode-rail { margin-right: 0 !important; }
+
+/* v153: Pəncərələr — başlıqdan sürüşdür, kənar/küncdən ölçünü dəyiş */
+.bcg-win { position: relative; }
+.bcg-win-drag { cursor: move; user-select: none; touch-action: none; }
+.bcg-rh { position: absolute; z-index: 3; touch-action: none; }
+.bcg-rh-n, .bcg-rh-s { left: 10px; right: 10px; height: 7px; cursor: ns-resize; }
+.bcg-rh-n { top: -3px; } .bcg-rh-s { bottom: -3px; }
+.bcg-rh-e, .bcg-rh-w { top: 10px; bottom: 10px; width: 7px; cursor: ew-resize; }
+.bcg-rh-e { right: -3px; } .bcg-rh-w { left: -3px; }
+.bcg-rh-ne, .bcg-rh-nw, .bcg-rh-se, .bcg-rh-sw { width: 14px; height: 14px; }
+.bcg-rh-ne { top: -3px; right: -3px; cursor: nesw-resize; } .bcg-rh-sw { bottom: -3px; left: -3px; cursor: nesw-resize; }
+.bcg-rh-nw { top: -3px; left: -3px; cursor: nwse-resize; } .bcg-rh-se { bottom: -3px; right: -3px; cursor: nwse-resize; }
+.bcg-rh-se::after { content: ""; position: absolute; right: 5px; bottom: 5px; width: 8px; height: 8px; border-right: 2px solid #9aa5b1; border-bottom: 2px solid #9aa5b1; border-radius: 0 0 2px 0; opacity: 0.8; }
+.gl-dlg.bcg-win .gl-dlg-b { flex: 1 1 auto; min-height: 0; }
+.saha-modal-card.bcg-win .saha-edit-body { flex: 1 1 auto; min-height: 0; }
+/* Nişan əlavə et — Google Earth kimi: Ad + ikon, En / Uzunluq xanaları */
+.gl-pm-grid { display: grid; grid-template-columns: auto 1fr; gap: 6px 8px; align-items: center; width: 100%; font-size: 12px; color: #1f2933; }
+.gl-pm-grid > label { text-align: right; color: #44546a; }
+.gl-pm-name { display: flex; gap: 6px; }
+.gl-pm-ll { height: 28px; padding: 0 8px; border: 1px solid #8f9aa6; border-radius: 6px; font-size: 12.5px; font-variant-numeric: tabular-nums; background: #fff; color: #1f2933; width: 170px; }
+.gl-pm-ll:focus { outline: 2px solid #1d5fbf; outline-offset: 0; }
+.gl-pm-btns { display: flex; gap: 6px; justify-content: flex-end; width: 100%; margin-top: 2px; }
+.gl-pin-sel { outline: 2px solid #facc15; outline-offset: 2px; border-radius: 2px; }
