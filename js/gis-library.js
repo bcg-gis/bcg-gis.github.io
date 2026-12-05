@@ -280,13 +280,28 @@
     const lighten = (hex, k) => { const n = parseInt(String(hex).replace("#", ""), 16); if (!Number.isFinite(n)) return hex; const f = v => Math.round(v + (255 - v) * k); return `rgb(${f(n >> 16 & 255)},${f(n >> 8 & 255)},${f(n & 255)})`; };
     function drawIconExt(g, shape, color) {
         const stroke = color === "#ffffff" ? "#334155" : "#ffffff";
-        if (shape === "pushpin") { // Google Earth "thumbtack"
-            g.save(); g.shadowColor = "rgba(0,0,0,0.4)"; g.shadowBlur = 3;
-            g.strokeStyle = "#475569"; g.lineWidth = 3.5; g.beginPath(); g.moveTo(30, 34); g.lineTo(22, 60); g.stroke();
-            g.fillStyle = color; g.strokeStyle = color === "#ffffff" ? "#64748b" : "rgba(0,0,0,0.45)"; g.lineWidth = 2;
-            g.beginPath(); g.ellipse(36, 30, 15, 6, -0.45, 0, Math.PI * 2); g.fill(); g.stroke();
-            g.beginPath(); g.moveTo(30, 28); g.lineTo(34, 10); g.lineTo(46, 14); g.lineTo(42, 30); g.closePath(); g.fill(); g.stroke();
-            g.beginPath(); g.ellipse(40, 11, 9, 5, -0.45, 0, Math.PI * 2); g.fillStyle = lighten(color, 0.35); g.fill(); g.stroke();
+        if (shape === "pushpin") { // Google Earth "thumbtack": əyilmiş sancaq — iti iynə, konus gövdə, parlaq baş
+            // Google Earth məntiqi: rəng = ağ (standart) → sancağın öz təbii SARI rəngi
+            if (String(color).toLowerCase() === "#ffffff") color = "#f5c518";
+            const dark = "rgba(60,45,0,0.6)";
+            g.save();
+            g.lineCap = "round"; g.lineJoin = "round";
+            // iynə (metal)
+            g.strokeStyle = "#8a96a3"; g.lineWidth = 2.6; g.beginPath(); g.moveTo(27, 36); g.lineTo(12, 61); g.stroke();
+            g.strokeStyle = "#e5e9ee"; g.lineWidth = 0.9; g.beginPath(); g.moveTo(26.3, 36.5); g.lineTo(12.6, 59.5); g.stroke();
+            g.shadowColor = "rgba(0,0,0,0.35)"; g.shadowBlur = 2.5; g.shadowOffsetX = 1; g.shadowOffsetY = 1.5;
+            // alt disk
+            g.fillStyle = color; g.strokeStyle = dark; g.lineWidth = 1.6;
+            g.beginPath(); g.ellipse(30, 34, 12, 5.2, -0.62, 0, Math.PI * 2); g.fill(); g.stroke();
+            g.shadowColor = "transparent";
+            // gövdə (konus)
+            const grd = g.createLinearGradient(26, 20, 44, 26); grd.addColorStop(0, lighten(color, 0.45)); grd.addColorStop(0.55, color); grd.addColorStop(1, color);
+            g.fillStyle = grd; g.beginPath(); g.moveTo(25.5, 31); g.lineTo(35, 14.5); g.lineTo(44.5, 20.5); g.lineTo(34, 35.5); g.closePath(); g.fill(); g.stroke();
+            // baş (yuxarı disk)
+            const hg = g.createRadialGradient(37, 12, 1, 40, 15, 11); hg.addColorStop(0, lighten(color, 0.75)); hg.addColorStop(1, color);
+            g.fillStyle = hg; g.beginPath(); g.ellipse(40.5, 16.5, 9.5, 5.4, -0.62, 0, Math.PI * 2); g.fill(); g.stroke();
+            // parıltı
+            g.fillStyle = "rgba(255,255,255,0.75)"; g.beginPath(); g.ellipse(37.5, 14.2, 3.2, 1.4, -0.62, 0, Math.PI * 2); g.fill();
             g.restore(); return true;
         }
         if (shape.startsWith("paddle")) {
@@ -314,11 +329,14 @@
         }
         return false;
     }
+    // İkonlar 2× (128 px) çəkilir → böyüdəndə də kəskin qalır (64 px koordinat sistemi saxlanır)
     function drawIcon(shape, color) {
-        const S = 64, c = document.createElement("canvas");
-        c.width = c.height = S;
+        const S = 64, R = 2, c = document.createElement("canvas");
+        c.width = c.height = S * R;
         const g = c.getContext("2d");
-        if (drawIconExt(g, String(shape || "pin"), color)) return g.getImageData(0, 0, S, S);
+        g.scale(R, R);
+        g.imageSmoothingQuality = "high";
+        if (drawIconExt(g, String(shape || "pin"), color)) return g.getImageData(0, 0, S * R, S * R);
         g.lineWidth = 5; g.strokeStyle = color === "#ffffff" ? "#0f172a" : "#ffffff"; g.fillStyle = color;
         g.shadowColor = "rgba(0,0,0,0.45)"; g.shadowBlur = 4;
         const star = (cx, cy, r1, r2, n) => { g.beginPath(); for (let i = 0; i < n * 2; i++) { const r = i % 2 ? r2 : r1; const a = Math.PI / n * i - Math.PI / 2; g.lineTo(cx + r * Math.cos(a), cy + r * Math.sin(a)); } g.closePath(); };
@@ -333,11 +351,11 @@
         else if (shape === "flag") { g.moveTo(16, 58); g.lineTo(16, 8); g.lineTo(52, 18); g.lineTo(18, 30); }
         g.fill(); g.shadowBlur = 0; g.stroke();
         if (shape === "pin") { g.beginPath(); g.fillStyle = "rgba(255,255,255,0.9)"; g.arc(32, 22, 7, 0, Math.PI * 2); g.fill(); }
-        return g.getImageData(0, 0, S, S);
+        return g.getImageData(0, 0, S * R, S * R);
     }
     function ensureIcon(m, shape, color) {
-        const key = `gl-ic-${shape}-${String(color).replace("#", "")}`;
-        if (!regImages.has(key) && !m.hasImage?.(key)) { try { m.addImage(key, drawIcon(shape, color), { pixelRatio: 2 }); } catch (_) {} }
+        const key = `gl-ic2-${shape}-${String(color).replace("#", "")}`;
+        if (!regImages.has(key) && !m.hasImage?.(key)) { try { m.addImage(key, drawIcon(shape, color), { pixelRatio: 4 }); } catch (_) {} }
         regImages.add(key);
         return key;
     }
@@ -411,14 +429,12 @@
                     } });
                 } else if (it.kind === "line" && it.coords.length >= 2) {
                     lines.push({ type: "Feature", geometry: { type: "LineString", coordinates: it.coords }, properties: { id: it.id, color, width: Number(st.width) || 2, op: st.opacity ?? 1 } });
-                    if (selected.has(it.id)) it.coords.forEach(c => selv.push({ type: "Feature", geometry: { type: "Point", coordinates: c }, properties: {} }));
                     if (it.name) llbls.push({ type: "Feature", geometry: { type: "Point", coordinates: midOf(it.coords) }, properties: { id: it.id, lbl: ensureLabel(m, it.name) } });
                 } else if (it.kind === "polygon" && it.coords.length >= 3) {
                     const ring = [...it.coords];
                     const [f, l] = [ring[0], ring[ring.length - 1]];
                     if (f[0] !== l[0] || f[1] !== l[1]) ring.push(f);
                     polys.push({ type: "Feature", geometry: { type: "Polygon", coordinates: [ring] }, properties: { id: it.id, color, fcolor: st.fillColor || color, width: Number(st.width) || 2, op: st.opacity ?? 1, fop: st.fillOpacity ?? 0.25 } });
-                    if (selected.has(it.id)) it.coords.forEach(c => selv.push({ type: "Feature", geometry: { type: "Point", coordinates: c }, properties: {} }));
                     if (it.name) { const c = it.coords.reduce((a, p) => [a[0] + p[0] / it.coords.length, a[1] + p[1] / it.coords.length], [0, 0]); llbls.push({ type: "Feature", geometry: { type: "Point", coordinates: c }, properties: { id: it.id, lbl: ensureLabel(m, it.name) } }); }
                 }
             });
@@ -437,7 +453,7 @@
         const m = window.map;
         if (!m?.getSource?.(SRC.selv)) return;
         const f = [];
-        if (mapActive) selected.forEach(id => { const it = byId.get(id); if (it && (it.kind === "line" || it.kind === "polygon") && Array.isArray(it.coords) && effectiveVisible(it)) it.coords.forEach(c => f.push({ type: "Feature", geometry: { type: "Point", coordinates: c }, properties: {} })); });
+        // QEYD: təpələr yalnız REDAKTƏ zamanı göstərilir (istifadəçi istəyi) — burada heç nə çəkilmir
         m.getSource(SRC.selv).setData({ type: "FeatureCollection", features: f });
     }
     function flyTo(id) {
@@ -551,9 +567,9 @@
     function ownPointIcon(st) {
         const shape = st.icon || "pin", color = st.color || "#facc15", key = shape + color;
         const faWait = String(shape).startsWith("fa:") && !(document.fonts?.check?.('900 24px "Font Awesome 6 Free"'));
-        if (faWait) { try { const c = document.createElement("canvas"); c.width = c.height = 64; c.getContext("2d").putImageData(drawIcon(shape, color), 0, 0); return c.toDataURL("image/png"); } catch (_) { return ""; } }
+        if (faWait) { try { const c = document.createElement("canvas"); c.width = c.height = 128; c.getContext("2d").putImageData(drawIcon(shape, color), 0, 0); return c.toDataURL("image/png"); } catch (_) { return ""; } }
         if (!ownIconCache.has(key)) {
-            try { const c = document.createElement("canvas"); c.width = c.height = 64; c.getContext("2d").putImageData(drawIcon(shape, color), 0, 0); ownIconCache.set(key, c.toDataURL("image/png")); } catch (_) { ownIconCache.set(key, ""); }
+            try { const c = document.createElement("canvas"); c.width = c.height = 128; c.getContext("2d").putImageData(drawIcon(shape, color), 0, 0); ownIconCache.set(key, c.toDataURL("image/png")); } catch (_) { ownIconCache.set(key, ""); }
         }
         return ownIconCache.get(key);
     }
@@ -1213,9 +1229,9 @@
         const op = Math.round((st.opacity ?? 1) * 100);
         const styleTab = isPt
             ? `<div class="gl-ge-grp"><div class="gl-ge-grp-h">İkon</div>
-                   <div class="gl-ge-row"><button type="button" class="gl-ic-cur" id="glPIcBtn" title="İkonu dəyiş"><canvas width="64" height="64" id="glPIcCur"></canvas></button>
+                   <div class="gl-ge-row"><button type="button" class="gl-ic-cur" id="glPIcBtn" title="İkonu dəyiş"><canvas width="128" height="128" id="glPIcCur"></canvas></button>
                    <label>Rəng ${cbox("glPColor", st.color || "#ffffff")}</label><label>Ölçü ${spin("glPScale", st.scale || 1, 0.3, 5, 0.1)}</label><label>Şəffaflıq ${spin("glPOp", op, 0, 100, 5, "%")}</label></div>
-                   <div class="gl-icons gl-icons-ge" id="glPIcGrid" hidden>${ICON_CATALOG.map(ic => `<button type="button" class="gl-ic ${(st.icon || "pin") === ic.id && (!ic.color || ic.color === st.color) ? "on" : ""}" data-gl-ic="${esc(ic.id)}" ${ic.color ? `data-gl-iccol="${ic.color}"` : ""} title="${esc(ic.label)}"><canvas width="64" height="64" data-gl-icprev="${esc(ic.id)}" ${ic.color ? `data-fixed="${ic.color}"` : ""}></canvas></button>`).join("")}</div></div>`
+                   <div class="gl-icons gl-icons-ge" id="glPIcGrid" hidden>${ICON_CATALOG.map(ic => `<button type="button" class="gl-ic ${(st.icon || "pin") === ic.id && (!ic.color || ic.color === st.color) ? "on" : ""}" data-gl-ic="${esc(ic.id)}" ${ic.color ? `data-gl-iccol="${ic.color}"` : ""} title="${esc(ic.label)}"><canvas width="128" height="128" data-gl-icprev="${esc(ic.id)}" ${ic.color ? `data-fixed="${ic.color}"` : ""}></canvas></button>`).join("")}</div></div>`
             : `<div class="gl-ge-grp"><div class="gl-ge-grp-h">Xətlər</div>
                    <div class="gl-ge-row"><label>Rəng ${cbox("glPColor", st.color || "#ffffff")}</label><label>Qalınlıq ${spin("glPWidth", st.width || 2, 0.5, 12, 0.5)}</label><label>Şəffaflıq ${spin("glPOp", op, 0, 100, 5, "%")}</label></div></div>
                ${kind === "polygon" ? `<div class="gl-ge-grp"><div class="gl-ge-grp-h">Sahə (dolğu)</div>
@@ -1600,6 +1616,7 @@
         });
         m.on("mousemove", e => {
             if (!draw) return;
+            drawCross(e.point);
             if (draw.drag) { drawDragTo(e.lngLat); return; }
             if (draw.mode !== "edit" && !draw.done) { draw.cursor = [e.lngLat.lng, e.lngLat.lat]; drawRenderSoon(); }
         });
@@ -1622,6 +1639,15 @@
         m.on("mouseleave", DL.v, back);
         m.on("mouseleave", DL.mid, back);
         m.on("styledata", () => { if (draw) setTimeout(drawRender, 0); });
+    }
+    // Çəkmə zamanı kursorun yerində "+" nişangah — təpə məhz bu nöqtəyə düşür
+    function drawCross(pt) {
+        let el = document.getElementById("glCross");
+        const show = draw && draw.mode !== "edit" && draw.mode !== "point" && !draw.done;
+        if (!show) { el?.remove(); return; }
+        const r = window.map.getCanvas().getBoundingClientRect();
+        if (!el) { el = document.createElement("div"); el.id = "glCross"; el.className = "gl-cross"; document.body.appendChild(el); }
+        el.style.left = `${r.left + pt.x}px`; el.style.top = `${r.top + pt.y}px`;
     }
     const snapshot = () => draw.coords.map(p => [...p]);
     function pushHist() { draw.hist.push(snapshot()); if (draw.hist.length > 60) draw.hist.shift(); }
@@ -1762,6 +1788,7 @@
         window.__bcgGlBusy = true;
         try { m.doubleClickZoom.disable(); } catch (_) {}
         m.getCanvas().style.cursor = mode === "edit" ? "" : "crosshair";
+        if (mode !== "edit") document.body.classList.add("gl-drawing");
         drawEnsure(m);
         drawBindMap(m);
         document.addEventListener("keydown", drawKey, true);
@@ -1803,6 +1830,8 @@
         document.removeEventListener("keydown", drawKey, true);
         window.removeEventListener("resize", drawHud);
         document.getElementById("glDrawHud")?.remove();
+        document.getElementById("glCross")?.remove();
+        document.body.classList.remove("gl-drawing");
         if (!silent) { refreshMapData(); renderTree(); } else renderMapTools();
     }
     const DEF_NAME = { point: "Adsız yer nişanı", line: "Adsız xətt", polygon: "Adsız poliqon" };

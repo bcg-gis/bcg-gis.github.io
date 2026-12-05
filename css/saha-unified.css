@@ -3390,16 +3390,35 @@ body[data-workspace-mode="admin_home"] #ahBody { padding: 6px 6px 10px !importan
 body[data-workspace-mode="admin_home"] #toolDock { display: flex !important; }
 body[data-workspace-mode="admin_home"] .tool-area { display: flex !important; top: calc(var(--ah-top-in-map, 44px) + 10px) !important; }
 body[data-workspace-mode="admin_home"] .popover { top: calc(var(--ah-top-in-map, 44px) + 10px) !important; }
-/* v150: Baza — əsas düymə solda; digər tablar köməkçi kimi SAĞ tərəfdə */
-body[data-workspace-mode="admin_home"] #ahTabs .ah-tab[data-ahtab="pending"] { margin-left: auto !important; }
-body[data-workspace-mode="admin_home"] #ahTabs #ahRefreshBtn,
-body[data-workspace-mode="admin_home"] #ahTabs #ahNotifPermBtn:not([hidden]) { margin-left: 0 !important; }
+/* v151: Baza — əsas düymə solda; köməkçi tablar onun yanında AYRI qrupda (çox sağda deyil), aktiv olan aydın seçilir */
+body[data-workspace-mode="admin_home"] #ahTabs { gap: 5px !important; }
 body[data-workspace-mode="admin_home"] #ahTabs .ah-sep { display: none !important; }
 body[data-workspace-mode="admin_home"] #ahTabs .ah-tab[data-ahtab="projects"] { height: 30px !important; padding: 0 14px !important; font-size: 12.5px !important; font-weight: 700 !important; }
-body[data-workspace-mode="admin_home"] #ahTabs .ah-tab:not([data-ahtab="projects"]) { background: transparent !important; border-color: transparent !important; box-shadow: none !important; color: #44546a !important; }
-body[data-workspace-mode="admin_home"] #ahTabs .ah-tab:not([data-ahtab="projects"]):hover { background: #e8eef5 !important; border-color: #c3ccd6 !important; }
-body[data-workspace-mode="admin_home"] #ahTabs .ah-tab:not([data-ahtab="projects"]).active { background: #dbe7f8 !important; border-color: #8fb1e3 !important; color: #0b3d91 !important; }
-body[data-workspace-mode="admin_home"] #ahTabs .ah-tab.ah-alarm:not(.active) { color: #b91c1c !important; }
+body[data-workspace-mode="admin_home"] #ahTabs .ah-tab[data-ahtab="pending"] { margin-left: 22px !important; position: relative; overflow: visible; }
+body[data-workspace-mode="admin_home"] #ahTabs .ah-tab[data-ahtab="pending"]::before { content: ""; position: absolute; left: -13px; top: 4px; bottom: 4px; width: 1px; background: #b9c2cc; }
+body[data-workspace-mode="admin_home"] #ahTabs .ah-tab:not([data-ahtab="projects"]) {
+    background: #ffffff !important; border: 1px solid #c3ccd6 !important; color: #2b3a4a !important; box-shadow: 0 1px 0 rgba(15, 23, 34, 0.06) !important;
+}
+body[data-workspace-mode="admin_home"] #ahTabs .ah-tab:not([data-ahtab="projects"]):hover { background: #eef3f8 !important; border-color: #8f9aa6 !important; }
+body[data-workspace-mode="admin_home"] #ahTabs .ah-tab.active,
+body[data-workspace-mode="admin_home"] #ahTabs .ah-tab:not([data-ahtab="projects"]).active {
+    background: #1d5fbf !important; border-color: #123f80 !important; color: #ffffff !important; box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.22) !important;
+}
+body[data-workspace-mode="admin_home"] #ahTabs .ah-tab.active i { color: #ffffff !important; }
+body[data-workspace-mode="admin_home"] #ahTabs .ah-tab.active .ah-cnt { background: rgba(255, 255, 255, 0.25) !important; color: #ffffff !important; }
+body[data-workspace-mode="admin_home"] #ahTabs #ahRefreshBtn,
+body[data-workspace-mode="admin_home"] #ahTabs #ahNotifPermBtn:not([hidden]) { margin-left: 0 !important; }
+body[data-workspace-mode="admin_home"] #ahTabs #ahNotifPermBtn:not([hidden]),
+body[data-workspace-mode="admin_home"] #ahTabs #ahNotifPermBtn[hidden] + #ahRefreshBtn { margin-left: 14px !important; }
+/* Üst zolaq: rejim düymələri loqonun DƏRHAL yanında (mərkəzdə deyil) */
+body[data-workspace-mode="admin_home"] .appbar .brand { margin-right: 0 !important; }
+body[data-workspace-mode="admin_home"] .appbar .mode-rail { margin-right: auto !important; }
+/* Çəkmə: "+" nişangah */
+body.gl-drawing .maplibregl-canvas-container, body.gl-drawing .maplibregl-canvas { cursor: crosshair !important; }
+.gl-cross { position: fixed; z-index: 1450; width: 26px; height: 26px; margin: -13px 0 0 -13px; pointer-events: none; }
+.gl-cross::before, .gl-cross::after { content: ""; position: absolute; background: #ffffff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55); }
+.gl-cross::before { left: 12px; top: 0; width: 2px; height: 26px; }
+.gl-cross::after { top: 12px; left: 0; height: 2px; width: 26px; }
 /* Google Earth tipli Xüsusiyyətlər pəncərəsi */
 .gl-ge-name { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; font-size: 12.5px; }
 .gl-ge-name input { flex: 1; height: 30px; }
@@ -3426,3 +3445,7 @@ body[data-workspace-mode="admin_home"] #ahTabs .ah-tab.ah-alarm:not(.active) { c
 .gl-ic-cur canvas { width: 100%; height: 100%; }
 .gl-ic-cur:hover { border-color: #1d5fbf; }
 #glPIcGrid { margin-top: 10px; max-height: 230px; overflow-y: auto; }
+/* Aktiv qəza: tab qırmızı yanıb-sönür (ağ fon !important-ı üstələmək üçün ayrıca açıq qırmızı fon + çərçivə) */
+body[data-workspace-mode="admin_home"] #ahTabs .ah-tab.ah-alarm:not(.active) { background: #fff1f1 !important; border-color: #ef4444 !important; color: #b91c1c !important; }
+@keyframes ahAlarm2 { 0%, 100% { outline: 0 solid rgba(239, 68, 68, 0); } 50% { outline: 4px solid rgba(239, 68, 68, 0.35); } }
+body[data-workspace-mode="admin_home"] #ahTabs .ah-tab.ah-alarm:not(.active) { animation: ahAlarm2 1.4s ease-in-out infinite !important; outline-offset: 0; }
