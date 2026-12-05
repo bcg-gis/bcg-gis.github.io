@@ -715,7 +715,7 @@
             const lid = layers[i].id;
             let want = null;
             // "draw-*" = Status/HOME ölçmə-çəkmə aləti (tools.js) — HOME-da da görünür (ayrı yaddaş: tools.setScope("home"))
-            if (/^draw-/i.test(lid)) want = (isStatus || rt.mode === "admin_home") ? "visible" : "none";
+            if (/^draw-/i.test(lid)) want = (isStatus || rt.mode === "admin_home" || (rt.mode === "field" && rbac().getRole() === "optic")) ? "visible" : "none";
             else if (/^(routes|route|pmo)-/i.test(lid)) want = isStatus ? "visible" : "none";
             else if (/^saha-/i.test(lid)) want = isStatus ? "none" : "visible";
             if (!want) continue;
@@ -2060,7 +2060,7 @@
             <button class="ah-tab optic-tool" data-opt-tool="drawer" title="Siyahı panelini aç / bağla"><i class="fa-solid fa-bars"></i></button>
             ${rmBadgeText ? `<span class="optic-rm-pill" title="RM filtri">${esc(rmBadgeText)}</span>` : ""}
             ${tabs.map(t => `<button class="ah-tab optic-tab ${isTabOn(t.k) ? "active" : ""}" data-opt-tab="${t.k}" style="--opt-col:${t.col}" aria-pressed="${isTabOn(t.k)}">
-                <i class="fa-solid ${t.icon}"></i> ${t.lbl} <span class="ah-cnt">${t.cnt}</span></button>`).join("")}
+                <i class="fa-solid ${t.icon}"></i><span class="opt-lbl">${t.lbl}</span><span class="opt-sh">${({ redActive: "Qəza", foReady: "FO", waiting: "İcrada", tasks: "Tapşırıq", repairs: "Təmir", done: "Bitən", archive: "Arxiv" })[t.k] || t.lbl}</span><span class="ah-cnt">${t.cnt}</span></button>`).join("")}
             <button class="ah-tab optic-tool" data-opt-tool="sahaSearchBtn" title="Axtarış (Ctrl+K)"><i class="fa-solid fa-magnifying-glass"></i></button>
             <button class="ah-tab optic-tool" data-opt-tool="sahaSunModeBtn" title="Günəş / Tünd tema"><i class="fa-solid fa-sun"></i></button>
             ${pushBtn && !pushBtn.hidden ? `<button class="ah-tab optic-tool" data-opt-tool="sahaOpticPushBtn" title="Bildirişlər: FO çəkildi + səhər hava təhlükəsizliyi xəbərdarlığı"><i class="fa-solid fa-bell"></i></button>` : ""}
@@ -6480,6 +6480,8 @@
         if (r === "optic") {
             if (rt.mode !== "field") setWorkspaceMode("field");
             else { document.body.dataset.workspaceMode = "field"; if (typeof window.drawRoutes === "function") window.drawRoutes(); refreshMap(); }
+            try { if (typeof tools !== "undefined") tools.setScope?.("optic"); } catch (_) {}
+            try { applyModeLayerVisibility(); } catch (_) {}
         } else if (r === "field") {
             if (rt.mode === "status") setWorkspaceMode("field");
         }
@@ -6746,7 +6748,7 @@
             else if (mode !== "status") document.documentElement.dataset.theme = "dark";
         } catch (_) {}
         applySunMode(sunPref);
-        try { if (typeof tools !== "undefined") tools.setScope?.(mode === "admin_home" ? "home" : ""); } catch (_) {}
+        try { if (typeof tools !== "undefined") tools.setScope?.(mode === "admin_home" ? "home" : (mode === "field" && rbac().getRole() === "optic") ? "optic" : ""); } catch (_) {}
         if (mode === "admin_home") { syncHomeUserChip(); setTimeout(syncHomeUserChip, 1500); setTimeout(() => { try { treeifyHomeBody(); } catch (_) {} }, 50); }
         document.getElementById("topActions")?.classList.remove("open");
         document.querySelectorAll(".mode-rail-btn[data-workspace-mode]").forEach(b => b.classList.toggle("active", b.dataset.workspaceMode === mode));
@@ -7273,7 +7275,7 @@
     // Baza-da çəkmə / redaktə / xətkeş aktivdirsə xəritə klikləri yalnız ona gedir
     window.handleSahaUnifiedMapClick = e => {
         if (window.BCG_GIS_LIB?.isBusy?.()) return true;
-        if (typeof tools !== "undefined" && tools.isActive?.()) return false; // HOME-da Status xətkeşi işləyir
+        if (typeof tools !== "undefined" && tools.isActive?.()) return false; // HOME və Optikçidə Status xətkeşi işləyir
         const r = handleMapClick(e);
         // HOME → Baza: xəritədəki sahə obyektinə klik → soldakı qovluğu açıb yandırıb-söndür
         try {

@@ -14,7 +14,7 @@
 ---
 
 ## 2. QIZIL QAYDALAR (Heç vaxt pozmayın!)
-1. **UI Üst-Üstə Düşmə Qadağası:** Heç bir panel, alt-panel, düymə, tab və ya modal başqa bir UI elementinin üstünə düşməməlidir. Nöqtə/Xətt seçiciləri xəritəni örtməmək üçün **sağ kənarda (`dock-right`)** açılır.
+1. **UI Üst-Üstə Düşmə Qadağası:** Heç bir panel, alt-panel, düymə, tab və ya modal başqa bir UI elementinin üstünə düşməməlidir. Nöqtə/Xətt seçiciləri xəritəni örtməmək üçün kənarda açılır: **Sahə mühəndisi (planşet/kompüter, ≥861px) — SOL panel yerində** (sol panelin enində, tam hündürlük, v162); telefonda aşağı yarım panel.
 2. **PMO Status Mənbəyi:** Status layihələrində status yalnız Google Sheets **A sütunundan** oxunur (`Bitmiş`, `İcrada`, `Layihə`, `Təhvil`).
 3. **Azərbaycan Sərhəd Kilidi ([js/az-border.js](js/az-border.js) + [rm_F.json](rm_F.json)):**
    - Sərhəddən kənarda olan heç bir nöqtə, xətt, poliqon, mufta, qəza, təmir-bərpa, icazə və ya nöqtə təyini **xəritədə göstərilməməli** (`isPointInsideAzDisplay`), nə də **yaddaşa/bazaya yazılmamalıdır** (`assertInsideAzerbaijan`). Sürüşdürmə (`endDrag`) zamanı da bloklanıb əvvəlki koordinata qaytarılır.
@@ -123,3 +123,6 @@ Rəsmi rollar ([js/app.js](js/app.js) `window.BCG_RBAC` + [index.html](index.htm
 - **Bazada test qalıqları:** Dağıstandakı 6 qəza (`elmir`, 2026-12-02), sərhəddən kənar 3 `map_ok` nöqtə, "jghj" layihəsi.
 - **Performans:** `get_shared_view` hər girişdə ~3.5 MB (seqment koordinatları) — yüngülləşdirilməli.
 - **Digər:** `sw.js` oflayn keş yazmır; Status KMZ importu və `tools.js` sərhəd yoxlaması etmir; Sahə/Optikçi/HOME EN/RU tərcüməsi yoxdur; Nöqtə Təyini tabında İcra obyektləri görünür (qəsdəndirmi — soruşulmalı).
+- **Fikir (yadda saxlanılıb, 2026-12-05 — hələ TƏTBİQ OLUNMAYIB):** Sahə → 2) Nöqtə Təyini rejimində mühəndis material yazmaq üçün mövcud kommunikasiyanı **yalnız baxış** kimi görsün: Mənim Xəritəmdəki **Muftalar** (İcrada + Bitmiş) və adında "Magistral" olan qovluq (HOME → Baza ☑ ilə idarə). Hazır kod variantı v160-da yazılıb, Turan bəyin qərarı ilə v161-də geri alınıb (`gis-library.js` → `setFieldView`, `saha-unified.js` → `isSurveyDraftMode` mufta baxışı).
+
+- **v162 (2026-12-06):** Mühəndis `+` seçicisi (İcra + Nöqtə Təyini) planşetdə sol panel kimi açılır, düymələr 2 sütun, 44px toxunma. Optikçi telefonda üst zolaq sürüşmədən 2 sətir: (☰ | RM | 🔍 ☀️ 🔔 🔄) + 7 qovluq (ikon + say + qısa ad: Qəza, FO, İcrada, Tapşırıq, Təmir, Bitən, Arxiv).

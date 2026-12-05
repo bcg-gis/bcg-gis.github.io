@@ -3691,3 +3691,72 @@ body[data-workspace-mode="admin_home"] .ah-bar-tools .ah-lbl2 { display: inline 
     body[data-workspace-mode="admin_home"] .ah-bar-tools .ah-lbl2 { display: none !important; }
     body[data-workspace-mode="admin_home"] .ah-bar-tools .ah-tab { padding: 0 7px !important; }
 }
+
+/* v159 — Optikçi: HOME-dakı kimi Status xətkeşi və çəkmə alətləri (ayrı yaddaş: tools.setScope("optic")) */
+body[data-user-role="optic"][data-workspace-mode="field"] #toolDock { display: flex !important; }
+body[data-user-role="optic"][data-workspace-mode="field"] .tool-area {
+    display: flex !important; top: calc(var(--optic-bar-h, 46px) + 8px) !important;
+    left: auto !important; right: 58px !important; max-width: calc(100% - 70px) !important; align-items: flex-end !important;
+}
+body[data-user-role="optic"][data-workspace-mode="field"] .maplibregl-marker.measure-label,
+body[data-user-role="optic"][data-workspace-mode="field"] .maplibregl-marker.pin-label,
+body[data-user-role="optic"][data-workspace-mode="field"] .maplibregl-marker.sticky,
+body[data-user-role="optic"][data-workspace-mode="field"] .maplibregl-marker.map-text { display: block !important; }
+
+/* v162 — MÜHƏNDİS (planşet/kompüter): "+" nöqtə/xətt seçicisi SOL PANEL kimi açılır (xəritə mərkəzi tam açıq) */
+@media (min-width: 861px) {
+    body[data-workspace-mode="field"] .saha-modal-bg.dock-right,
+    body[data-workspace-mode="field"] .saha-modal-bg.dock-left {
+        justify-content: flex-start !important; align-items: stretch !important;
+        padding: var(--appbar-h, 48px) 0 0 0 !important;
+    }
+    body[data-workspace-mode="field"] .saha-modal-bg.dock-right .saha-modal-card,
+    body[data-workspace-mode="field"] .saha-modal-bg.dock-left .saha-modal-card {
+        width: 282px !important; max-width: 282px !important; height: 100% !important; max-height: 100% !important;
+        margin: 0 !important; border-radius: 0 !important; border-width: 0 1px 0 0 !important;
+        box-shadow: 4px 0 16px rgba(0, 0, 0, 0.32) !important; transform: none !important; position: relative !important; left: 0 !important; top: 0 !important;
+    }
+    body[data-workspace-mode="field"] .saha-modal-bg.dock-right .bcg-rh,
+    body[data-workspace-mode="field"] .saha-modal-bg.dock-right [class*="bcg-rh-"],
+    body[data-workspace-mode="field"] .saha-modal-bg.dock-left [class*="bcg-rh-"] { display: none !important; }
+    body[data-workspace-mode="field"] .saha-modal-bg.dock-right .saha-edit-head,
+    body[data-workspace-mode="field"] .saha-modal-bg.dock-left .saha-edit-head { cursor: default !important; padding: 12px 12px !important; font-size: 13.5px !important; }
+}
+/* Seçici düymələri: sadə, böyük toxunma sahəsi (Map Marker tipli) — 2 sütun */
+body[data-workspace-mode="field"] .saha-modal-bg.dock-right .sv-quick-pt-btn,
+body[data-workspace-mode="field"] .saha-modal-bg.dock-left .sv-quick-pt-btn {
+    flex: 1 1 calc(50% - 6px) !important; min-height: 44px !important; padding: 8px 10px !important;
+    font-size: 13px !important; border-radius: 10px !important; gap: 9px !important;
+}
+body[data-workspace-mode="field"] .saha-modal-bg.dock-right .sv-quick-pt-btn .sv-lp-dot,
+body[data-workspace-mode="field"] .saha-modal-bg.dock-left .sv-quick-pt-btn .sv-lp-dot { width: 14px !important; height: 14px !important; flex: 0 0 14px; }
+
+/* v162 — OPTİKÇİ (telefon): üst zolaq SÜRÜŞMƏDƏN tam görünür — 2 sətir, sadə ikon + qısa ad + say */
+.optic-tabs .optic-tab .opt-sh { display: none; }
+.optic-tabs .optic-tab .opt-lbl { margin: 0 2px 0 4px; }
+@media (max-width: 599px) {
+    .optic-top .optic-tabs {
+        flex-wrap: wrap !important; overflow: visible !important; width: 100%;
+        gap: 4px !important; padding: 5px 6px 6px !important; border-radius: 0 0 12px 0 !important;
+    }
+    /* 1-ci sətir: ☰ | RM | alətlər */
+    .optic-tabs .optic-tool { order: 2; height: 32px !important; width: 32px; min-width: 32px; padding: 0 !important; justify-content: center; font-size: 13px; }
+    .optic-tabs .optic-tool[data-opt-tool="drawer"] { order: 0; }
+    .optic-tabs .optic-tool[data-opt-tool="sahaSearchBtn"] { margin-left: auto; }
+    .optic-tabs::after { content: ""; order: 2; flex: 0 0 100%; height: 0; }
+    .optic-rm-pill { order: 1; flex: 1 1 40px !important; min-width: 0; height: 32px !important; padding: 0 8px !important;
+        font-size: 11px !important; overflow: hidden; text-overflow: ellipsis; display: block !important; line-height: 30px; }
+    /* 2-ci sətir: 7 qovluq bərabər eni ilə */
+    .optic-tabs .optic-tab {
+        order: 3; flex: 1 1 calc((100% - 24px) / 7) !important; min-width: calc((100% - 24px) / 7) !important; max-width: calc((100% - 24px) / 7); height: 42px !important; padding: 3px 1px 2px !important;
+        display: grid !important; grid-template-columns: auto auto; justify-content: center; align-content: center;
+        column-gap: 3px; row-gap: 1px; border-left: 0 !important; border-bottom: 3px solid var(--opt-col, #3b82f6) !important; border-radius: 8px !important;
+    }
+    .optic-tabs .optic-tab i { grid-row: 1; grid-column: 1; font-size: 12px; justify-self: end; align-self: center; }
+    .optic-tabs .optic-tab .ah-cnt { grid-row: 1; grid-column: 2; justify-self: start; font-size: 10px !important; padding: 0 4px !important; min-width: 0 !important; line-height: 15px; height: 15px; }
+    .optic-tabs .optic-tab .opt-lbl { display: none; }
+    .optic-tabs .optic-tab .opt-sh {
+        display: block; grid-row: 2; grid-column: 1 / -1; font-size: 9.5px; font-weight: 600; line-height: 1.1;
+        text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;
+    }
+}
