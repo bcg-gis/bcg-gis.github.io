@@ -3786,3 +3786,39 @@ body[data-user-role="optic"] .saha-map-float-left { display: none !important; }
 }
 /* v164 — XƏTA DÜZƏLİŞİ: Sahə/Optikçi rejimində mufta pəncərəsi (svarka) CSS ilə gizlənirdi → muftaya klik heç nə açmırdı */
 body[data-workspace-mode="field"] .maplibregl-popup.mft-pop { display: flex !important; }
+
+/* v165 — OPTİKÇİ: sağ alətlər sadələşdi — `+` `−` və ✏️ Çəkmə yoxdur (barmaqla zoom);
+   📍 Canlı məkan aşağıda, +📍 düyməsinin ÜSTÜNDƏ; +📍 aşağı endi */
+body[data-user-role="optic"][data-workspace-mode="field"] #zoomInBtn,
+body[data-user-role="optic"][data-workspace-mode="field"] #zoomOutBtn,
+body[data-user-role="optic"][data-workspace-mode="field"] #toolDock .fly-group[data-fly="draw"] { display: none !important; }
+body[data-user-role="optic"][data-workspace-mode="field"]:not(.mm-placing) .mm-add-fab { bottom: calc(18px + env(safe-area-inset-bottom, 0px)) !important; }
+body[data-user-role="optic"][data-workspace-mode="field"] #myLocationBtn {
+    position: fixed !important; right: 21px; bottom: calc(88px + env(safe-area-inset-bottom, 0px)); z-index: 640;
+    width: 48px !important; height: 48px !important; border-radius: 50% !important; font-size: 18px !important;
+    background: rgba(17, 25, 43, 0.96) !important; color: #38bdf8 !important;
+    border: 1px solid rgba(56, 189, 248, 0.45) !important; box-shadow: 0 6px 18px rgba(2, 6, 23, 0.5) !important;
+}
+body.saha-sun-mode[data-user-role="optic"] #myLocationBtn { background: #ffffff !important; color: #0284c7 !important; border-color: #7dd3fc !important; }
+/* seçim zolağı (aşağıda) açıq olanda hər ikisi onun üstünə qalxır — üst-üstə düşmə yox */
+body[data-user-role="optic"][data-workspace-mode="field"]:has(.mm-sel-bar.show) .mm-add-fab { bottom: calc(88px + env(safe-area-inset-bottom, 0px)) !important; }
+body[data-user-role="optic"][data-workspace-mode="field"]:has(.mm-sel-bar.show) #myLocationBtn { bottom: calc(158px + env(safe-area-inset-bottom, 0px)); }
+body[data-user-role="optic"].mm-placing #myLocationBtn { display: none !important; }
+
+/* v165 — MÜHƏNDİS (planşet, portret və landşaft ≥600px): "+" seçicisi SAĞDA SÜTUN kimi açılır —
+   xəritə düymələri (sağda 58px) və aşağı Koordinat/OK zolağı açıq qalır */
+@media (min-width: 600px) {
+    body[data-workspace-mode="field"] .saha-modal-bg.dock-right,
+    body[data-workspace-mode="field"] .saha-modal-bg.dock-left {
+        justify-content: flex-end !important; align-items: stretch !important;
+        padding: calc(var(--appbar-h, 48px) + 8px) 70px calc(124px + env(safe-area-inset-bottom, 0px)) 0 !important;
+    }
+    body[data-workspace-mode="field"] .saha-modal-bg.dock-right .saha-modal-card,
+    body[data-workspace-mode="field"] .saha-modal-bg.dock-left .saha-modal-card {
+        width: 300px !important; max-width: 300px !important; height: 100% !important; max-height: 100% !important;
+        margin: 0 !important; border-radius: 12px !important; border-width: 1px !important;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.38) !important; transform: none !important; position: relative !important; left: 0 !important; top: 0 !important;
+    }
+    body[data-workspace-mode="field"] .saha-modal-bg.dock-right [class*="bcg-rh-"],
+    body[data-workspace-mode="field"] .saha-modal-bg.dock-left [class*="bcg-rh-"] { display: none !important; }
+}

@@ -75,6 +75,12 @@
         while (cur && cur.parent_id) { if (cur.parent_id === ancId) return true; cur = byId.get(cur.parent_id); }
         return false;
     }
+    // RM sərhəd poliqonları ölkə sərhədinin ÖZÜDÜR — sərhəd yoxlamasından azaddır (Qızıl Qayda 3 pozulmur)
+    function inRmSys(it) {
+        let cur = it;
+        while (cur) { if (cur.kind === "folder" && cur.style?.sys === "rm") return true; cur = cur.parent_id ? byId.get(cur.parent_id) : null; }
+        return false;
+    }
     function effectiveVisible(it) {
         let cur = it;
         while (cur) { if (cur.visible === false) return false; cur = cur.parent_id ? byId.get(cur.parent_id) : null; }
@@ -232,6 +238,23 @@
             if (canEdit()) persist([], foOld); else saveCache();
         }
         B.fieldProjects().forEach(p => { if (!has(l => l.type === "project" && l.id === p.id)) mk(p.name, sys.id, { link: { type: "project", id: p.id } }); });
+        // "RM sərhədləri" — Status → 🗂️ Digər → "RM-lər" poliqonları Mənim Xəritəmdə AYRI qovluq kimi (bir dəfə köçürülür)
+        if (canEdit() && !items.some(it => it.kind === "folder" && it.style?.sys === "rm")) {
+            const sp = (window.state?.projects || []).find(p => p.category === "other" && /^RM/i.test(String(p.name || "").trim()) && (p.items || []).some(i => i.isPolygon));
+            if (sp) {
+                const rf = mk("RM sərhədləri", null, { sys: "rm" });
+                rf.sort_order = 1; rf.open = false;
+                (sp.items || []).filter(i => i.isPolygon && Array.isArray(i.coords) && i.coords.length >= 4).forEach((i, k) => {
+                    const ring = i.coords.slice();
+                    const [f, l] = [ring[0], ring[ring.length - 1]];
+                    if (f && l && f[0] === l[0] && f[1] === l[1]) ring.pop();
+                    const col = i.customColor || i.fillColor || "#38bdf8";
+                    const n = { id: uid("glo"), parent_id: rf.id, kind: "polygon", name: i.name || `RM ${k + 1}`, description: "", style: { color: col, width: 1.5, fillColor: col, fillOpacity: 0.18 }, coords: ring, visible: true, open: false, sort_order: k + 1, created_by: me(), scope: "mine" };
+                    items.push(n); created.push(n.id);
+                });
+                rebuildIndex();
+            }
+        }
         if (created.length && canEdit()) persist(created); else if (created.length) saveCache();
     }
     function syncLinkVis() {
@@ -405,7 +428,7 @@
                 if (draw && draw.editId === it.id) return; // redaktə olunan obyekt yalnız redaktə təbəqəsində görünür
                 const st = it.style || {};
                 const color = st.color || (it.kind === "point" ? "#facc15" : "#38bdf8");
-                if (!insideAz(it.kind, it.coords)) return;
+                if (!insideAz(it.kind, it.coords) && !inRmSys(it)) return;
                 if (it.kind === "point") {
                     const shape = st.icon || "pin";
                     pts.push({ type: "Feature", geometry: { type: "Point", coordinates: it.coords }, properties: {
