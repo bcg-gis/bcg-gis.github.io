@@ -3822,3 +3822,45 @@ body[data-user-role="optic"].mm-placing #myLocationBtn { display: none !importan
     body[data-workspace-mode="field"] .saha-modal-bg.dock-right [class*="bcg-rh-"],
     body[data-workspace-mode="field"] .saha-modal-bg.dock-left [class*="bcg-rh-"] { display: none !important; }
 }
+
+/* v167 — MÜHƏNDİS (planşet ≥600px): "+" seçicisi İNCƏ SAĞ SÜTUN — xəritə alətləri sütununa bitişik (sağda 62px),
+   aşağı Koordinat/OK zolağının üstündə bitir; mətnlər kiçik, 2 sütun düymə — siyahı bir pəncərəyə sığır.
+   Nöqtə / Xətt / Poliqon düymələri aşağı sağ küncə endi. */
+@media (min-width: 600px) {
+    body[data-workspace-mode="field"] .saha-modal-bg.dock-right,
+    body[data-workspace-mode="field"] .saha-modal-bg.dock-left {
+        justify-content: flex-end !important; align-items: stretch !important;
+        padding: calc(var(--appbar-h, 48px) + 8px) 62px calc(72px + env(safe-area-inset-bottom, 0px)) 0 !important;
+    }
+    body[data-workspace-mode="field"] .saha-modal-bg.dock-right .saha-modal-card,
+    body[data-workspace-mode="field"] .saha-modal-bg.dock-left .saha-modal-card {
+        width: 236px !important; max-width: 236px !important; height: auto !important; max-height: 100% !important; align-self: flex-start;
+        margin: 0 !important; border-radius: 12px !important; border-width: 1px !important;
+        box-shadow: 0 8px 22px rgba(0, 0, 0, 0.36) !important; transform: none !important; position: relative !important; left: 0 !important; top: 0 !important;
+    }
+    body[data-workspace-mode="field"] .saha-modal-bg.dock-right .saha-edit-head,
+    body[data-workspace-mode="field"] .saha-modal-bg.dock-left .saha-edit-head { padding: 7px 9px !important; font-size: 11.5px !important; min-height: 0 !important; }
+    body[data-workspace-mode="field"] .saha-modal-bg.dock-right .saha-edit-body,
+    body[data-workspace-mode="field"] .saha-modal-bg.dock-left .saha-edit-body { padding: 6px !important; gap: 5px !important; }
+    body[data-workspace-mode="field"] .saha-modal-bg.dock-right .saha-edit-body > div:first-child { font-size: 10px !important; padding: 4px 6px !important; gap: 4px !important; }
+    body[data-workspace-mode="field"] .saha-modal-bg.dock-right .mm-place-chip { font-size: 9.5px !important; padding: 2px 6px !important; }
+    body[data-workspace-mode="field"] .saha-modal-bg.dock-right .sv-lp-group { padding: 3px 4px !important; margin: 0 0 3px !important; border-radius: 8px !important; }
+    body[data-workspace-mode="field"] .saha-modal-bg.dock-right .sv-lp-gtitle { font-size: 9.5px !important; margin: 0 0 2px !important; line-height: 1.2 !important; }
+    body[data-workspace-mode="field"] .saha-modal-bg.dock-right .sv-lp-group > div:not(.sv-lp-gtitle),
+    body[data-workspace-mode="field"] .saha-modal-bg.dock-right .sv-lp-chips,
+    body[data-workspace-mode="field"] .saha-modal-bg.dock-right .saha-edit-body > div[style*="flex-wrap:wrap"] { gap: 2px !important; display: flex !important; flex-wrap: wrap !important; margin: 0 !important; }
+    body[data-workspace-mode="field"] .saha-modal-bg.dock-right .sv-quick-pt-btn,
+    body[data-workspace-mode="field"] .saha-modal-bg.dock-right .sv-lp-chip {
+        flex: 1 1 calc(50% - 2px) !important; min-width: 0 !important; max-width: calc(50% - 1px);
+        min-height: 24px !important; padding: 2px 5px !important; gap: 4px !important;
+        font-size: 10px !important; line-height: 1.1 !important; border-radius: 6px !important;
+        white-space: normal !important; word-break: break-word;
+    }
+    body[data-workspace-mode="field"] .saha-modal-bg.dock-right .sv-lp-chip small { display: none !important; } /* vahid qrup başlığında yazılıb (metr) */
+    body[data-workspace-mode="field"] .saha-modal-bg.dock-right .sv-lp-chip .sv-lp-cb { position: absolute !important; opacity: 0 !important; width: 0 !important; height: 0 !important; margin: 0 !important; }
+    body[data-workspace-mode="field"] .saha-modal-bg.dock-right .saha-edit-body:has(#svLpMultiCb:checked) .sv-lp-chip .sv-lp-cb { position: static !important; opacity: 1 !important; width: 12px !important; height: 12px !important; }
+    body[data-workspace-mode="field"] .saha-modal-bg.dock-right .sv-lp-chip.checked { outline: 2px solid #22d3ee; }
+    body[data-workspace-mode="field"] .saha-modal-bg.dock-right .sv-lp-dot { width: 9px !important; height: 9px !important; flex: 0 0 9px !important; }
+    /* Nöqtə / Xətt / Poliqon: aşağı sağ küncdə */
+    body[data-workspace-mode="field"].mm-placing .mm-arc-tools { bottom: calc(16px + env(safe-area-inset-bottom, 0px)) !important; top: auto !important; }
+}
