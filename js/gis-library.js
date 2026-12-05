@@ -377,7 +377,7 @@
         if (!m.__glBound) {
             m.__glBound = true;
             [LYR.pts, LYR.line, LYR.fill].forEach(l => {
-                m.on("click", l, e => { const id = e.features?.[0]?.properties?.id; if (id && !isBusy() && !(typeof tools !== "undefined" && tools.isActive?.())) { showPopup(id, e.lngLat); revealInTree(id, true); } });
+                m.on("click", l, e => { const id = e.features?.[0]?.properties?.id; if (id && !isBusy() && !(typeof tools !== "undefined" && tools.isActive?.())) { showPopup(id, e.lngLat); revealOwn(id); } });
                 m.on("mouseenter", l, () => { m.getCanvas().style.cursor = "pointer"; });
                 m.on("mouseleave", l, () => { m.getCanvas().style.cursor = ""; });
             });
@@ -501,20 +501,51 @@
         }, 60);
     }
     // Xəritədə sahə obyektinə klik → onun daxil olduğu canlı qovluq və alt qovluq açılır və YANIB-SÖNÜR
+    // Xəritədə obyektə klik → HEÇ NƏYİ AÇMADAN ağacda görünən ən dərin yeri göstər:
+    // açıq olan sonuncu alt qovluq (və ya obyektin özü); alt qovluq bağlıdırsa — o bağlı qovluğun özü yanıb-sönür.
+    function ancestorsTopDown(it) {
+        const out = []; let cur = it;
+        while (cur && cur.parent_id) { const p = byId.get(cur.parent_id); if (!p) break; out.unshift(p); cur = p; }
+        return out;
+    }
+    function showDeepest(chain) { // chain: [{sel, open}] yuxarıdan aşağı; sonuncu = obyektin öz sətri
+        let target = chain[chain.length - 1].sel;
+        for (const c of chain.slice(0, -1)) { if (!c.open) { target = c.sel; break; } }
+        document.getElementById("adminHomeDrawer")?.classList.remove("collapsed");
+        renderTree();
+        setTimeout(() => {
+            hostEl.querySelectorAll(".gl-vrow.hit, .gl-row.hit").forEach(r => r.classList.remove("hit"));
+            const el = hostEl.querySelector(target);
+            if (!el) return;
+            el.scrollIntoView({ block: "center", behavior: "smooth" });
+            if (target === chain[chain.length - 1].sel) el.classList.add("hit");
+            blinkRows([target]);
+        }, 60);
+    }
+    function revealOwn(id) {
+        const it = byId.get(id);
+        if (!it || !hostEl?.isConnected) return;
+        const chain = ancestorsTopDown(it).map(p => ({ sel: `[data-gl-id="${CSS.escape(p.id)}"]`, open: Boolean(p.open) }));
+        chain.push({ sel: `[data-gl-id="${CSS.escape(id)}"]`, open: true });
+        selected = new Set([id]);
+        showDeepest(chain);
+    }
     function revealField(fid) {
         if (!hostEl || !hostEl.isConnected) return false;
         for (const l of items.filter(isLink)) {
-            if (!linkItems(l).some(x => x.id === fid)) continue;
-            // yalnız layihə (canlı qovluq) səviyyəsinə qədər açılır — alt qovluqlar açılmır
-            let cur = l;
-            while (cur && cur.parent_id) { const p = byId.get(cur.parent_id); if (p) p.open = true; cur = p; }
-            document.getElementById("adminHomeDrawer")?.classList.remove("collapsed");
-            renderTree();
-            setTimeout(() => {
-                const row = hostEl.querySelector(`[data-gl-id="${CSS.escape(l.id)}"]`);
-                row?.scrollIntoView({ block: "center", behavior: "smooth" });
-                blinkRows([`[data-gl-id="${CSS.escape(l.id)}"]`]);
-            }, 60);
+            const list = linkItems(l);
+            const o = list.find(x => x.id === fid);
+            if (!o) continue;
+            const t = o.typeLabel || (o.type === "line" ? "Xətlər" : o.type === "polygon" ? "Poliqonlar" : "Nöqtələr");
+            const multi = new Set(list.map(x => x.group || "")).size > 1 || l.style.link.status === "all";
+            const gKey = `${l.id}|${o.group || ""}`;
+            const tKey = multi ? `${gKey}|t:${t}` : `${l.id}|t:${t}`;
+            const chain = ancestorsTopDown(l).map(p => ({ sel: `[data-gl-id="${CSS.escape(p.id)}"]`, open: Boolean(p.open) }));
+            chain.push({ sel: `[data-gl-id="${CSS.escape(l.id)}"]`, open: Boolean(l.open) });
+            if (multi) chain.push({ sel: `[data-gl-vg="${CSS.escape(gKey)}"]`, open: vOpen.has(gKey) });
+            chain.push({ sel: `[data-gl-vg="${CSS.escape(tKey)}"]`, open: vOpen.has(tKey) });
+            chain.push({ sel: `[data-gl-v="${CSS.escape(fid)}"]`, open: true });
+            showDeepest(chain);
             return true;
         }
         return false;
@@ -613,9 +644,13 @@
         const hasTemp = items.some(i => scopeOf(i) === "temp");
         if (!hostEl.querySelector("#glHead")) {
             hostEl.innerHTML = `<div id="glHead">
+                <button type="button" class="gl-ge-sec ${secClosed.search ? "closed" : ""}" data-gl-sec="search"><span class="gl-ge-tri">▼</span>Axtarış</button>
+                <div class="gl-ge-secb" data-gl-secb="search" ${secClosed.search ? "hidden" : ""}>
                 <div class="gl-search"><i class="fa-solid fa-magnifying-glass"></i><input id="glFilter" placeholder="Yer, koordinat və ya obyekt axtar…" value="${esc(filterText)}" autocomplete="off" enterkeyhint="search"><button type="button" class="gl-search-x" id="glSearchX" title="Təmizlə" ${filterText ? "" : "hidden"}><i class="fa-solid fa-xmark"></i></button></div>
                 <div class="gl-sres" id="glSearchRes" hidden></div>
-            </div><div id="glBody"></div>
+                </div>
+                <button type="button" class="gl-ge-sec ${secClosed.places ? "closed" : ""}" data-gl-sec="places"><span class="gl-ge-tri">▼</span>Yerlər</button>
+            </div><div id="glBody" ${secClosed.places ? "hidden" : ""}></div>
             <input type="file" id="glImportFile" accept=".kmz,.kml" multiple hidden>`;
             bindHead();
         }
@@ -640,7 +675,17 @@
     }
 
     let lastFocusScope = "mine";
+    // Google Earth kimi bölmə başlıqları: ▼ Axtarış / ▼ Yerlər (açılıb-bağlanır)
+    const secClosed = (() => { try { return JSON.parse(localStorage.getItem("bcg.gislib.secs.v1") || "{}") || {}; } catch (_) { return {}; } })();
     function bindHead() {
+        hostEl.querySelectorAll("[data-gl-sec]").forEach(b => b.onclick = () => {
+            const k = b.dataset.glSec;
+            secClosed[k] = !secClosed[k];
+            try { localStorage.setItem("bcg.gislib.secs.v1", JSON.stringify(secClosed)); } catch (_) {}
+            b.classList.toggle("closed", secClosed[k]);
+            const body = k === "places" ? $("#glBody", hostEl) : hostEl.querySelector(`[data-gl-secb="${k}"]`);
+            if (body) body.hidden = secClosed[k];
+        });
         const inp = $("#glFilter", hostEl), x = $("#glSearchX", hostEl);
         // QEYD: axtarış qutusu yenidən yaradılmır (planşet klaviaturası / Azərbaycan hərfləri qırılmasın)
         inp?.addEventListener("input", e => {

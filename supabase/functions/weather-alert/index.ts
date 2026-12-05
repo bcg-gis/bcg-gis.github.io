@@ -1,6 +1,8 @@
 // BCG GIS — Supabase Edge Function: weather-alert
-// Hər səhər (pg_cron ilə) Sahə mühəndisləri və Optikçilərə OLDUQLARI YERİN hava proqnozuna görə
-// təhlükəsizlik bildirişi göndərir. Hava sabitdirsə, heç nə göndərilmir.
+// Gündə 2 dəfə (pg_cron: 10:00 və 13:00 Bakı) Sahə mühəndisləri və Optikçilərə OLDUQLARI YERİN
+// (telefonun son yeri) hava proqnozuna görə təhlükəsizlik bildirişi göndərir.
+// 10:00 — günün qalanı üçün xəbərdarlıq. 13:00 — yalnız hava DƏYİŞİBSƏ (yeni risk yaranıbsa) yenidən.
+// Hava sabitdirsə, heç nə göndərilmir.
 // Hava mənbəyi: Open-Meteo (pulsuz, açar tələb etmir).
 // Secrets: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, (VAPID_SUBJECT), WEATHER_CRON_SECRET
 // Verify JWT = OFF; çağırış "x-cron-secret" başlığı ilə qorunur.
@@ -18,12 +20,12 @@ const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { sta
 // Yeri məlum olmayan istifadəçi üçün: Bakı
 const DEFAULT_LOC = { lat: 40.4093, lng: 49.8671, name: "Bakı" };
 
-type Sub = { endpoint: string; p256dh: string; auth: string; user_role: string; user_name?: string; lat?: number | null; lng?: number | null };
+type Sub = { endpoint: string; p256dh: string; auth: string; user_role: string; user_name?: string; lat?: number | null; lng?: number | null; wx_sig?: string | null; wx_date?: string | null };
 type Risk = { code: string; title: string; dont: string[]; detail: string };
 
-// İş saatları (08:00–19:00, Bakı vaxtı) üçün proqnozu qiymətləndir
-function evaluate(h: Record<string, number[]>, times: string[]): Risk[] {
-    const idx = times.map((t, i) => ({ i, hr: Number(t.slice(11, 13)) })).filter(x => x.hr >= 8 && x.hr <= 19).map(x => x.i);
+// İş saatlarının QALAN hissəsi (indiki saatdan 19:00-a qədər, Bakı vaxtı) üçün proqnozu qiymətləndir
+function evaluate(h: Record<string, number[]>, times: string[], fromHr: number): Risk[] {
+    const idx = times.map((t, i) => ({ i, hr: Number(t.slice(11, 13)) })).filter(x => x.hr >= Math.max(8, fromHr) && x.hr <= 19).map(x => x.i);
     const pick = (k: string) => idx.map(i => Number(h[k]?.[i] ?? NaN)).filter(Number.isFinite);
     const max = (a: number[]) => a.length ? Math.max(...a) : NaN;
     const min = (a: number[]) => a.length ? Math.min(...a) : NaN;
@@ -50,13 +52,13 @@ function evaluate(h: Record<string, number[]>, times: string[]): Risk[] {
     return out;
 }
 
-async function forecast(lat: number, lng: number) {
+async function forecast(lat: number, lng: number, fromHr: number) {
     const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(3)}&longitude=${lng.toFixed(3)}`
         + `&hourly=temperature_2m,precipitation,wind_speed_10m,wind_gusts_10m,weather_code,visibility&forecast_days=1&timezone=Asia%2FBaku`;
     const r = await fetch(url);
     if (!r.ok) throw new Error(`Open-Meteo HTTP ${r.status}`);
     const j = await r.json();
-    return evaluate(j.hourly || {}, j.hourly?.time || []);
+    return evaluate(j.hourly || {}, j.hourly?.time || [], fromHr);
 }
 
 Deno.serve(async (req: Request) => {
@@ -69,7 +71,11 @@ Deno.serve(async (req: Request) => {
         const roles: string[] = Array.isArray(body?.roles) && body.roles.length ? body.roles : ["field", "optic"];
 
         const sb = createClient(Deno.env.get("SUPABASE_URL") || "", Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "");
-        const { data: subs, error } = await sb.from("push_subscriptions").select("endpoint, p256dh, auth, user_role, user_name, lat, lng").in("user_role", roles);
+        // Bakı vaxtı: bugünkü tarix və saat
+        const baku = new Date(Date.now() + 4 * 3600 * 1000);
+        const today = baku.toISOString().slice(0, 10);
+        const hourNow = Number(body?.hour ?? baku.getUTCHours());
+        const { data: subs, error } = await sb.from("push_subscriptions").select("endpoint, p256dh, auth, user_role, user_name, lat, lng, wx_sig, wx_date").in("user_role", roles);
         if (error) throw error;
 
         // Yaxın yerləri qruplaşdır (~25 km) — hava API-yə az sorğu
@@ -88,29 +94,42 @@ Deno.serve(async (req: Request) => {
         const expired: string[] = [];
         for (const g of groups.values()) {
             let risks: Risk[] = [];
-            try { risks = await forecast(g.lat, g.lng); } catch (e) { report.push({ at: [g.lat, g.lng], error: String(e) }); continue; }
+            try { risks = await forecast(g.lat, g.lng, hourNow); } catch (e) { report.push({ at: [g.lat, g.lng], error: String(e) }); continue; }
             report.push({ at: [g.lat, g.lng], users: g.subs.length, risks: risks.map(r => r.code) });
             if (!risks.length) { skipped += g.subs.length; continue; }
+            const sig = risks.map(r => r.code).sort().join(",");
+            // Bu gün eyni xəbərdarlıq artıq göndərilibsə (məs. 10:00-da) — 13:00-da təkrar göndərmə; yalnız YENİ risk varsa göndər
+            const targets = g.subs.filter(s => {
+                if (s.wx_date !== today || !s.wx_sig) return true;
+                const had = new Set(String(s.wx_sig).split(","));
+                return sig.split(",").some(c => !had.has(c));
+            });
+            skipped += g.subs.length - targets.length;
+            if (!targets.length) continue;
             const main = risks[0];
             const dont = [...new Set(risks.flatMap(r => r.dont))].slice(0, 4);
             const payload = JSON.stringify({
                 kind: "weather",
-                title: `⚠️ Hava qeyri-sabitdir: ${risks.map(r => r.title.split(" ").slice(1).join(" ")).join(", ")}`,
+                title: `⚠️ ${hourNow >= 12 ? "Hava dəyişir" : "Hava qeyri-sabitdir"}: ${risks.map(r => r.title.split(" ").slice(1).join(" ")).join(", ")}`,
                 body: `Bu gün ${main.detail}. Təhlükəsizlik qaydalarına əməl edin! QADAĞANDIR: ${dont.join("; ")}.`,
                 url: "./",
                 tag: `bcg_weather_${new Date().toISOString().slice(0, 10)}`
             });
             if (dry) continue;
-            await Promise.all(g.subs.map(async s => {
+            await Promise.all(targets.map(async s => {
                 try {
                     const r = await sendOnePush(s, payload, vPub, vPriv, vSub);
-                    if (r.status >= 200 && r.status < 300) sent++;
+                    if (r.status >= 200 && r.status < 300) {
+                        sent++;
+                        const merged = s.wx_date === today && s.wx_sig ? [...new Set([...String(s.wx_sig).split(","), ...sig.split(",")])].join(",") : sig;
+                        await sb.from("push_subscriptions").update({ wx_sig: merged, wx_date: today }).eq("endpoint", s.endpoint);
+                    }
                     else { failed++; if (r.status === 404 || r.status === 410) expired.push(s.endpoint); }
                 } catch (_) { failed++; }
             }));
         }
         if (expired.length) await sb.from("push_subscriptions").delete().in("endpoint", expired);
-        return json({ ok: true, dry, sent, failed, skipped, groups: groups.size, report });
+        return json({ ok: true, dry, hour: hourNow, sent, failed, skipped, groups: groups.size, report });
     } catch (err: unknown) {
         return json({ ok: false, error: err instanceof Error ? err.message : String(err) }, 500);
     }

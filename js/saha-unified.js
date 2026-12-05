@@ -5463,14 +5463,14 @@
         if (cPend) cPend.textContent = pendingProjs.length;
         if (cF) cF.textContent = unseenResolved.length ? `${activeFaults.length} · +${unseenResolved.length}✓` : `${activeFaults.length}`;
         if (cSv) cSv.textContent = surveys.length;
-        const dailyTabEl = document.querySelector('#ahTabs .ah-tab[data-ahtab="daily"]');
+        const dailyTabEl = document.querySelector('.ah-tab[data-ahtab="daily"]');
         if (dailyTabEl) {
             dailyTabEl.classList.toggle("has-new-done", unseenResolved.length > 0);
             dailyTabEl.classList.toggle("ah-alarm", activeFaults.length > 0); // aktiv qəza varsa tab qırmızı yanıb-sönür
             dailyTabEl.title = activeFaults.length ? `${activeFaults.length} aktiv qəza var` : "Qəza / Gündəlik";
         }
 
-        document.querySelectorAll("#ahTabs .ah-tab[data-ahtab]").forEach(t => t.classList.toggle("active", activeHomeTabs.has(t.dataset.ahtab)));
+        document.querySelectorAll(".ah-tab[data-ahtab]").forEach(t => t.classList.toggle("active", activeHomeTabs.has(t.dataset.ahtab)));
 
         if (activeAdminHomeTab === "tasks" || activeAdminHomeTab === "permits") {
             // 📋 Tapşırıq / 🚧 İcazə — sol paneldə siyahı + "＋ Yeni" (hamısı xəritədə də görünür)
@@ -6505,6 +6505,10 @@
         if ((rbac().can("viewHome") || r === "optic" || r === "field") && typeof Notification !== "undefined" && Notification.permission === "granted") {
             subscribeOfficePush(true);
         }
+        // Sahə / Optikçi: hava xəbərdarlığı DÜZGÜN yerə gəlsin — sayt açıq olduqca hər 30 dəq telefonun yeri yenilənir
+        if ((r === "optic" || r === "field") && !window.__bcgLocTimer && typeof Notification !== "undefined") {
+            window.__bcgLocTimer = setInterval(() => { if (Notification.permission === "granted" && !document.hidden) subscribeOfficePush(true); }, 30 * 60 * 1000);
+        }
     }
 
     /* ========================================================================
@@ -6639,6 +6643,29 @@
             if (ta?.classList.contains("open") && !e.target.closest("#topActions, .appbar .brand, .theme-menu")) { ta.classList.remove("open"); brand.classList.remove("open"); }
         });
     }
+    // Köməkçi alətlər (Təsdiq, Qəza, Nöqtə Təyini, Tapşırıq, İcazə, Təmir-Bərpa, Maşınlar, 🔔, 🔄) — geniş ekranda
+    // loqo olan YUXARI zolağa daşınır; Baza solda paneldə qalır. Dar ekranda (≤ 860px) əvvəlki yerində qalır.
+    const HOME_TOOL_SEL = '[data-ahtab="pending"], [data-ahtab="daily"], [data-ahtab="surveys"], [data-ahtab="tasks"], [data-ahtab="permits"], #ahOpenRepairsBtn, #ahGpsVehiclesBtn, #ahNotifPermBtn, #ahRefreshBtn';
+    function placeHomeTools() {
+        const bar = document.querySelector(".appbar"), tabs = document.getElementById("ahTabs");
+        if (!bar || !tabs) return;
+        let host = document.getElementById("ahBarTools");
+        if (!host) {
+            host = document.createElement("div");
+            host.id = "ahBarTools";
+            host.className = "ah-bar-tools";
+            host.setAttribute("role", "toolbar");
+            const rail = document.getElementById("modeRail");
+            (rail || bar.querySelector(".brand"))?.after(host);
+            window.addEventListener("resize", () => { clearTimeout(placeHomeTools._t); placeHomeTools._t = setTimeout(placeHomeTools, 150); });
+        }
+        const wide = window.innerWidth > 860;
+        host.querySelectorAll(".ah-tab").forEach(b => { if (!b.title) b.title = b.textContent.replace(/\s+/g, " ").replace(/\d+$/, "").trim(); });
+        tabs.querySelectorAll(HOME_TOOL_SEL).forEach(b => { if (!b.title) b.title = b.textContent.replace(/\s+/g, " ").replace(/\d+$/, "").trim(); });
+        if (wide) tabs.querySelectorAll(HOME_TOOL_SEL).forEach(b => host.appendChild(b));
+        else host.querySelectorAll(HOME_TOOL_SEL).forEach(b => tabs.appendChild(b));
+        document.body.classList.toggle("ah-tools-in-bar", wide);
+    }
     function syncHomeUserChip() {
         bindBrandMenu();
         const bar = document.querySelector(".appbar");
@@ -6673,6 +6700,7 @@
             });
             bar.insertBefore(apps, chip);
         }
+        placeHomeTools();
         const name = (document.getElementById("userEmail")?.textContent || "").trim();
         const real = rbac().getRealRole?.() || rbac().getRole();
         const roleTxt = { admin: "GIS Admin", pmo: "PMO Excel", field: "Sahə Mühəndisi", optic: "Optikçi", view: "Yalnız Baxış" }[real] || (document.getElementById("roleBadge")?.textContent || "").trim();
@@ -6949,7 +6977,7 @@
 
         // Admin HOME tabları və siyahı aç/bağla
         document.getElementById("ahDrawerToggle").onclick = () => document.getElementById("adminHomeDrawer")?.classList.toggle("collapsed");
-        document.querySelectorAll("#ahTabs .ah-tab[data-ahtab]").forEach(btn => {
+        document.querySelectorAll(".ah-tab[data-ahtab]").forEach(btn => {
             btn.onclick = () => {
                 const k = btn.dataset.ahtab;
                 if (activeHomeTabs.has(k) && activeHomeTabs.size > 1) {
@@ -6960,7 +6988,7 @@
                     activeAdminHomeTab = k;
                 }
                 // 0ms ani rəng dəyişikliyi
-                document.querySelectorAll("#ahTabs .ah-tab[data-ahtab]").forEach(t => t.classList.toggle("active", activeHomeTabs.has(t.dataset.ahtab)));
+                document.querySelectorAll(".ah-tab[data-ahtab]").forEach(t => t.classList.toggle("active", activeHomeTabs.has(t.dataset.ahtab)));
                 document.getElementById("adminHomeDrawer")?.classList.remove("collapsed");
                 requestAnimationFrame(() => {
                     renderAdminHome();
@@ -7755,7 +7783,7 @@
     function openHomePanelTab(k) {
         activeHomeTabs.add(k);
         activeAdminHomeTab = k;
-        document.querySelectorAll("#ahTabs .ah-tab[data-ahtab]").forEach(t => t.classList.toggle("active", activeHomeTabs.has(t.dataset.ahtab)));
+        document.querySelectorAll(".ah-tab[data-ahtab]").forEach(t => t.classList.toggle("active", activeHomeTabs.has(t.dataset.ahtab)));
         document.getElementById("adminHomeDrawer")?.classList.remove("collapsed");
         renderAdminHome(); refreshMap();
     }
