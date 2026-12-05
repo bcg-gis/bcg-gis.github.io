@@ -3390,3 +3390,39 @@ body[data-workspace-mode="admin_home"] #ahBody { padding: 6px 6px 10px !importan
 body[data-workspace-mode="admin_home"] #toolDock { display: flex !important; }
 body[data-workspace-mode="admin_home"] .tool-area { display: flex !important; top: calc(var(--ah-top-in-map, 44px) + 10px) !important; }
 body[data-workspace-mode="admin_home"] .popover { top: calc(var(--ah-top-in-map, 44px) + 10px) !important; }
+/* v150: Baza — əsas düymə solda; digər tablar köməkçi kimi SAĞ tərəfdə */
+body[data-workspace-mode="admin_home"] #ahTabs .ah-tab[data-ahtab="pending"] { margin-left: auto !important; }
+body[data-workspace-mode="admin_home"] #ahTabs #ahRefreshBtn,
+body[data-workspace-mode="admin_home"] #ahTabs #ahNotifPermBtn:not([hidden]) { margin-left: 0 !important; }
+body[data-workspace-mode="admin_home"] #ahTabs .ah-sep { display: none !important; }
+body[data-workspace-mode="admin_home"] #ahTabs .ah-tab[data-ahtab="projects"] { height: 30px !important; padding: 0 14px !important; font-size: 12.5px !important; font-weight: 700 !important; }
+body[data-workspace-mode="admin_home"] #ahTabs .ah-tab:not([data-ahtab="projects"]) { background: transparent !important; border-color: transparent !important; box-shadow: none !important; color: #44546a !important; }
+body[data-workspace-mode="admin_home"] #ahTabs .ah-tab:not([data-ahtab="projects"]):hover { background: #e8eef5 !important; border-color: #c3ccd6 !important; }
+body[data-workspace-mode="admin_home"] #ahTabs .ah-tab:not([data-ahtab="projects"]).active { background: #dbe7f8 !important; border-color: #8fb1e3 !important; color: #0b3d91 !important; }
+body[data-workspace-mode="admin_home"] #ahTabs .ah-tab.ah-alarm:not(.active) { color: #b91c1c !important; }
+/* Google Earth tipli Xüsusiyyətlər pəncərəsi */
+.gl-ge-name { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; font-size: 12.5px; }
+.gl-ge-name input { flex: 1; height: 30px; }
+.gl-ge-tabs { display: flex; gap: 2px; border-bottom: 1px solid #c3ccd6; margin-bottom: 0; }
+.gl-ge-tabs button { height: 28px; padding: 0 12px; border: 1px solid transparent; border-bottom: 0; border-radius: 6px 6px 0 0; background: #eef1f5; color: #44546a; font-size: 12px; cursor: pointer; margin-bottom: -1px; }
+.gl-ge-tabs button.on { background: #ffffff; border-color: #c3ccd6; color: #1f2933; font-weight: 600; }
+.gl-ge-pane { border: 1px solid #c3ccd6; border-top: 0; border-radius: 0 0 8px 8px; padding: 12px; min-height: 150px; background: #ffffff; }
+.gl-ge-grp { margin-bottom: 12px; }
+.gl-ge-grp-h { font-size: 12px; font-weight: 600; color: #1f2933; padding-bottom: 4px; margin-bottom: 8px; border-bottom: 1px solid #e3e8ee; }
+.gl-ge-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; font-size: 12px; color: #1f2933; }
+.gl-ge-row label { display: inline-flex; align-items: center; gap: 6px; }
+.gl-cbox-w { position: relative; display: inline-flex; }
+.gl-cbox { width: 22px; height: 20px; border: 1px solid #52606d; border-radius: 2px; cursor: pointer; padding: 0; box-shadow: inset 0 0 0 1px #ffffff; }
+.gl-cpop { position: fixed; z-index: 100000; padding: 8px; background: #ffffff; border: 1px solid #b9c2cc; border-radius: 8px; box-shadow: 0 8px 22px rgba(15, 23, 34, 0.25); width: 200px; }
+.gl-cgrid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+.gl-cgrid button { width: 100%; aspect-ratio: 1; border: 1px solid rgba(0, 0, 0, 0.2); border-radius: 3px; cursor: pointer; padding: 0; }
+.gl-cgrid button.on, .gl-cgrid button:hover { outline: 2px solid #1d5fbf; outline-offset: 1px; }
+.gl-cmore { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; font-size: 11.5px; color: #44546a; }
+.gl-cmore input { width: 32px; height: 22px; padding: 0; border: 1px solid #c3ccd6; }
+.gl-spin { display: inline-flex; align-items: center; gap: 3px; }
+.gl-spin input { width: 64px; height: 24px; padding: 0 4px; border: 1px solid #8f9aa6; border-radius: 3px; font-size: 12px; font-variant-numeric: tabular-nums; background: #fff; color: #1f2933; }
+.gl-spin i { font-style: normal; color: #52606d; }
+.gl-ic-cur { width: 40px; height: 40px; padding: 2px; border: 1px solid #b9c2cc; border-radius: 4px; background: #f5f7fa; cursor: pointer; }
+.gl-ic-cur canvas { width: 100%; height: 100%; }
+.gl-ic-cur:hover { border-color: #1d5fbf; }
+#glPIcGrid { margin-top: 10px; max-height: 230px; overflow-y: auto; }

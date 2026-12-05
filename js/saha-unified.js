@@ -714,7 +714,9 @@
         for (let i = 0; i < layers.length; i++) {
             const lid = layers[i].id;
             let want = null;
-            if (/^(routes|route|pmo|draw)-/i.test(lid)) want = isStatus ? "visible" : "none";
+            // "draw-*" = Status/HOME ölçmə-çəkmə aləti (tools.js) — HOME-da da görünür (ayrı yaddaş: tools.setScope("home"))
+            if (/^draw-/i.test(lid)) want = (isStatus || rt.mode === "admin_home") ? "visible" : "none";
+            else if (/^(routes|route|pmo)-/i.test(lid)) want = isStatus ? "visible" : "none";
             else if (/^saha-/i.test(lid)) want = isStatus ? "none" : "visible";
             if (!want) continue;
             try {
