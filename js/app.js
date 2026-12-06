@@ -14214,7 +14214,9 @@ document.addEventListener("DOMContentLoaded", init);
 
             function cleanup() {
                 if (timeoutId) clearTimeout(timeoutId);
-                try { delete window[cbName]; } catch {}
+                // Gec gələn cavab "callback is not defined" xətası verməsin: əvvəlcə boş funksiya, 60 s sonra silinir
+                window[cbName] = () => {};
+                setTimeout(() => { try { delete window[cbName]; } catch {} }, 60000);
                 if (script.parentNode) script.parentNode.removeChild(script);
             }
 

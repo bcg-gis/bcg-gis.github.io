@@ -136,3 +136,4 @@ Rəsmi rollar ([js/app.js](js/app.js) `window.BCG_RBAC` + [index.html](index.htm
   - Təmir-Bərpa da Tapşırıq/İcazə kimi **sol paneldə** açılır (`data-ahtab="repairs"`), xəritədəki Təmir-Bərpa nöqtəsinə klik paneli açır.
   - Qızıl Qayda 3: `tools.js` ölçü/nişan/qeyd sərhəddən kənarda yaddaşa yazılmır (sürüşdürmə də geri qaytarılır); Status KMZ/KML idxalında mərkəzi sərhəddən kənar obyektlər atılır; HOME qəza sayğacı sərhəddən kənar (test) qəzaları saymır.
   - Kiçik UI: Sahə sol paneli loqo zolağının altına girmir; yerləşdirmə zamanı miqyas yazısı gizlənir; "Təsdiq" tabı da dar ekranda yalnız ikon olur.
+- **v170 (2026-12-06):** Canlı yoxlama — v168/169-un hamısı işləyir (xətt adları, HOME İmport → Mənim Xəritəm + GeoJSON, Təmir-Bərpa sol paneldə, qəza sayğacı 2, tools sərhəd kilidi, Sahə paneli/miqyas). Düzəliş: Google Sheets (gviz JSONP) gec cavabı `__gviz_cb_… is not defined` konsol xətası verirdi — callback indi boş funksiya ilə əvəzlənir.
