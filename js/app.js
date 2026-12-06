@@ -7829,6 +7829,20 @@ async function handleImportFiles(fileList, targetCategory) {
                 continue;
             }
             const project = projectFromFile(file.name, lines, polyFillMode);
+            // Qızıl Qayda 3: mərkəzi Azərbaycan sərhədindən kənar obyektlər idxal edilmir (Status koordinatı [lat, lng])
+            const AZB = window.BCG_AZ_BORDER;
+            if (AZB?.isLoaded?.() && Array.isArray(project.items)) {
+                const before = project.items.length;
+                project.items = project.items.filter(it => {
+                    const cs = Array.isArray(it.coords) ? it.coords : [];
+                    if (!cs.length) return false;
+                    const c = cs.reduce((acc, q) => [acc[0] + Number(q[0]) / cs.length, acc[1] + Number(q[1]) / cs.length], [0, 0]);
+                    try { return AZB.validateGeom("point", [c[1], c[0]]).ok; } catch (_) { return true; }
+                });
+                const skippedOut = before - project.items.length;
+                if (!project.items.length) { toast(`${file.name}: ⛔ bütün obyektlər Azərbaycan sərhədindən kənardadır — idxal edilmədi`, true); continue; }
+                if (skippedOut) toast(`${file.name}: ⛔ ${skippedOut} obyekt sərhəddən kənar olduğu üçün atıldı`, true);
+            }
             if (Array.isArray(project.items) && project.items.length > 0 && project.items.every(it => it.status === "lif_goturulen")) {
                 project.status = "lif_goturulen";
             }

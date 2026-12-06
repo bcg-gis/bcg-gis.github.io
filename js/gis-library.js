@@ -691,7 +691,7 @@
                 </div>
                 <button type="button" class="gl-ge-sec ${secClosed.places ? "closed" : ""}" data-gl-sec="places"><span class="gl-ge-tri">▼</span>Yerlər</button>
             </div><div id="glBody" ${secClosed.places ? "hidden" : ""}></div>
-            <input type="file" id="glImportFile" accept=".kmz,.kml" multiple hidden>`;
+            <input type="file" id="glImportFile" accept=".kmz,.kml,.geojson,.json" multiple hidden>`;
             bindHead();
         }
         const tb = (act, icon, title) => `<button type="button" class="gl-hb" data-gl-act="${act}" title="${title}"><i class="fa-solid ${icon}"></i></button>`;
@@ -1384,6 +1384,52 @@
     const kid = (el, tag) => kids(el, tag)[0] || null;
     const txt = (el, tag) => (kid(el, tag)?.textContent || "").trim();
 
+    /* GeoJSON → KML (sonra eyni KML idxalı ilə — üslub, sərhəd yoxlaması, qovluq ağacı eyni qalır) */
+    function geojsonToKml(gj) {
+        const x = v => String(v ?? "").replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+        const cs = arr => arr.map(c => `${Number(c[0])},${Number(c[1])}`).join(" ");
+        const geom = g => {
+            if (!g) return "";
+            if (g.type === "Point") return `<Point><coordinates>${cs([g.coordinates])}</coordinates></Point>`;
+            if (g.type === "LineString") return `<LineString><coordinates>${cs(g.coordinates)}</coordinates></LineString>`;
+            if (g.type === "Polygon") return `<Polygon><outerBoundaryIs><LinearRing><coordinates>${cs(g.coordinates[0] || [])}</coordinates></LinearRing></outerBoundaryIs></Polygon>`;
+            if (g.type === "MultiPoint") return `<MultiGeometry>${g.coordinates.map(c => geom({ type: "Point", coordinates: c })).join("")}</MultiGeometry>`;
+            if (g.type === "MultiLineString") return `<MultiGeometry>${g.coordinates.map(c => geom({ type: "LineString", coordinates: c })).join("")}</MultiGeometry>`;
+            if (g.type === "MultiPolygon") return `<MultiGeometry>${g.coordinates.map(c => geom({ type: "Polygon", coordinates: c })).join("")}</MultiGeometry>`;
+            if (g.type === "GeometryCollection") return `<MultiGeometry>${(g.geometries || []).map(geom).join("")}</MultiGeometry>`;
+            return "";
+        };
+        const feats = gj?.type === "FeatureCollection" ? (gj.features || []) : gj?.type === "Feature" ? [gj] : gj?.type ? [{ type: "Feature", geometry: gj, properties: {} }] : [];
+        const pm = feats.map(f => {
+            const pr = f.properties || {};
+            const nm = pr.name ?? pr.Name ?? pr.NAME ?? pr.ad ?? pr.title ?? "";
+            const ds = pr.description ?? pr.desc ?? "";
+            return `<Placemark><name>${x(nm)}</name>${ds ? `<description>${x(ds)}</description>` : ""}${geom(f.geometry)}</Placemark>`;
+        }).join("");
+        return `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document>${pm}</Document></kml>`;
+    }
+
+    // HOME rejimində yuxarı menyudakı "İmport" düyməsi köhnə Status yaddaşına (Digər) yox — MƏNİM XƏRİTƏMƏ yazır
+    document.addEventListener("click", e => {
+        const b = e.target?.closest?.("#importBtn");
+        if (!b || document.body.dataset.workspaceMode !== "admin_home" || !canEdit()) return;
+        e.preventDefault(); e.stopImmediatePropagation();
+        try { document.getElementById("topActions")?.classList.remove("open"); } catch (_) {}
+        const bz = document.querySelector('.ah-tab[data-ahtab="projects"]');
+        if (bz && !bz.classList.contains("active")) bz.click();
+        let inp = document.getElementById("glHomeImportFile");
+        if (!inp) {
+            inp = document.createElement("input");
+            inp.type = "file"; inp.id = "glHomeImportFile"; inp.accept = ".kmz,.kml,.geojson,.json"; inp.multiple = true; inp.hidden = true;
+            inp.addEventListener("change", async () => {
+                const files = [...(inp.files || [])]; inp.value = "";
+                for (const f of files) await importFile(f, null, "mine");
+            });
+            document.body.appendChild(inp);
+        }
+        inp.click();
+    }, true);
+
     async function importFile(file, parentId, rootScope = "temp") {
         if (!canEdit()) return;
         let kmlText = "";
@@ -1395,6 +1441,8 @@
                 const kmlEntry = Object.values(zip.files).find(f => /\.kml$/i.test(f.name) && /(^|\/)doc\.kml$/i.test(f.name)) || Object.values(zip.files).find(f => /\.kml$/i.test(f.name));
                 if (!kmlEntry) return toast("KMZ daxilində KML tapılmadı", "error");
                 kmlText = await kmlEntry.async("string");
+            } else if (/\.(geo)?json$/i.test(file.name)) {
+                kmlText = geojsonToKml(JSON.parse(await file.text()));
             } else kmlText = await file.text();
         } catch (err) { return toast(`Fayl oxunmadı: ${err.message || err}`, "error"); }
 
@@ -1428,7 +1476,7 @@
         if (parentId && isLink(byId.get(parentId))) parentId = byId.get(parentId).parent_id || null;
         const scope = scopeForParent(parentId, rootScope);
         let skippedOut = 0, base = nextSort(parentId, scope);
-        const rootFolder = { id: uid("glf"), parent_id: parentId || null, kind: "folder", name: file.name.replace(/\.(kmz|kml)$/i, ""), description: "", style: {}, coords: null, visible: true, open: true, sort_order: base, created_by: me(), scope };
+        const rootFolder = { id: uid("glf"), parent_id: parentId || null, kind: "folder", name: file.name.replace(/\.(kmz|kml|geojson|json)$/i, ""), description: "", style: {}, coords: null, visible: true, open: true, sort_order: base, created_by: me(), scope };
         added.push(rootFolder);
 
         const walk = (el, pid) => {

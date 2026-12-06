@@ -641,8 +641,10 @@
         addLyr({ id: "saha-lines-dash", type: "line", source: "saha-lines-src", filter: ["==", ["get", "dash"], true], paint: { "line-color": ["get", "color"], "line-width": 4, "line-dasharray": [2.2, 1.5] }, layout: { "line-cap": "round" } });
         addLyr({
             id: "saha-line-labels", type: "symbol", source: "saha-lines-src", minzoom: 11.5,
+            filter: ["==", ["geometry-type"], "Point"],
             layout: {
-                "symbol-placement": "line-center",
+                "symbol-placement": "point",
+                "icon-rotate": ["coalesce", ["get", "rot"], 0],
                 "icon-image": ["get", "lineLblImg"],
                 "icon-rotation-alignment": "map",
                 "icon-pitch-alignment": "viewport",
@@ -699,7 +701,7 @@
         addLyr({ id: "saha-ref-polys-fill", type: "fill", source: "saha-ref-polys-src", paint: { "fill-color": "#22d3ee", "fill-opacity": 0.14 } });
         addLyr({ id: "saha-ref-polys-line", type: "line", source: "saha-ref-polys-src", paint: { "line-color": "#22d3ee", "line-width": 2, "line-dasharray": [2.2, 1.5], "line-opacity": 0.8 } });
         addLyr({ id: "saha-ref-lines", type: "line", source: "saha-ref-lines-src", paint: { "line-color": "#22d3ee", "line-width": 3.5, "line-dasharray": [2.4, 1.6], "line-opacity": 0.78 }, layout: { "line-cap": "round", "line-join": "round" } });
-        addLyr({ id: "saha-ref-line-lbls", type: "symbol", source: "saha-ref-lines-src", minzoom: 12, layout: { "symbol-placement": "line-center", "icon-image": ["get", "lineLblImg"], "icon-size": 0.76, "icon-allow-overlap": false, "icon-offset": [0, -10] } });
+        addLyr({ id: "saha-ref-line-lbls", type: "symbol", source: "saha-ref-lines-src", minzoom: 12, filter: ["==", ["geometry-type"], "Point"], layout: { "symbol-placement": "point", "icon-rotate": ["coalesce", ["get", "rot"], 0], "icon-rotation-alignment": "map", "icon-image": ["get", "lineLblImg"], "icon-size": 0.76, "icon-allow-overlap": false, "icon-offset": [0, -10] } });
         addLyr({ id: "saha-ref-pts", type: "symbol", source: "saha-ref-pts-src", layout: { "icon-image": ["get", "icon"], "icon-size": ["interpolate", ["linear"], ["zoom"], 10, 0.45, 15, 0.72], "icon-allow-overlap": true }, paint: { "icon-opacity": 0.82 } });
         addLyr({ id: "saha-ref-lbls", type: "symbol", source: "saha-ref-lbls-src", minzoom: 12, layout: { "icon-image": ["get", "lblImg"], "icon-size": 0.72, "icon-offset": [0, -18], "icon-allow-overlap": true }, paint: { "icon-opacity": 0.88 } });
 
@@ -746,6 +748,23 @@
         const refPts = [], refLbls = [], refLines = [], refPolys = [];
         const projCoordsMap = new Map();
 
+        const lineMidAndAngle = cs => {
+            const segs = []; let tot = 0;
+            for (let i = 1; i < cs.length; i++) { const k = Math.cos(cs[i][1] * Math.PI / 180); const dx = (cs[i][0] - cs[i - 1][0]) * k, dy = cs[i][1] - cs[i - 1][1]; const d = Math.hypot(dx, dy); segs.push([i, d, dx, dy]); tot += d; }
+            if (!tot) return null;
+            let acc = 0;
+            for (const [i, d, dx, dy] of segs) {
+                if (acc + d >= tot / 2 && d > 0) {
+                    const t = (tot / 2 - acc) / d;
+                    const pt = [cs[i - 1][0] + (cs[i][0] - cs[i - 1][0]) * t, cs[i - 1][1] + (cs[i][1] - cs[i - 1][1]) * t];
+                    let rot = -Math.atan2(dy, dx) * 180 / Math.PI;
+                    if (rot > 90) rot -= 180; if (rot < -90) rot += 180;
+                    return { pt, rot };
+                }
+                acc += d;
+            }
+            return null;
+        };
         const pushObjToArrays = (it, targetPts, targetLbls, targetLines, targetPolys, labelPrefix = "") => {
             const meta = getObjMeta(it.objType);
             const subName = resolveSubGroup(it.objType, it.owner);
@@ -777,6 +796,9 @@
                         lineLblImg: ensureLabelImg(`ln_${it.id}_${lnLabel}`, lnLabel, lnColor)
                     }
                 });
+                // Xəttin ADI: uzunluğun ortasında, xəttə paralel — qısa xətlərdə də həmişə görünür
+                const lm = lineMidAndAngle(it.coords);
+                if (lm) targetLines.push({ type: "Feature", geometry: { type: "Point", coordinates: lm.pt }, properties: { id: it.id, rot: lm.rot, lineLblImg: ensureLabelImg(`ln_${it.id}_${lnLabel}`, lnLabel, lnColor) } });
             } else if (it.type === "polygon" && Array.isArray(it.coords) && it.coords.length >= 3) {
                 targetPolys.push({
                     type: "Feature",
@@ -1300,13 +1322,13 @@
                     <button class="ah-tab" id="ahBackFieldBtn" hidden style="border-color:rgba(56,189,248,0.5);color:#67e8f9"><i class="fa-solid fa-arrow-left"></i> Sahə</button>
                     <span class="ah-sep" aria-hidden="true"></span>
                     <button class="ah-tab active" data-ahtab="projects"><i class="fa-solid fa-database"></i> Baza <span class="ah-cnt" id="ahCntProj">0</span></button>
-                    <button class="ah-tab" data-ahtab="pending"><i class="fa-solid fa-clipboard-check" style="color:#fbbf24"></i> Təsdiq <span class="ah-cnt" id="ahCntPend">0</span></button>
+                    <button class="ah-tab" data-ahtab="pending"><i class="fa-solid fa-clipboard-check" style="color:#fbbf24"></i> <span class="ah-lbl">Təsdiq</span> <span class="ah-cnt" id="ahCntPend">0</span></button>
                     <button class="ah-tab" data-ahtab="daily"><i class="fa-solid fa-triangle-exclamation" style="color:#fca5a5"></i> <span class="ah-lbl">Qəza / Gündəlik</span> <span class="ah-cnt" id="ahCntFault">0</span></button>
                     <button class="ah-tab" data-ahtab="surveys" id="ahTabSurveys"><i class="fa-solid fa-compass-drafting" style="color:#38bdf8"></i> <span class="ah-lbl">Nöqtə Təyini</span> <span class="ah-cnt" id="ahCntSurvey">0</span></button>
                     <span class="ah-sep" aria-hidden="true"></span>
                     <button class="ah-tab" id="ahOpenTasksBtn" data-ahtab="tasks" title="Sahə və Optikçi iş tapşırıqları"><i class="fa-solid fa-list-check" style="color:#c084fc"></i> <span class="ah-lbl ah-lbl2">Tapşırıq</span> <span class="ah-cnt" id="ahTasksDot" hidden>0</span></button>
                     <button class="ah-tab" id="ahOpenPermitsBtn" data-ahtab="permits" title="Qazıntı / Bələdiyyə / Azərişıq icazələri"><i class="fa-solid fa-road-barrier" style="color:#fbbf24"></i> <span class="ah-lbl ah-lbl2">İcazə</span> <span class="ah-cnt" id="ahPermitsDot" hidden>0</span></button>
-                    <button class="ah-tab" id="ahOpenRepairsBtn" title="Təmir-Bərpa gündəlik nöqtələr (Optik / Enerji)"><i class="fa-solid fa-screwdriver-wrench" style="color:#d946ef"></i> <span class="ah-lbl ah-lbl2">Təmir-Bərpa</span> <span class="ah-cnt" id="ahRepairsDot" hidden>0</span></button>
+                    <button class="ah-tab" id="ahOpenRepairsBtn" data-ahtab="repairs" title="Təmir-Bərpa gündəlik nöqtələr (Optik / Enerji)"><i class="fa-solid fa-screwdriver-wrench" style="color:#d946ef"></i> <span class="ah-lbl ah-lbl2">Təmir-Bərpa</span> <span class="ah-cnt" id="ahRepairsDot" hidden>0</span></button>
                     <button class="ah-tab gps-vehicles-btn" id="ahGpsVehiclesBtn" hidden title="Maşınların canlı GPS mövqeyini xəritədə göstər/gizlət"><i class="fa-solid fa-car-side"></i> <span class="ah-lbl ah-lbl2">Maşınlar</span> <span class="ah-cnt" id="gpsVehiclesCount" hidden>0</span></button>
                     <span class="ah-sep" aria-hidden="true"></span>
                     <button class="ah-tab" id="ahSearchBtn" title="Qlobal axtarış (Ctrl+K)"><i class="fa-solid fa-magnifying-glass"></i></button>
@@ -5069,7 +5091,7 @@
     const activeHomeTabs = new Set(["projects"]); // HOME çoxlu seçim: projects | pending | daily | surveys
     // Baza (Mənim Xəritəm) açıq olanda sol pəncərə BAĞLANMIR (Google Earth kimi); mobil ekranda bağlanır
     function collapseHomeDrawer(force) {
-        if (!force && (activeHomeTabs.has("projects") || activeHomeTabs.has("tasks") || activeHomeTabs.has("permits")) && window.innerWidth > 760) return;
+        if (!force && (activeHomeTabs.has("projects") || activeHomeTabs.has("tasks") || activeHomeTabs.has("permits") || activeHomeTabs.has("repairs")) && window.innerWidth > 760) return;
         document.getElementById("adminHomeDrawer")?.classList.add("collapsed");
     }
     const activeOpticTabs = new Set(["waiting"]); // Optikçi çoxlu seçim: waiting | done | faults | repairs | tasks
@@ -5444,7 +5466,8 @@
             .filter(it => /^mufta/i.test(it.objType || "") || it.sourceRole === "optic")
             .slice()
             .sort((a, b) => String(a.createdAt || "").localeCompare(String(b.createdAt || "")));
-        const activeFaults = (store.faults || []).filter(f => f && f.status === "active");
+        // Qızıl Qayda 3: sərhəddən kənar (test) qəzalar sayılmır və siyahıda göstərilmir — HOME səhvən qırmızı yanmasın
+        const activeFaults = (store.faults || []).filter(f => f && f.status === "active" && (!Number.isFinite(Number(f.lng)) || isPointInsideAzDisplay(Number(f.lng), Number(f.lat))));
         const resolvedFaults = (store.opticFaultArchive || [])
             .filter(f => f && f.status === "resolved")
             .slice()
@@ -5476,14 +5499,15 @@
 
         document.querySelectorAll(".ah-tab[data-ahtab]").forEach(t => t.classList.toggle("active", activeHomeTabs.has(t.dataset.ahtab)));
 
-        if (activeAdminHomeTab === "tasks" || activeAdminHomeTab === "permits") {
-            // 📋 Tapşırıq / 🚧 İcazə — sol paneldə siyahı + "＋ Yeni" (hamısı xəritədə də görünür)
-            body.innerHTML = `<div class="ah-panel-head"><b>${activeAdminHomeTab === "tasks" ? "İş tapşırıqları" : "İcazələr"}</b>${canAdmin ? `<button type="button" class="ah-plus" title="${activeAdminHomeTab === "tasks" ? "Yeni tapşırıq" : "Yeni icazə"}"><i class="fa-solid fa-plus"></i></button>` : ""}</div><div class="ah-panel-body"></div>`;
+        if (activeAdminHomeTab === "tasks" || activeAdminHomeTab === "permits" || activeAdminHomeTab === "repairs") {
+            // 📋 Tapşırıq / 🚧 İcazə / 🛠️ Təmir-Bərpa — sol paneldə siyahı + "＋ Yeni" (hamısı xəritədə də görünür)
+            const ttl = { tasks: ["İş tapşırıqları", "Yeni tapşırıq"], permits: ["İcazələr", "Yeni icazə"], repairs: ["Təmir-Bərpa", "Yeni Təmir-Bərpa nöqtəsi"] }[activeAdminHomeTab];
+            body.innerHTML = `<div class="ah-panel-head"><b>${ttl[0]}</b>${canAdmin ? `<button type="button" class="ah-plus" title="${ttl[1]}"><i class="fa-solid fa-plus"></i></button>` : ""}</div><div class="ah-panel-body"></div>`;
             const pb = body.querySelector(".ah-panel-body");
-            if (activeAdminHomeTab === "tasks") openTasksModal(pb); else openPermitsModal(pb);
+            if (activeAdminHomeTab === "tasks") openTasksModal(pb); else if (activeAdminHomeTab === "permits") openPermitsModal(pb); else openRepairsModal(pb);
             body.querySelector(".ah-plus")?.addEventListener("click", () => {
-                pb.querySelector("#ntOpenFormBtn, #pmOpenFormBtn")?.click();
-                setTimeout(() => pb.querySelector("#ntCreateWrap, #pmCreateWrap, input")?.scrollIntoView({ block: "center", behavior: "smooth" }), 50);
+                pb.querySelector("#ntOpenFormBtn, #pmOpenFormBtn, #rpOpenFormBtn")?.click();
+                setTimeout(() => pb.querySelector("#ntCreateWrap, #pmCreateWrap, #rpCreateWrap, input")?.scrollIntoView({ block: "center", behavior: "smooth" }), 50);
             });
             return;
         }
@@ -7194,7 +7218,7 @@
         });
         m.on("mouseenter", "saha-home-clusters", () => { m.getCanvas().style.cursor = "pointer"; });
         m.on("mouseleave", "saha-home-clusters", () => { if (!rt.draggingVert) m.getCanvas().style.cursor = ""; });
-        m.on("click", "saha-repair-dot", () => { if (rbac().can("viewHome")) openRepairsModal(); });
+        m.on("click", "saha-repair-dot", () => { if (rbac().can("viewHome") && !window.BCG_GIS_LIB?.isBusy?.()) openHomePanelTab("repairs"); });
         m.on("mouseenter", "saha-repair-dot", () => { m.getCanvas().style.cursor = "pointer"; });
         m.on("mouseleave", "saha-repair-dot", () => { if (!rt.draggingVert) m.getCanvas().style.cursor = ""; });
         m.on("click", "saha-permits-dot", () => { if (rbac().can("viewHome") && !window.BCG_GIS_LIB?.isBusy?.()) openHomePanelTab("permits"); });
@@ -8170,7 +8194,7 @@
         notify("🛠️ Təmir-Bərpa Excel (CSV) endirildi ✓", "success");
     }
 
-    function openRepairsModal() {
+    function openRepairsModal(target) {
         const canEdit = rbac().can("verifyMap");
         let showForm = false;
         let filterTab = "active"; // active | Optik | Enerji | done
@@ -8327,6 +8351,7 @@
                 saveStore(); updateHomeToolDots(); refreshMap(); drawRepairs(body);
             });
         };
+        if (target instanceof Element) { drawRepairs(target); return; } // sol panel
         openModal("🛠️ Təmir-Bərpa (Gündəlik Nöqtələr)", "", drawRepairs, { wide: true });
     }
 
@@ -8357,7 +8382,7 @@
             }
         });
         // Tapşırıq və İcazə artıq SOL paneldə açılır (data-ahtab ilə) — ayrıca pəncərə yoxdur
-        document.getElementById("ahOpenRepairsBtn")?.addEventListener("click", openRepairsModal);
+        // Təmir-Bərpa da Tapşırıq/İcazə kimi SOL paneldə açılır (data-ahtab="repairs")
         document.getElementById("sahaPermitReqBtn")?.addEventListener("click", openFieldPermitRequestModal);
 
         window.addEventListener("bcg-az-border-loaded", () => {

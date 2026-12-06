@@ -3864,3 +3864,12 @@ body[data-user-role="optic"].mm-placing #myLocationBtn { display: none !importan
     /* Nöqtə / Xətt / Poliqon: aşağı sağ küncdə */
     body[data-workspace-mode="field"].mm-placing .mm-arc-tools { bottom: calc(16px + env(safe-area-inset-bottom, 0px)) !important; top: auto !important; }
 }
+
+/* v168 — Audit düzəlişləri (2026-12-06 gecə yoxlaması) */
+/* Sahə sol paneli loqo zolağının 4px altına girirdi */
+body[data-workspace-mode="field"]:not([data-user-role="optic"]) .saha-side { top: var(--appbar-h, 52px) !important; }
+/* Yerləşdirmə zamanı aşağı sağdakı miqyas/atribut yazısı Nöqtə/Xətt/Poliqon düymələrinin altında qalırdı */
+body[data-workspace-mode="field"].mm-placing .maplibregl-ctrl-bottom-right { opacity: 0 !important; pointer-events: none !important; }
+/* Təmir-Bərpa sol paneldə: dar paneldə form sahələri alt-alta */
+.admin-home-drawer #rpCreateWrap > div[style*="grid"] { grid-template-columns: 1fr !important; }
+.admin-home-drawer .ah-panel-body [style*="max-height:50vh"] { max-height: none !important; }

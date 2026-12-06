@@ -83,7 +83,14 @@ const tools = (() => {
         st.history.push(JSON.stringify(st.shapes));
         if (st.history.length > HISTORY_MAX) st.history.shift();
     }
+    // Qızıl Qayda 3: Azərbaycan sərhədindən kənar ölçü/nişan/qeyd yaddaşa yazılmır
+    function outsideAz(coords) {
+        const B = window.BCG_AZ_BORDER;
+        if (!B?.isLoaded?.() || !B.validateGeom || !Array.isArray(coords) || !coords.length) return false;
+        try { return coords.length === 1 ? !B.validateGeom("point", coords[0]).ok : !B.validateGeom("line", coords).ok; } catch (_) { return false; }
+    }
     function addShape(fields) {
+        if (outsideAz(fields?.coords)) { toast("⛔ Azərbaycan sərhədindən kənardadır — əlavə edilmədi", true); return null; }
         remember();
         const s = { id: st.nextId++, style: { ...st.style }, ...fields };
         st.shapes.push(s);
@@ -236,7 +243,11 @@ const tools = (() => {
             });
             el.append(field, remove);
             const marker = new maplibregl.Marker({ element: el, draggable: true, anchor: "top-left" }).setLngLat(s.coords[0]).addTo(map);
-            marker.on("dragend", () => { remember(); s.coords = [marker.getLngLat().toArray()]; save(); });
+            marker.on("dragend", () => {
+                const np = marker.getLngLat().toArray();
+                if (outsideAz([np])) { toast("⛔ Azərbaycan sərhədindən kənara daşınmadı", true); marker.setLngLat(s.coords[0]); return; }
+                remember(); s.coords = [np]; save();
+            });
             noteMarkers.push(marker);
             if (s.isNew) { delete s.isNew; setTimeout(() => field.focus(), 0); }
         });
@@ -440,7 +451,7 @@ const tools = (() => {
         } else if (tool === "pin") {
             const s = addShape({ tool, coords: [p] });
             setTool(null);
-            st.picked = s.id;
+            if (s) st.picked = s.id;
             render();
         } else if (tool === "note" || tool === "text") {
             addShape({ tool, coords: [p], isNew: true });
