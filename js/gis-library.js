@@ -1789,8 +1789,10 @@
         if (closed) f.push(drawFeat("Polygon", [[...P, P[0]]], "poly"));
         if (k !== "point" && P.length >= 2) f.push(drawFeat("LineString", closed ? [...P, P[0]] : P, "path"));
         if (draw.cursor && !draw.done && draw.mode !== "edit" && k !== "point" && P.length && !draw.drag) {
-            const rb = [P[P.length - 1], draw.cursor];
-            if (k === "polygon" && P.length >= 2) rb.push(P[0]);
+            const ai = actMode() && Number.isInteger(draw.act) ? Math.max(0, Math.min(P.length - 1, draw.act)) : P.length - 1;
+            const rb = [P[ai], draw.cursor]; // rezin xətt seçilmiş təpədən çıxır
+            if (ai < P.length - 1) rb.push(P[ai + 1]);
+            else if (k === "polygon" && P.length >= 2) rb.push(P[0]);
             f.push(drawFeat("LineString", rb, "rb"));
         }
         if (k !== "point" && !draw.drag && P.length <= 150) {
@@ -1798,7 +1800,7 @@
             for (let i = 0; i < segs; i++) { const a = P[i], b = P[(i + 1) % P.length]; f.push(drawFeat("Point", [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], "m", { i })); }
         }
         if (Number.isInteger(draw.act)) draw.act = Math.max(0, Math.min(P.length - 1, draw.act));
-        if (draw.mode !== "point") P.forEach((p, i) => f.push(drawFeat("Point", p, "v", { i, act: draw.mode === "edit" && k !== "point" && i === draw.act })));
+        if (draw.mode !== "point") P.forEach((p, i) => f.push(drawFeat("Point", p, "v", { i, act: actMode() && i === draw.act })));
         m.getSource(DRAW_SRC)?.setData({ type: "FeatureCollection", features: f });
         drawHud();
     }
@@ -1829,7 +1831,7 @@
         m.on("mouseup", () => drawEndDrag());
         m.on("touchend", () => drawEndDrag());
         m.on("contextmenu", DL.v, e => {
-            if (!draw || draw.mode === "edit") return; // redaktədə aşağıdakı DOM dinləyicisi işləyir
+            if (!draw || actMode()) return; // redaktə / yeni xətt-poliqonda aşağıdakı DOM dinləyicisi işləyir
             e.preventDefault();
             drawRemoveVertex(Number(e.features?.[0]?.properties?.i));
         });
@@ -1839,7 +1841,7 @@
         let rDown = null;
         box.addEventListener("mousedown", e => { if (e.button === 2) rDown = [e.clientX, e.clientY]; }, true);
         box.addEventListener("contextmenu", e => {
-            if (!draw || draw.mode !== "edit" || draw.kind === "point") return;
+            if (!actMode() || !draw.coords.length) return;
             e.preventDefault();
             e.stopImmediatePropagation(); // app.js sağ-klik menyusu / sidebar jesti işə düşməsin
             if (rDown && Math.hypot(e.clientX - rDown[0], e.clientY - rDown[1]) > 4) { rDown = null; return; } // sağ düymə ilə zoom edilib
@@ -1886,6 +1888,8 @@
         }
         return { i: best, d: bd };
     }
+    // Seçilmiş (qırmızı) təpə rejimi: redaktə + YENİ xətt/poliqon çəkmə (Xətkeş yox)
+    const actMode = () => Boolean(draw && draw.kind !== "point" && (draw.mode === "edit" || draw.mode === "line" || draw.mode === "polygon"));
     function drawClick(e) {
         const m = window.map, p = [e.lngLat.lng, e.lngLat.lat];
         if (draw.mode === "edit" && draw.kind !== "point" && draw.vmode) {
@@ -1932,6 +1936,16 @@
             drawHud();
             return;
         }
+        if (actMode()) { // YENİ xətt/poliqon: SOL klik — seçilmiş (qırmızı) təpədən SONRA yeni təpə
+            const at = !draw.coords.length ? -1 : Number.isInteger(draw.act) ? Math.min(draw.act, draw.coords.length - 1) : draw.coords.length - 1;
+            const ref = draw.coords[at];
+            if (ref) { const a = m.project(ref), b = m.project(p); if (Math.hypot(a.x - b.x, a.y - b.y) < 5) return; }
+            pushHist();
+            draw.coords.splice(at + 1, 0, p);
+            draw.act = at + 1;
+            drawRender();
+            return;
+        }
         const last = draw.coords[draw.coords.length - 1];
         if (last) { const a = m.project(last), b = m.project(p); if (Math.hypot(a.x - b.x, a.y - b.y) < 5) return; }
         pushHist();
@@ -1951,7 +1965,7 @@
             P.splice(i + 1, 0, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]);
             i += 1;
         }
-        if (draw.mode === "edit" && draw.kind !== "point") draw.act = i; // toxunulan təpə seçilir (qırmızı)
+        if (actMode()) draw.act = i; // toxunulan təpə seçilir (qırmızı)
         draw.drag = { i, orig: [...draw.coords[i]] };
         try { window.map.dragPan.disable(); } catch (_) {}
         drawRender();
@@ -2015,7 +2029,7 @@
             color: opts.color || (mode === "ruler" ? "#f59e0b" : kind === "point" ? "#facc15" : "#ffffff"),
             cursor: null, drag: null, hist: [], done: false
         };
-        if (mode === "edit" && kind !== "point") draw.act = Math.max(0, draw.coords.length - 1); // seçilmiş (qırmızı) təpə
+        if ((mode === "edit" || mode === "line" || mode === "polygon") && kind !== "point") draw.act = Math.max(0, draw.coords.length - 1); // seçilmiş (qırmızı) təpə
         window.__bcgGlBusy = true;
         try { m.doubleClickZoom.disable(); } catch (_) {}
         m.getCanvas().style.cursor = mode === "edit" ? "" : "crosshair";
@@ -2260,7 +2274,7 @@
                 btns = B("kind", d.kind === "line" ? "fa-draw-polygon" : "fa-route", d.kind === "line" ? "Sahə ölç" : "Məsafə ölç") + B("undo", "fa-rotate-left", "Geri", !n) + B("clear", "fa-eraser", "Təmizlə", !n)
                     + (canEdit() && d.kind === "line" ? B("save", "fa-floppy-disk", "Xətt kimi saxla", n < 2) : "") + B("cancel", "fa-xmark", "Bağla");
             } else {
-                hint = "Klik — nöqtə əlavə et · 2× klik / Enter — bitir · Backspace — geri · Esc — ləğv";
+                hint = "Sol klik — seçilmiş (qırmızı) təpədən sonra yeni təpə · təpəyə toxun — seç · Sağ klik — seçilmişi sil · 2× klik / Enter — bitir · Ctrl+Z — geri · Esc — ləğv";
                 btns = B("undo", "fa-rotate-left", "Geri", !n) + B("finish", "fa-check", "Bitir", n < (d.kind === "polygon" ? 3 : 2), "primary") + B("cancel", "fa-xmark", "Ləğv");
             }
             const where = (d.mode === "point" || d.mode === "line" || d.mode === "polygon") ? `<span class="gl-hud-where"><i class="fa-regular fa-folder"></i> ${esc(d.parentId ? byId.get(d.parentId)?.name || "" : d.scope === "temp" ? "Müvəqqəti Yerlər" : "Mənim Xəritəm")}</span>` : "";

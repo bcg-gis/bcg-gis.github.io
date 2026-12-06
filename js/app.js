@@ -6218,6 +6218,14 @@ async function copyCoord() {
 function closePopovers(except) {
     [["layersPopover", "layersBtn"], ["coordPopover", "coordBtn"]].forEach(([popover, button]) => {
         if (popover === except) return;
+        const hid = $(popover).dataset.hidPanels; // müvəqqəti yığılmış sol panelləri geri aç
+        if (hid) {
+            delete $(popover).dataset.hidPanels;
+            hid.split(",").forEach(id => {
+                $(id)?.classList.remove("collapsed");
+                if (id === "sahaSide") document.body.classList.remove("saha-side-closed");
+            });
+        }
         $(popover).hidden = true;
         $(button).classList.remove("active");
     });
@@ -6228,7 +6236,62 @@ function togglePopover(popover, button) {
     const opening = $(popover).hidden;
     $(popover).hidden = !opening;
     $(button).classList.toggle("active", opening);
+    if (opening) {
+        document.querySelectorAll(".fly-group.open").forEach(g => g.classList.remove("open")); // yarımdairəvi alət çarxı pəncərənin üstünə düşməsin
+        placePopover($(popover));
+    }
 }
+
+/* QIZIL QAYDA: popover (Xəritə növü / Koordinat) heç bir üst zolağın (Optikçi tabları, HOME tabları) və sağ alət relsinin
+   ÜSTÜNƏ düşmür — açılanda boş yerə yerləşdirilir; ekrana sığmırsa daxilində sürüşür. */
+function placePopover(pop) {
+    if (!pop || pop.hidden) return;
+    ["top", "left", "right", "max-height", "overflow-y"].forEach(k => pop.style.removeProperty(k));
+    const stage = pop.offsetParent || pop.parentElement;
+    if (!stage) return;
+    const sr = stage.getBoundingClientRect();
+    const vis = el => el && !el.hidden && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden"; // fixed elementlərdə offsetParent null olur
+    let top = sr.top + 8;
+    document.querySelectorAll("#opticTabs, .ah-tabs, .optic-tabs, #sahaTopBar, .saha-topbar").forEach(el => {
+        if (!vis(el) || pop.contains(el)) return;
+        const r = el.getBoundingClientRect();
+        if (r.width < sr.width * 0.4 || r.top > sr.top + 160 || r.bottom <= top - 8) return; // yalnız xəritənin yuxarısındakı enli zolaqlar
+        top = Math.max(top, r.bottom + 8);
+    });
+    let right = sr.right - 8;
+    document.querySelectorAll(".map-stage .toolbar, #toolDock").forEach(el => {
+        if (!vis(el)) return;
+        const r = el.getBoundingClientRect();
+        if (r.width && r.left > sr.left + sr.width / 2) right = Math.min(right, r.left - 8);
+    });
+    let left = sr.left + 8; // sol üzən düymələr (☰ / geri) və açıq sol panellər
+    const panels = [];
+    document.querySelectorAll(".saha-map-float-left, #reopenSidebarBtn, #sahaSide:not(.collapsed), #adminHomeDrawer:not(.collapsed)").forEach(el => {
+        if (!vis(el)) return;
+        const r = el.getBoundingClientRect();
+        if (r.width && r.left < sr.left + sr.width / 2 && r.bottom > top && r.top < top + 240) {
+            left = Math.max(left, r.right + 8);
+            if (el.id === "sahaSide" || el.id === "adminHomeDrawer") panels.push(el);
+        }
+    });
+    if (right - left < 220 && panels.length && !pop.dataset.hidPanels) {
+        // Telefonda yer qalmır: sol panel müvəqqəti yığılır (menyu bağlananda geri açılır) — üst-üstə düşmə yoxdur
+        pop.dataset.hidPanels = panels.map(el => el.id).join(",");
+        panels.forEach(el => {
+            el.classList.add("collapsed");
+            if (el.id === "sahaSide") document.body.classList.add("saha-side-closed");
+        });
+        return placePopover(pop);
+    }
+    pop.style.setProperty("top", `${Math.round(top - sr.top)}px`, "important");
+    pop.style.setProperty("right", `${Math.round(sr.right - right)}px`, "important");
+    if (isPhone() || pop.getBoundingClientRect().left < left) pop.style.setProperty("left", `${Math.round(left - sr.left)}px`, "important"); // kompüterdə öz yerində (sağda) qalır, yalnız toqquşanda sürüşür
+    pop.style.setProperty("max-height", `${Math.max(160, Math.round(sr.bottom - top - 90))}px`, "important");
+    pop.style.setProperty("overflow-y", "auto", "important");
+}
+window.addEventListener("resize", () => document.querySelectorAll(".popover:not([hidden])").forEach(placePopover));
+// Alət çarxı (fly) açılanda açıq popover bağlanır — üst-üstə düşmə olmasın
+document.addEventListener("click", e => { if (e.target.closest?.(".fly-group > [data-group]")) closePopovers(); }, true);
 
 const isPhone = () => window.innerWidth <= 860;
 
