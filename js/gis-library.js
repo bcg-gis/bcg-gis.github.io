@@ -513,15 +513,11 @@
                 ${path.length ? `<div class="mft-pop-row muted">📁 ${esc(path.join(" › "))}</div>` : ""}
                 <div class="mft-pop-row" style="font-variant-numeric:tabular-nums">${esc(meas)}</div>
                 ${it.description ? `<div class="mft-pop-row muted">${esc(String(it.description).replace(/<[^>]+>/g, " ")).slice(0, 220)}</div>` : ""}
-                <button type="button" class="mft-pop-btn" data-gl-pop-sel="${esc(it.id)}"><i class="fa-solid fa-sitemap"></i> Ağacda göstər${canEdit() ? " / Xüsusiyyətlər" : ""}</button>
-                ${canEdit() ? `<button type="button" class="mft-pop-btn" data-gl-pop-geo><i class="fa-solid fa-bezier-curve"></i> ${it.kind === "point" ? "Yerini dəyiş" : "Təpələri redaktə et"}</button>` : ""}
+                ${canEdit() ? `<button type="button" class="mft-pop-btn gl-pop-edit" data-gl-pop-edit><i class="fa-solid fa-pen-to-square"></i> Düzəliş et <small>(xüsusiyyətlər + ${it.kind === "point" ? "yeri" : "təpələr"})</small></button>`
+                    : `<button type="button" class="mft-pop-btn" data-gl-pop-sel><i class="fa-solid fa-sitemap"></i> Ağacda göstər</button>`}
             </div>`).addTo(m);
-        popup.getElement()?.querySelector("[data-gl-pop-geo]")?.addEventListener("click", () => { try { popup.remove(); } catch (_) {} startEditGeometry(it.id); });
-        popup.getElement()?.querySelector("[data-gl-pop-sel]")?.addEventListener("click", () => {
-            try { popup.remove(); } catch (_) {}
-            revealInTree(it.id);
-            if (canEdit()) openProperties(it.id);
-        });
+        popup.getElement()?.querySelector("[data-gl-pop-edit]")?.addEventListener("click", () => editOwnCombined(it.id));
+        popup.getElement()?.querySelector("[data-gl-pop-sel]")?.addEventListener("click", () => { try { popup.remove(); } catch (_) {} revealInTree(it.id); });
     }
 
     /* ---------------------------------------------------------------- tree UI */
@@ -1220,9 +1216,10 @@
         ];
         openCustomMenu(x, y, list);
     }
-    function openFieldProps(vid) {
+    function openFieldProps(vid, opts = {}) {
         const B = bridge(), info = B?.itemInfo?.(vid);
         if (!info) return;
+        const geo = Boolean(opts.geo) && info.canEdit;
         const ed = info.canEdit;
         const kindLbl = info.type === "line" ? "Xətt" : info.type === "polygon" ? "Poliqon" : "Nöqtə";
         const meta = [
@@ -1233,7 +1230,8 @@
             ["Müəllif", esc(info.author || "—")],
             ...(info.createdAt ? [["Tarix", esc(String(info.createdAt).slice(0, 16).replace("T", " "))]] : [])
         ];
-        const bg = dialog(`Xüsusiyyətlər · ${esc(kindLbl)}`, `
+        const bg = dialog(`${geo ? "Düzəliş et" : "Xüsusiyyətlər"} · ${esc(kindLbl)}`, `
+            ${geo ? `<div class="gl-geo-note"><i class="fa-solid fa-bezier-curve"></i> ${info.type === "point" ? "Nöqtəni xəritədə dartıb yerini dəyişin" : "Xəritədə ağ təpələri dartın · ara nöqtəni dartıb yeni təpə · təpəyə sağ klik — sil"}</div>` : ""}
             <label class="gl-fld"><span>Ad</span><input class="saha-sel" id="glPName" value="${esc(info.name)}" ${ed ? "" : "disabled"}></label>
             <div class="gl-meas">${meta.map(([k, v]) => `<div><span>${k}</span><div>${v}</div></div>`).join("")}</div>
             ${measureHtml(info.type, info.coords)}
@@ -1246,8 +1244,10 @@
                 if (colorTouched) patch.color = colorReset ? "" : b.querySelector("#glPColor").value;
                 B.updateItem(vid, patch);
                 renderTree();
+                if (geo && draw && draw.mode === "edit" && draw.fieldId === vid) { drawFinish(); if (draw) return false; return; }
                 toast("Yadda saxlanıldı", "success");
             });
+        if (geo) { floatDialog(bg); bindGeoCancel(bg, d => d.fieldId === vid); }
         let colorTouched = false, colorReset = false;
         bindCopy(bg);
         bg.querySelectorAll("[data-gl-col]").forEach(b => b.onclick = () => {
@@ -1289,7 +1289,35 @@
     }
     const spin = (id, val, min, max, step, suffix = "") => `<span class="gl-spin"><input type="number" id="${id}" value="${val}" min="${min}" max="${max}" step="${step}" inputmode="decimal">${suffix ? `<i>${suffix}</i>` : ""}</span>`;
     const numIn = (b, id, def, min, max) => { const v = Number(String(b.querySelector(`#${id}`)?.value ?? def).replace(",", ".")); return Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : def; };
-    function openProperties(id, isNew = false) {
+    // Pəncərəni xəritənin üstündə "üzən" et: arxa fon klikləri xəritəyə keçir (təpələri dartmaq olur), pəncərə sağda
+    function floatDialog(bg) {
+        if (!bg) return;
+        bg.classList.add("gl-dlg-float");
+        bg.querySelector(".gl-dlg")?.setAttribute("aria-modal", "false");
+    }
+    // ✏️ Düzəliş et: xüsusiyyətlər + təpə nöqtələri BİRLİKDƏ (bir pəncərə, bir "Yadda saxla")
+    function editOwnCombined(id) {
+        const it = byId.get(id);
+        if (!it || !canEdit() || it.kind === "folder") return;
+        try { popup?.remove(); } catch (_) {}
+        revealInTree(id);
+        startEditGeometry(id);
+        openProperties(id, false, { geo: true });
+    }
+    function editFieldCombined(vid) {
+        const info = bridge()?.itemInfo?.(vid);
+        if (!info || !info.canEdit) return toast("Yalnız admin redaktə edə bilər", "warning");
+        try { popup?.remove(); } catch (_) {}
+        startEditField(vid);
+        openFieldProps(vid, { geo: true });
+    }
+    // Birləşmiş rejimdə pəncərə bağlananda (Ləğv / ✕ / Esc) həndəsə redaktəsi də ləğv olunur
+    function bindGeoCancel(bg, isMine) {
+        const cancel = () => { if (draw && draw.mode === "edit" && isMine(draw)) drawStop(); };
+        bg.querySelectorAll("[data-gl-x]").forEach(b => b.addEventListener("click", cancel));
+        bg.addEventListener("keydown", e => { if (e.key === "Escape") cancel(); });
+    }
+    function openProperties(id, isNew = false, opts = {}) {
         const it = byId.get(id);
         if (!it || !canEdit() || it.kind === "folder") return;
         const st = { ...(it.style || {}) };
@@ -1305,7 +1333,9 @@
                    <div class="gl-ge-row"><label>Rəng ${cbox("glPColor", st.color || "#ffffff")}</label><label>Qalınlıq ${spin("glPWidth", st.width || 2, 0.5, 12, 0.5)}</label><label>Şəffaflıq ${spin("glPOp", op, 0, 100, 5, "%")}</label></div></div>
                ${kind === "polygon" ? `<div class="gl-ge-grp"><div class="gl-ge-grp-h">Sahə (dolğu)</div>
                    <div class="gl-ge-row"><label>Rəng ${cbox("glPFillC", st.fillColor || st.color || "#ffffff")}</label><label>Şəffaflıq ${spin("glPFill", Math.round((st.fillOpacity ?? 0.25) * 100), 0, 100, 5, "%")}</label></div></div>` : ""}`;
-        const bg = dialog(`${isNew ? "Yeni" : "Xüsusiyyətlər"} · ${kindLbl}`, `
+        const geo = Boolean(opts.geo);
+        const bg = dialog(`${isNew ? "Yeni" : geo ? "Düzəliş et" : "Xüsusiyyətlər"} · ${kindLbl}`, `
+            ${geo ? `<div class="gl-geo-note"><i class="fa-solid fa-bezier-curve"></i> ${isPt ? "Nişanı xəritədə dartıb yerini dəyişin" : "Xəritədə ağ təpələri dartın · ara nöqtəni dartıb yeni təpə · təpəyə sağ klik — sil"}</div>` : ""}
             <label class="gl-ge-name"><span>Ad:</span><input class="saha-sel" id="glPName" value="${esc(it.name)}"></label>
             <div class="gl-ge-tabs" role="tablist">
                 <button type="button" class="on" data-gl-tab="desc">Təsvir</button>
@@ -1315,7 +1345,7 @@
             <div class="gl-ge-pane" data-gl-pane="desc"><textarea class="saha-sel" id="glPDesc" rows="5" style="height:auto;padding:8px;width:100%">${esc(String(it.description || "").replace(/<[^>]+>/g, " "))}</textarea></div>
             <div class="gl-ge-pane" data-gl-pane="style" hidden>${styleTab}</div>
             <div class="gl-ge-pane" data-gl-pane="meas" hidden>${measureHtml(kind, it.coords) || "<div class='gl-empty'>—</div>"}</div>`,
-            "OK", b => {
+            geo ? "Yadda saxla" : "OK", b => {
                 it.name = b.querySelector("#glPName").value.trim() || it.name;
                 it.description = b.querySelector("#glPDesc").value.trim();
                 st.color = b.querySelector("#glPColor").value;
@@ -1327,7 +1357,9 @@
                 }
                 it.style = st;
                 renderTree(); refreshMapData(); persist([id]);
+                if (geo && draw && draw.mode === "edit" && draw.editId === id) { drawFinish(); if (draw) return false; }
             });
+        if (geo) { floatDialog(bg); bindGeoCancel(bg, d => d.editId === id); }
         const nm = bg.querySelector("#glPName"); setTimeout(() => { nm?.focus(); nm?.select(); }, 30);
         bg.querySelectorAll("[data-gl-tab]").forEach(t => t.onclick = () => {
             bg.querySelectorAll("[data-gl-tab]").forEach(x => x.classList.toggle("on", x === t));
@@ -1949,6 +1981,7 @@
         document.getElementById("glDrawHud")?.remove();
         document.getElementById("glCross")?.remove();
         document.body.classList.remove("gl-drawing");
+        if (!silent) document.querySelector("#glDlg.gl-dlg-float")?.remove();
         if (!silent) { refreshMapData(); renderTree(); } else renderMapTools();
     }
     const DEF_NAME = { point: "Adsız yer nişanı", line: "Adsız xətt", polygon: "Adsız poliqon" };
@@ -2098,6 +2131,8 @@
                 const b = e.target.closest("[data-gl-hud]");
                 if (!b || b.disabled) return;
                 const a = b.dataset.glHud;
+                const fd = document.querySelector("#glDlg.gl-dlg-float");
+                if (fd && (a === "finish" || a === "cancel")) { fd.querySelector(a === "finish" ? "[data-gl-ok]" : "[data-gl-x]")?.click(); return; }
                 if (a === "undo") drawUndo();
                 if (a === "finish") drawFinish();
                 if (a === "cancel") drawStop();
@@ -2777,6 +2812,8 @@
             refreshMapData();
             renderMapTools();
         },
+        editOwn: id => editOwnCombined(id),
+        editField: vid => editFieldCombined(vid),
         isBusy, drawStart, drawStop: () => drawStop(), startEditGeometry, startEditField, revealField,
         refresh: refreshMapData,
         importFile, exportKmz, flyTo, openCustomMenu, importObjects,

@@ -1926,6 +1926,33 @@
 
     /* KİÇİK MƏLUMAT PƏNCƏRƏSİ: istənilən istifadəçi xəritədə muftaya klik edəndə — hara nə gedir (svarka) */
     let muftaPopup = null;
+    // HOME: sahə obyektinə (nöqtə / xətt / poliqon) klik → məlumat + BİR "Düzəliş et" (xüsusiyyətlər + təpələr birlikdə)
+    let homeItemPopup = null;
+    function showHomeItemPopup(id, lngLat) {
+        const it = store.items.find(x => x.id === id);
+        const info = window.BCG_SAHA_BRIDGE?.itemInfo?.(id);
+        if (!it || !info || !window.map) return;
+        const meas = it.type === "point" ? `${it.coords[1].toFixed(6)}, ${it.coords[0].toFixed(6)}`
+            : it.type === "line" ? `Uzunluq: ${Math.round(lineMeters(it.coords)).toLocaleString("az")} m`
+            : `Sahə: ${Math.round(polyAreaM2(it.coords)).toLocaleString("az")} m²`;
+        const html = `<div class="mft-pop-body">
+            <div class="mft-pop-head"><i class="fdot big" style="background:${esc(info.color || "#38bdf8")}"></i><b>${esc(it.name || "Adsız")}</b></div>
+            <div class="mft-pop-row muted">${esc(info.typeLabel || "")}${info.projectName ? ` · 📁 ${esc(info.projectName)}` : ""}</div>
+            <div class="mft-pop-row" style="font-variant-numeric:tabular-nums">${esc(meas)}</div>
+            ${info.pointLabel ? `<div class="mft-pop-row muted">📍 ${esc(info.pointLabel)}</div>` : ""}
+            ${info.author ? `<div class="mft-pop-row muted">👤 ${esc(info.author)}${info.createdAt ? ` · ${fmtTs(info.createdAt)}` : ""}</div>` : ""}
+            ${info.note ? `<div class="mft-pop-row muted">📝 ${esc(info.note).slice(0, 160)}</div>` : ""}
+            ${info.canEdit ? `<button type="button" class="mft-pop-btn gl-pop-edit" data-hi-edit><i class="fa-solid fa-pen-to-square"></i> Düzəliş et <small>(xüsusiyyətlər + ${it.type === "point" ? "yeri" : "təpələr"})</small></button>` : ""}
+        </div>`;
+        try { homeItemPopup?.remove(); } catch (_) {}
+        homeItemPopup = new maplibregl.Popup({ closeButton: true, closeOnClick: true, maxWidth: "300px", offset: 12, className: "mft-pop" })
+            .setLngLat(lngLat || (it.type === "point" ? it.coords : it.coords[0])).setHTML(html).addTo(window.map);
+        homeItemPopup.getElement()?.querySelector("[data-hi-edit]")?.addEventListener("click", () => {
+            try { homeItemPopup.remove(); } catch (_) {}
+            window.BCG_GIS_LIB?.editField?.(id);
+        });
+    }
+
     function showMuftaPopup(muftaId) {
         const it = store.items.find(x => x.id === muftaId) || findEditableItem(muftaId);
         if (!it || !window.map || !Array.isArray(it.coords) || typeof maplibregl === "undefined") return openMuftaDetailCard(muftaId);
@@ -1957,7 +1984,7 @@
                     ? `<button type="button" class="mft-pop-btn move" data-mft-move="${esc(it.id)}"><i class="fa-solid fa-up-down-left-right"></i> Yerini dəyiş <small>(qalan ${opticMovesLeft(it)}/${OPTIC_EDIT_LIMIT})</small></button>`
                     : `<div class="mft-pop-row muted">🔒 Yer dəyişmə hüququ bitib (2/2) — admin</div>`) : ""}
                 ${(rt.mode === "field" || rbac().can("verifyMap")) && (rbac().getRole() !== "optic" || opticEditsLeft(it) > 0) ? `<button type="button" class="mft-pop-btn splice" data-mft-splice="${esc(it.id)}"><i class="fa-solid fa-diagram-project"></i> ${rows.length ? "Svarka sxemini redaktə et" : "Svarka sxemi əlavə et"}</button>` : ""}
-                ${rt.mode === "admin_home" && rbac().can("verifyMap") ? `<button type="button" class="mft-pop-btn" data-mft-geo="${esc(it.id)}"><i class="fa-solid fa-up-down-left-right"></i> Yerini dəyiş</button>` : ""}
+                ${rt.mode === "admin_home" && rbac().can("verifyMap") ? `<button type="button" class="mft-pop-btn gl-pop-edit" data-mft-geo="${esc(it.id)}"><i class="fa-solid fa-pen-to-square"></i> Düzəliş et <small>(ad, qeyd + yeri)</small></button>` : ""}
                 <button type="button" class="mft-pop-btn" data-mft-more="${esc(it.id)}"><i class="fa-solid fa-circle-info"></i> Ətraflı${canModifyItem(it) || (waiting && rbac().can("opticActions")) ? " / Əməliyyat" : ""}</button>
             </div>`;
         try { muftaPopup?.remove(); } catch (_) {}
@@ -1973,8 +2000,8 @@
         });
         muftaPopup.getElement()?.querySelector("[data-mft-geo]")?.addEventListener("click", () => {
             try { muftaPopup.remove(); } catch (_) {}
-            if (!activeHomeTabs.has("projects")) { notify("Yerini dəyişmək üçün Baza tabını açın", "info"); return; }
-            window.BCG_GIS_LIB?.startEditField?.(it.id);
+            if (!activeHomeTabs.has("projects")) { notify("Düzəliş üçün Baza tabını açın", "info"); return; }
+            window.BCG_GIS_LIB?.editField?.(it.id);
         });
         muftaPopup.getElement()?.querySelector("[data-mft-splice]")?.addEventListener("click", () => {
             try { muftaPopup.remove(); } catch (_) {}
@@ -2671,13 +2698,26 @@
         const isPt = it.type === "point";
         const meas = isPt ? `Lat: ${it.coords[1].toFixed(6)} · Lng: ${it.coords[0].toFixed(6)}` : `Uzunluq: ${Math.round(lineMeters(it.coords))} m`;
         document.getElementById("sahaEditTitle").textContent = `Redaktə: ${it.name}`;
+        // Növ siyahısı: Nöqtə Təyini obyektlərində YENİ kataloq (seçicidəki adlarla), İcrada standart + istifadəçinin yaratdığı növlər
+        const svCat = window.BCG_SURVEY_CATALOG;
+        const isSvItem = Boolean(svCat) && Array.isArray(it.excelKeys) && it.excelKeys.length > 0 && (it.type === "line" || it.type === "point");
+        const svLabel = k => { const x = svCat?.BY_KEY?.get(k); return x ? (it.type === "point" ? (x.short || x.label) : x.label) : k; };
+        let edTypeOptions = "";
+        if (isSvItem) {
+            const cur = it.excelKeys[0];
+            const groups = it.type === "line"
+                ? [["fo", "🧵 FO Kabel"], ["elektrik", "⚡ Elektrik & SİP"], ["boru", "🕳️ Borular"], ["qazinti", "🚜 Qazıntı, Bərpa & Keçidlər"]].map(([g, t]) => [t, (svCat.METER_ITEMS || []).filter(x => x.group === g)])
+                : (svCat.POINT_GROUPS || []).map(g => [g.title, (svCat.POINT_ITEMS || []).filter(x => x.ptGroup === g.id)]);
+            edTypeOptions = groups.filter(([, xs]) => xs.length).map(([t, xs]) => `<optgroup label="${esc(t)}">${xs.map(x => `<option value="${esc(x.key)}" ${x.key === cur ? "selected" : ""}>${esc(it.type === "point" ? (x.short || x.label) : x.label)}</option>`).join("")}</optgroup>`).join("");
+        } else {
+            const allTypes = { ...OBJ_META, ...(store.customTypes || {}) };
+            edTypeOptions = Object.entries(allTypes).filter(([, m]) => m.kind === it.type).map(([k, m]) => `<option value="${esc(k)}" ${it.objType === k ? "selected" : ""}>${esc(m.label)}</option>`).join("");
+        }
         const body = document.getElementById("sahaEditBody");
         body.innerHTML = `
             <div class="saha-field"><span>Ad</span><input class="saha-sel" id="edName" value="${esc(it.name)}"></div>
             <div class="saha-field"><span>Növ</span>
-                <select class="saha-sel" id="edType">
-                    ${Object.entries(OBJ_META).filter(([, m]) => m.kind === it.type).map(([k, m]) => `<option value="${k}" ${it.objType === k ? "selected" : ""}>${m.label}</option>`).join("")}
-                </select>
+                <select class="saha-sel" id="edType">${edTypeOptions}</select>
             </div>
             ${isPt ? `<div class="saha-field"><span>Mülkiyyət</span>
                 <select class="saha-sel" id="edOwner">
@@ -2700,10 +2740,23 @@
         });
         body.querySelector("#edCancel").onclick = closeEditWin;
         body.querySelector("#edSave").onclick = () => {
-            const newName = body.querySelector("#edName").value.trim() || it.name;
-            const newType = body.querySelector("#edType").value;
+            let newName = body.querySelector("#edName").value.trim() || it.name;
+            let newType = body.querySelector("#edType").value;
+            let newKeys = null;
+            if (isSvItem) {
+                const k0 = newType;
+                if (k0 !== it.excelKeys[0]) {
+                    const rest = it.excelKeys.slice(1).filter(k => k !== k0);
+                    newKeys = [k0, ...rest];
+                    const oldAuto = svLabel(it.excelKeys[0]);
+                    if (newName === it.name && String(it.name || "").replace(/^Mövcud\s+/, "").startsWith(oldAuto)) {
+                        newName = `${it.owner === "other" && it.type === "point" ? "Mövcud " : ""}${svLabel(k0)}${rest.length ? ` (+${rest.length})` : ""}`;
+                    }
+                }
+                newType = it.type === "line" ? mapExcelKeyToLineObjType(k0) : mapExcelKeyToPointObjType(k0);
+            }
             const newOwner = isPt ? body.querySelector("#edOwner").value : it.owner;
-            const infoChanged = newName !== it.name || newType !== it.objType || (isPt && newOwner !== it.owner);
+            const infoChanged = newName !== it.name || newType !== it.objType || Boolean(newKeys) || (isPt && newOwner !== it.owner);
             let extraMsg = "";
             if (rbac().getRole() === "optic" && infoChanged) {
                 if (!canModifyItem(it)) return notify("Bu mufta üçün məlumat düzəlişi hüququ bitib (2/2) — yer dəyişməsi isə ayrıca hesablanır", "warning");
@@ -2711,6 +2764,7 @@
             pushUndo();
             it.name = newName;
             it.objType = newType;
+            if (newKeys) it.excelKeys = newKeys;
             if (isPt) it.owner = newOwner;
             if (rbac().getRole() === "optic" && infoChanged) {
                 const cnt = incItemEditCount(it);
@@ -6849,6 +6903,9 @@
                     showMuftaPopup(mftHits[0].properties.id);
                     return true;
                 }
+                const objHits = m.queryRenderedFeatures(e.point, { layers: ["saha-points", "saha-lines-solid", "saha-lines-dash", "saha-polys-fill"].filter(l => m.getLayer(l)) });
+                const oid = objHits.find(h => h.properties?.id && store.items.some(x => x.id === h.properties.id))?.properties.id;
+                if (oid) { showHomeItemPopup(oid, e.lngLat); return true; }
             }
             return true;
         }
