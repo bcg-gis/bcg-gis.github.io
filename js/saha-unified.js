@@ -6448,6 +6448,7 @@
             if (!it || !rbac().can("verifyMap")) return false;
             const { text, meta } = unpackMuftaMeta(it.note);
             const dbPatch = {};
+            const before = { name: it.name, note: it.note, coords: it.coords }; // Ctrl+Z (HOME) üçün
             if (typeof patch.name === "string" && patch.name.trim() && patch.name.trim() !== it.name) { it.name = patch.name.trim(); dbPatch.label = it.name; }
             if ("color" in patch || "note" in patch) {
                 const nm = { ...meta };
@@ -6463,6 +6464,18 @@
                 dbPatch.length_m = it.type === "line" ? Math.round(lineMeters(it.coords)) : 0;
             }
             if (Object.keys(dbPatch).length && it.fromDb) syncDbUpdate(it.id, dbPatch);
+            if (Object.keys(dbPatch).length && window.BCG_UNDO) window.BCG_UNDO.push(() => {
+                const x = store.items.find(y => y.id === id);
+                if (!x) return;
+                const back = {};
+                if ("label" in dbPatch) { x.name = before.name; back.label = before.name; }
+                if ("note" in dbPatch) { x.note = before.note; back.note = before.note; }
+                if ("coords" in dbPatch) { x.coords = before.coords; back.coords = before.coords; back.length_m = x.type === "line" ? Math.round(lineMeters(x.coords || [])) : 0; }
+                if (x.fromDb && Object.keys(back).length) syncDbUpdate(x.id, back);
+                saveStore(); refreshMap();
+                try { window.BCG_GIS_LIB?.refresh?.(); } catch (_) {}
+                notify("↩ Son dəyişiklik geri qaytarıldı", "success");
+            }, "saha-bridge");
             saveStore(); refreshMap();
             return true;
         },
@@ -6983,7 +6996,7 @@
         document.getElementById("sahaFloatUndoBtn").onclick = performUndo;
 
         document.addEventListener("keydown", e => {
-            if (rt.mode !== "field") return;
+            if (rt.mode !== "field" || e.defaultPrevented) return;
             if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) return;
             if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); performUndo(); }
         });

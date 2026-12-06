@@ -58,6 +58,44 @@
         box._t = setTimeout(() => box.classList.remove("show"), 3200);
     }
     function rebuildIndex() { byId = new Map(items.map(it => [it.id, it])); }
+
+    /* ---------------------------------------------------------------- ÜMUMİ GERİ ALMA (Ctrl+Z — HOME)
+       Mənim Xəritəmdəki hər dəyişiklik (persist) əvvəlki halı ilə yadda saxlanır; Ctrl+Z son dəyişikliyi bərpa edir.
+       window.BCG_UNDO — saytın ümumi geri alma növbəsi (Sahə körpüsü də bura yazır). */
+    window.BCG_UNDO = window.BCG_UNDO || (() => {
+        const st = [];
+        return {
+            push(fn, src) { st.push({ fn, src }); if (st.length > 40) st.shift(); },
+            undo() { const x = st.pop(); if (!x) return false; try { x.fn(); } catch (err) { console.warn("BCG_UNDO:", err); } return true; },
+            size: () => st.length
+        };
+    })();
+    let snap = new Map(); // id → son yadda saxlanmış JSON
+    const snapSig = j => (j ? j.replace(/"(open|visible)":(true|false),?/g, "") : null); // qovluğu açıb-bağlamaq / ☑ geri alma sayılmır
+    function resetSnap() { snap = new Map(items.map(it => [it.id, JSON.stringify(it)])); }
+    function recordUndo(upIds, delIds) {
+        const delSet = new Set(delIds), rec = [];
+        [...new Set([...upIds, ...delIds])].forEach(id => {
+            const prev = snap.has(id) ? snap.get(id) : null;
+            const cur = !delSet.has(id) && byId.get(id) ? JSON.stringify(byId.get(id)) : null;
+            if (snapSig(prev) !== snapSig(cur)) rec.push([id, prev]);
+            if (cur) snap.set(id, cur); else snap.delete(id);
+        });
+        if (rec.length) window.BCG_UNDO.push(() => libUndo(rec), "gis-library");
+    }
+    function libUndo(rec) {
+        if (draw) drawStop(true);
+        const up = [], del = [];
+        rec.forEach(([id, prevJ]) => {
+            const i = items.findIndex(x => x.id === id);
+            if (prevJ == null) { if (i >= 0) { items.splice(i, 1); del.push(id); } }
+            else { const o = JSON.parse(prevJ); if (i >= 0) items[i] = o; else items.push(o); up.push(id); }
+        });
+        rebuildIndex();
+        renderTree(); refreshMapData();
+        persist(up, del, { noUndo: true });
+        toast("↩ Son dəyişiklik geri qaytarıldı", "success");
+    }
     const scopeOf = it => (it && it.scope === "temp" ? "temp" : "mine");
     const isLink = it => Boolean(it && it.kind === "folder" && it.style && it.style.link);
     const bridge = () => window.BCG_SAHA_BRIDGE || null;
@@ -130,6 +168,7 @@
         try { const v = JSON.parse(localStorage.getItem(CACHE_KEY) || "[]"); if (Array.isArray(v)) mine = v.filter(x => x.scope !== "temp"); } catch (_) {}
         items = [...mine, ...readTemp()];
         rebuildIndex();
+        resetSnap();
     }
     function getDirty() {
         try { const d = JSON.parse(localStorage.getItem(DIRTY_KEY) || "null"); return d && typeof d === "object" ? { up: d.up || [], del: d.del || [] } : { up: [], del: [] }; } catch (_) { return { up: [], del: [] }; }
@@ -141,7 +180,9 @@
         sort_order: Number(it.sort_order) || 0, created_by: it.created_by || me(), updated_by: me(), updated_at: new Date().toISOString()
     });
 
-    async function persist(upIds = [], delIds = []) {
+    async function persist(upIds = [], delIds = [], opts = {}) {
+        if (opts.noUndo) { const ds = new Set(delIds); upIds.forEach(id => { if (byId.get(id)) snap.set(id, JSON.stringify(byId.get(id))); }); ds.forEach(id => snap.delete(id)); }
+        else recordUndo(upIds, delIds);
         saveCache();
         if (!canEdit() || window.BCG_RBAC?.isPreview?.()) return;
         upIds = upIds.filter(id => byId.has(id) && scopeOf(byId.get(id)) === "mine"); // Müvəqqəti Yerlər bazaya getmir
@@ -181,6 +222,7 @@
             pendingUp.forEach(id => { if (!merged.some(r => r.id === id) && local.get(id)) merged.push(local.get(id)); });
             items = [...merged.filter(r => r.scope !== "temp"), ...items.filter(it => scopeOf(it) === "temp")];
             rebuildIndex();
+            resetSnap();
             saveCache();
             dbState = "ok";
             if (d.up.length || d.del.length) flushDirty();
@@ -242,7 +284,7 @@
         const foOld = items.filter(it => isLink(it) && (it.style.link.type === "folines" || (it.style.link.type === "muftas" && it.style.link.status === "all"))).map(it => it.id);
         if (foOld.length) {
             items = items.filter(it => !foOld.includes(it.id)); rebuildIndex();
-            if (canEdit()) persist([], foOld); else saveCache();
+            if (canEdit()) persist([], foOld, { noUndo: true }); else saveCache();
         }
         B.fieldProjects().forEach(p => { if (!has(l => l.type === "project" && l.id === p.id)) mk(p.name, sys.id, { link: { type: "project", id: p.id } }); });
         // "RM sərhədləri" — Status → 🗂️ Digər → "RM-lər" poliqonları Mənim Xəritəmdə AYRI qovluq kimi (bir dəfə köçürülür)
@@ -272,7 +314,7 @@
             });
             if (fixed.length) { rebuildIndex(); if (canEdit()) created.push(...fixed); else saveCache(); }
         }
-        if (created.length && canEdit()) persist(created); else if (created.length) saveCache();
+        if (created.length && canEdit()) persist(created, [], { noUndo: true }); else if (created.length) saveCache();
     }
     function syncLinkVis() {
         const B = bridge();
@@ -1022,7 +1064,7 @@
             persist([...changed, ...scopeChange]);
             if (scopeChange.length) toast(`💾 ${scopeChange.filter(id => byId.get(id)?.kind !== "folder").length} obyekt Mənim Xəritəmə köçürüldü (bazada saxlanıldı)`, "success");
         } else {
-            persist([], scopeChange); // Mənim Xəritəmdən Müvəqqəti Yerlərə: bazadan silinir, yalnız bu brauzerdə qalır
+            persist([], scopeChange, { noUndo: true }); // Mənim Xəritəmdən Müvəqqəti Yerlərə: bazadan silinir, yalnız bu brauzerdə qalır
             saveCache();
         }
     }
@@ -1234,7 +1276,7 @@
             ${geo ? geoNoteHtml(info.type === "point") : ""}
             <label class="gl-fld"><span>Ad</span><input class="saha-sel" id="glPName" value="${esc(info.name)}" ${ed ? "" : "disabled"}></label>
             <div class="gl-meas">${meta.map(([k, v]) => `<div><span>${k}</span><div>${v}</div></div>`).join("")}</div>
-            ${measureHtml(info.type, info.coords)}
+            <div id="glMeasLive">${measureHtml(info.type, info.coords)}</div>
             ${ed ? `<div class="gl-fld"><span>Rəng ${info.customColor ? "" : "<small>(növün standart rəngi)</small>"}</span>${colorPickerHtml(info.customColor || info.color, true)}</div>` : ""}
             <label class="gl-fld"><span>Qeyd</span><textarea class="saha-sel" id="glPDesc" rows="3" style="height:auto;padding:8px" ${ed ? "" : "disabled"}>${esc(info.note)}</textarea></label>
             ${info.isMufta ? `<button type="button" class="gl-tb" id="glPSplice" style="width:100%;justify-content:center"><i class="fa-solid fa-diagram-project"></i> Svarka sxemi</button>` : ""}`,
@@ -1294,7 +1336,7 @@
         return `<div class="gl-geo-note"><i class="fa-solid fa-bezier-curve"></i><div>${isPt
             ? "Nöqtəni dartın və ya xəritəyə <b>klik</b> edin — ora köçür"
             : "<b>Təpəyə toxun</b> — seçilir (qırmızı) · <b>dart</b> — yerini dəyiş<br><b>Sol klik</b> xəritəyə — seçilmişdən sonra yeni təpə<br><b>Sağ klik</b> — seçilmiş təpəni sil · <b>Ctrl+Z</b> — geri"}
-            <div class="gl-geo-meas" id="glGeoMeas"></div></div></div>`;
+</div></div>`;
     }
     function floatDialog(bg) {
         if (!bg) return;
@@ -1346,13 +1388,13 @@
             ${geo ? geoNoteHtml(isPt) : ""}
             <label class="gl-ge-name"><span>Ad:</span><input class="saha-sel" id="glPName" value="${esc(it.name)}"></label>
             <div class="gl-ge-tabs" role="tablist">
-                <button type="button" class="on" data-gl-tab="desc">Təsvir</button>
+                <button type="button" class="${geo ? "" : "on"}" data-gl-tab="desc">Təsvir</button>
                 <button type="button" data-gl-tab="style">Stil, Rəng</button>
-                <button type="button" data-gl-tab="meas">Ölçü</button>
+                <button type="button" class="${geo ? "on" : ""}" data-gl-tab="meas">Ölçü</button>
             </div>
-            <div class="gl-ge-pane" data-gl-pane="desc"><textarea class="saha-sel" id="glPDesc" rows="5" style="height:auto;padding:8px;width:100%">${esc(String(it.description || "").replace(/<[^>]+>/g, " "))}</textarea></div>
+            <div class="gl-ge-pane" data-gl-pane="desc" ${geo ? "hidden" : ""}><textarea class="saha-sel" id="glPDesc" rows="5" style="height:auto;padding:8px;width:100%">${esc(String(it.description || "").replace(/<[^>]+>/g, " "))}</textarea></div>
             <div class="gl-ge-pane" data-gl-pane="style" hidden>${styleTab}</div>
-            <div class="gl-ge-pane" data-gl-pane="meas" hidden>${measureHtml(kind, it.coords) || "<div class='gl-empty'>—</div>"}</div>`,
+            <div class="gl-ge-pane" data-gl-pane="meas" ${geo ? "" : "hidden"}><div id="glMeasLive">${measureHtml(kind, it.coords) || "<div class='gl-empty'>—</div>"}</div></div>`,
             geo ? "Yadda saxla" : "OK", b => {
                 it.name = b.querySelector("#glPName").value.trim() || it.name;
                 it.description = b.querySelector("#glPDesc").value.trim();
@@ -1787,17 +1829,26 @@
         m.on("mouseup", () => drawEndDrag());
         m.on("touchend", () => drawEndDrag());
         m.on("contextmenu", DL.v, e => {
-            if (!draw) return;
+            if (!draw || draw.mode === "edit") return; // redaktədə aşağıdakı DOM dinləyicisi işləyir
             e.preventDefault();
             drawRemoveVertex(Number(e.features?.[0]?.properties?.i));
         });
-        // Redaktə: xəritənin istənilən yerinə SAĞ klik — seçilmiş (qırmızı) təpə silinir, ondan əvvəlki seçilir
-        m.on("contextmenu", e => {
+        // Redaktə: SAĞ klik — təpənin üstündə: o təpə silinir; xəritənin istənilən yerində: SEÇİLMİŞ (qırmızı) təpə silinir.
+        // MapLibre-nin contextmenu hadisəsi sağ düymə ilə zoom jesti səbəbindən gəlmirdi — birbaşa DOM-da tuturuq.
+        const box = m.getCanvasContainer();
+        let rDown = null;
+        box.addEventListener("mousedown", e => { if (e.button === 2) rDown = [e.clientX, e.clientY]; }, true);
+        box.addEventListener("contextmenu", e => {
             if (!draw || draw.mode !== "edit" || draw.kind === "point") return;
-            if (m.queryRenderedFeatures(e.point, { layers: [DL.v].filter(l => m.getLayer(l)) }).length) return;
             e.preventDefault();
-            if (Number.isInteger(draw.act)) drawRemoveVertex(draw.act);
-        });
+            e.stopImmediatePropagation(); // app.js sağ-klik menyusu / sidebar jesti işə düşməsin
+            if (rDown && Math.hypot(e.clientX - rDown[0], e.clientY - rDown[1]) > 4) { rDown = null; return; } // sağ düymə ilə zoom edilib
+            rDown = null;
+            const r = box.getBoundingClientRect(), pt = [e.clientX - r.left, e.clientY - r.top];
+            const hit = m.queryRenderedFeatures(pt, { layers: [DL.v].filter(l => m.getLayer(l)) })[0];
+            if (hit) drawRemoveVertex(Number(hit.properties.i));
+            else if (Number.isInteger(draw.act)) drawRemoveVertex(draw.act);
+        }, true);
         m.on("mouseenter", DL.v, () => { if (draw) m.getCanvas().style.cursor = "move"; });
         m.on("mouseenter", DL.mid, () => { if (draw) m.getCanvas().style.cursor = "copy"; });
         const back = () => { if (draw) m.getCanvas().style.cursor = draw.mode === "edit" ? "" : "crosshair"; };
@@ -2255,8 +2306,8 @@
         }
         const mEl = h.querySelector("#glHudMeas");
         if (mEl) { mEl.innerHTML = hudMeasure(); mEl.hidden = !mEl.innerHTML; }
-        const gm = document.getElementById("glGeoMeas"); // birləşmiş "Düzəliş et" pəncərəsində canlı ölçü
-        if (gm) gm.innerHTML = hudMeasure();
+        const gm = document.getElementById("glMeasLive"); // "Düzəliş et" pəncərəsində ölçü — təpələr dəyişdikcə CANLI
+        if (gm && d.mode === "edit" && d.coords.length) { const k = d.kind === "point" ? "point" : d.kind; gm.innerHTML = measureHtml(k, k === "point" ? d.coords[0] : d.coords) || ""; }
         // Nişan: en / uzunluq xanaları (Google Earth kimi) — fokusda deyilsə yenilə
         const la = h.querySelector("#glHudLat"), lo = h.querySelector("#glHudLng");
         if (la && lo && d.coords[0]) {

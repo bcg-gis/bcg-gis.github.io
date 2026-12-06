@@ -659,7 +659,7 @@ const tools = (() => {
                 writeStore(KEYS.ortho, st.ortho);
                 render();
             }
-            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") undo();
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && (st.tool || st.draft.length)) { e.preventDefault(); undo(); } // yalnız alət aktivdirsə; əks halda ümumi sayt Ctrl+Z
         });
     }
 

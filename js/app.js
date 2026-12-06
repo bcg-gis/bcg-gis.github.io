@@ -727,8 +727,14 @@ window.addEventListener("keydown", e => {
         const type = (e.target?.type || "").toLowerCase();
         const isTextInput = (tag === "INPUT" && type !== "checkbox" && type !== "radio" && type !== "button") || tag === "TEXTAREA" || e.target?.isContentEditable;
         if (isTextInput) return;
+        if (e.defaultPrevented) return; // Ölçmə aləti / Sahə / çəkmə redaktoru artıq öz geri almasını edib
         e.preventDefault();
-        performUndo();
+        // ÜMUMİ SAYT Ctrl+Z: hər rejim öz geri almasını edir (Status ↔ HOME ↔ Sahə qarışmır)
+        const wm = document.body.dataset.workspaceMode || "status";
+        if (wm === "field") return; // Sahə rejimi öz dinləyicisi ilə (saha-unified.js)
+        if (wm === "status") { performUndo(); return; }
+        if (window.BCG_UNDO?.undo()) return; // HOME: Mənim Xəritəm + sahə obyekti redaktələri
+        toast("Geri alınacaq əməliyyat yoxdur");
     }
 });
 
