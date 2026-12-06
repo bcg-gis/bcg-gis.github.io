@@ -2925,7 +2925,7 @@ body[data-workspace-mode="admin_home"] .gl-host { border-bottom: none; }
 .gl-vrow .gl-name, .gl-vgrp .gl-name { font-weight: 400; }
 .gl-vempty { font-size: 11px; color: #80868b; padding: 4px 0; }
 .gl-row.missing .gl-name { text-decoration: line-through; color: #80868b !important; }
-body[data-workspace-mode="admin_home"] .gl-tree { background: transparent; border: none; max-height: none; padding: 0; }
+body[data-workspace-mode="admin_home"] .gl-tree { background: transparent; border: none; max-height: none; padding: 0; overflow-y: visible; overscroll-behavior: auto; } /* v176: hündürlük limiti yoxdur — öz scroll-u təkəri udurdu, sol panel (#ahBody) sürüşmürdü */
 body[data-workspace-mode="admin_home"] .gl-tree.temp { border-top: 1px solid var(--ge-line); }
 body[data-workspace-mode="admin_home"] .gl-row { min-height: 30px; border-left: 3px solid transparent; border-radius: 0 15px 15px 0; margin-right: 6px; }
 body[data-workspace-mode="admin_home"] .gl-row:hover { background: var(--ge-hover); }

@@ -3293,6 +3293,7 @@
     let alertSeeded = false;
     const knownFaultIds = new Set();
     const knownPendingIds = new Set();
+    const knownDoneMuftaIds = new Set(); // vurulmuş (Hazırdır) muftalar — yenisi gələndə HOME-a bildiriş
 
     function urlBase64ToUint8Array(base64String) {
         const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
@@ -3420,7 +3421,7 @@
         } catch (_) {}
     }
 
-    function showLiveOfficeAlert(kind, title, subtitle, targetTab) {
+    function showLiveOfficeAlert(kind, title, subtitle, targetTab, focusId) {
         if (!rbac().can("viewHome")) return;
         playAlertSound(kind);
         // OS / Brauzer ekran bildirişi (Service Worker üzərindən daha etibarlıdır!)
@@ -3444,7 +3445,7 @@
         const el = document.createElement("div");
         el.className = `bcg-live-alert${kind === "pending" ? " pending-alert" : ""}`;
         el.innerHTML = `
-            <span style="font-size:20px">${kind === "fault" ? "🚨" : "✅"}</span>
+            <span style="font-size:20px">${kind === "fault" ? "🚨" : kind === "mufta" ? "🟢" : "✅"}</span>
             <div style="flex:1;min-width:0">
                 <strong style="display:block;font-size:13px">${esc(title)}</strong>
                 <small style="color:#cbd5e1;font-size:11.5px">${esc(subtitle)}</small>
@@ -3457,6 +3458,7 @@
             setWorkspaceMode("admin_home");
             document.getElementById("adminHomeDrawer")?.classList.remove("collapsed");
             renderAdminHome();
+            if (focusId) setTimeout(() => { try { window.BCG_SAHA_BRIDGE?.openItem?.(focusId); } catch (_) {} }, 250); // vurulan muftaya uç + pəncərəsini aç
         };
         document.body.appendChild(el);
         setTimeout(() => { if (el.parentNode) el.remove(); }, 10000);
@@ -3555,6 +3557,21 @@
                     }
                 }
                 pendRows.forEach(r => { if (r.id) knownPendingIds.add(r.id); });
+                // YENİ MUFTA VURULDU (optikçi "Hazırdır" etdi və ya hazır mufta əlavə etdi) → HOME bildirişi
+                const doneMft = store.items.filter(it => it && it.fromDb && isMuftaItemObj(it) && !isWaitingMufta(it));
+                if (alertSeeded && rbac().can("viewHome")) {
+                    const meMail = String(rbac().getUserEmail?.() || "").toLowerCase();
+                    const fresh = doneMft.filter(it => !knownDoneMuftaIds.has(it.id) && !(meMail && String(unpackMuftaMeta(it.note).meta.completedByEmail || "").toLowerCase() === meMail)); // öz vurduğuna bildiriş yox
+                    if (fresh.length) {
+                        const it = fresh[0];
+                        const { meta } = unpackMuftaMeta(it.note);
+                        const prj = store.projects.find(p => p.id === it.projectId);
+                        const who = meta.completedBy || it.createdByName || "Optikçi";
+                        showLiveOfficeAlert("mufta", fresh.length > 1 ? `${fresh.length} YENİ MUFTA VURULDU` : "YENİ MUFTA VURULDU",
+                            `${it.name || muftaBrandLabel(it.objType)}${it.pointLabel ? ` · ${it.pointLabel}` : ""}${prj?.name ? ` · ${prj.name}` : ""} — ${who}`, "projects", it.id);
+                    }
+                }
+                doneMft.forEach(it => knownDoneMuftaIds.add(it.id));
             }
             alertSeeded = true;
             if (Array.isArray(allFaultRows)) {
