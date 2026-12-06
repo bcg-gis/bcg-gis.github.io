@@ -3891,3 +3891,11 @@ body:has(#glDlg.gl-dlg-float) #glDrawHud { display: none !important; }
 .gl-geo-note > div { flex: 1; }
 .gl-geo-meas { margin-top: 6px; font-weight: 700; color: #0c4a6e; font-variant-numeric: tabular-nums; }
 .gl-geo-meas:empty { display: none; }
+
+/* v179: bildiriş rəngləri — "success" artıq qırmızı deyil */
+.toast.success { background: #15803d; color: #fff; }
+.toast.warn { background: #b45309; color: #fff; }
+
+/* v179: interfeys yazıları (düymə, alət, tab, başlıq, qovluq adı) siçanla SEÇİLMİR; yalnız yazı sahələri seçilir */
+body { -webkit-user-select: none; user-select: none; }
+input, textarea, select, [contenteditable=""], [contenteditable="true"] { -webkit-user-select: text; user-select: text; }

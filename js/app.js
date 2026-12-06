@@ -327,7 +327,10 @@ function toast(message, isError = false) {
         box.removeChild(box.firstElementChild);
     }
     const el = document.createElement("div");
-    el.className = `toast${isError ? " error" : ""}`;
+    // isError: true / "error" → qırmızı; "success" → yaşıl; "warn" → narıncı; "info" → adi. (Əvvəl "success" sətri də qırmızı çıxırdı!)
+    const tType = isError === true ? "error" : (typeof isError === "string" ? isError.toLowerCase() : "");
+    const tCls = /^(error|danger|err)$/.test(tType) ? " error" : /^(success|ok)$/.test(tType) ? " success" : /^(warn|warning)$/.test(tType) ? " warn" : "";
+    el.className = `toast${tCls}`;
     el.textContent = message;
     box.appendChild(el);
     setTimeout(() => {

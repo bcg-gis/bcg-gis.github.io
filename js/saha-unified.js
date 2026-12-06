@@ -3455,6 +3455,7 @@
             if (e.target.tagName === "BUTTON") { el.remove(); return; }
             el.remove();
             activeAdminHomeTab = targetTab;
+            activeHomeTabs.add(targetTab);
             setWorkspaceMode("admin_home");
             document.getElementById("adminHomeDrawer")?.classList.remove("collapsed");
             renderAdminHome();
@@ -3568,7 +3569,7 @@
                         const prj = store.projects.find(p => p.id === it.projectId);
                         const who = meta.completedBy || it.createdByName || "Optikçi";
                         showLiveOfficeAlert("mufta", fresh.length > 1 ? `${fresh.length} YENİ MUFTA VURULDU` : "YENİ MUFTA VURULDU",
-                            `${it.name || muftaBrandLabel(it.objType)}${it.pointLabel ? ` · ${it.pointLabel}` : ""}${prj?.name ? ` · ${prj.name}` : ""} — ${who}`, "projects", it.id);
+                            `${it.name || muftaBrandLabel(it.objType)}${it.pointLabel ? ` · ${it.pointLabel}` : ""}${prj?.name ? ` · ${prj.name}` : ""} — ${who}`, "notifs", it.id);
                     }
                 }
                 doneMft.forEach(it => knownDoneMuftaIds.add(it.id));
@@ -5162,7 +5163,7 @@
     const activeHomeTabs = new Set(["projects"]); // HOME çoxlu seçim: projects | pending | daily | surveys
     // Baza (Mənim Xəritəm) açıq olanda sol pəncərə BAĞLANMIR (Google Earth kimi); mobil ekranda bağlanır
     function collapseHomeDrawer(force) {
-        if (!force && (activeHomeTabs.has("projects") || activeHomeTabs.has("tasks") || activeHomeTabs.has("permits") || activeHomeTabs.has("repairs")) && window.innerWidth > 760) return;
+        if (!force && (activeHomeTabs.has("projects") || activeHomeTabs.has("tasks") || activeHomeTabs.has("permits") || activeHomeTabs.has("repairs") || activeHomeTabs.has("notifs")) && window.innerWidth > 760) return;
         document.getElementById("adminHomeDrawer")?.classList.add("collapsed");
     }
     const activeOpticTabs = new Set(["waiting"]); // Optikçi çoxlu seçim: waiting | done | faults | repairs | tasks
@@ -5570,6 +5571,7 @@
 
         document.querySelectorAll(".ah-tab[data-ahtab]").forEach(t => t.classList.toggle("active", activeHomeTabs.has(t.dataset.ahtab)));
 
+        if (activeAdminHomeTab === "notifs") { renderNotifsPanel(body); return; }
         if (activeAdminHomeTab === "tasks" || activeAdminHomeTab === "permits" || activeAdminHomeTab === "repairs") {
             // 📋 Tapşırıq / 🚧 İcazə / 🛠️ Təmir-Bərpa — sol paneldə siyahı + "＋ Yeni" (hamısı xəritədə də görünür)
             const ttl = { tasks: ["İş tapşırıqları", "Yeni tapşırıq"], permits: ["İcazələr", "Yeni icazə"], repairs: ["Təmir-Bərpa", "Yeni Təmir-Bərpa nöqtəsi"] }[activeAdminHomeTab];
@@ -7126,7 +7128,7 @@
         const notifPermBtn = document.getElementById("ahNotifPermBtn");
         if (notifPermBtn && typeof Notification !== "undefined") {
             notifPermBtn.hidden = !rbac().can("viewHome");
-            notifPermBtn.onclick = () => subscribeOfficePush(false);
+            notifPermBtn.onclick = () => toggleNotifsPanel(); // 🔔 → son vurulan muftalar paneli (Push düyməsi panelin içində)
         }
         const manualRefBtn = document.getElementById("sahaManualRefreshBtn");
         if (manualRefBtn) {
@@ -7459,7 +7461,89 @@
         }
     }
 
+    /* 🔔 BİLDİRİŞLƏR paneli — son vurulan muftalar (bildiriş gəlib-getsə də siyahıda qalır) */
+    function doneMuftaTs(it) { const { meta } = unpackMuftaMeta(it.note); return meta.completedAt || it.createdAt || ""; }
+    function recentDoneMuftas(days) {
+        const cut = days > 0 ? Date.now() - days * 86400000 : 0;
+        return store.items
+            .filter(it => it && isMuftaItemObj(it) && !isWaitingMufta(it))
+            .filter(it => { if (!cut) return true; const t = new Date(doneMuftaTs(it)).getTime(); return Number.isFinite(t) && t >= cut; })
+            .sort((a, b) => String(doneMuftaTs(b)).localeCompare(String(doneMuftaTs(a))));
+    }
+    function unseenDoneMuftas() {
+        const seen = store.config?.notifSeenAt || "";
+        const meMail = String(rbac().getUserEmail?.() || "").toLowerCase();
+        return recentDoneMuftas(7).filter(it => {
+            if (String(doneMuftaTs(it)) <= seen) return false;
+            const em = String(unpackMuftaMeta(it.note).meta.completedByEmail || "").toLowerCase();
+            return !(meMail && em === meMail);
+        });
+    }
+    function updateNotifBadge() {
+        const btn = document.getElementById("ahNotifPermBtn");
+        if (!btn) return;
+        let dot = document.getElementById("ahNotifDot");
+        if (!dot) { dot = document.createElement("span"); dot.className = "ah-cnt"; dot.id = "ahNotifDot"; btn.appendChild(dot); }
+        if (store.config && !store.config.notifSeenAt) { store.config.notifSeenAt = new Date().toISOString(); saveStore(); } // ilk dəfə: köhnələr "yeni" sayılmır
+        const n = unseenDoneMuftas().length;
+        dot.hidden = n === 0;
+        dot.textContent = String(n);
+        dot.style.background = n ? "#22c55e" : "";
+        dot.style.color = n ? "#052e16" : "";
+        btn.classList.toggle("active", activeHomeTabs.has("notifs"));
+        btn.title = n ? `${n} yeni vurulan mufta — siyahını aç` : "Bildirişlər — son vurulan muftalar";
+    }
+    function renderNotifsPanel(body) {
+        const days = Number.isFinite(Number(store.config.notifRange)) ? Number(store.config.notifRange) : 7;
+        const seenBefore = store.config.notifSeenAt || "";
+        const list = recentDoneMuftas(days);
+        const pushOn = typeof Notification !== "undefined" && Notification.permission === "granted";
+        body.innerHTML = `
+            <div class="ah-panel-head"><b>🔔 Bildirişlər</b>
+                <button type="button" class="saha-foot-btn" id="ahNfPush" style="height:26px;padding:0 9px;font-size:11px;text-transform:none;letter-spacing:0" title="Səsli / ekran (push) bildirişləri">${pushOn ? "🔔 Push aktivdir · test" : "🔕 Push-u aktiv et"}</button>
+            </div>
+            <div class="bcg-range-pills" style="margin:0 4px 8px">
+                ${[[1, "Bugün"], [7, "7 gün"], [30, "30 gün"], [0, "Hamısı"]].map(([d, l]) => `<button type="button" class="bcg-range-pill ${days === d ? "active" : ""}" data-nf-d="${d}">${l}</button>`).join("")}
+            </div>
+            <div class="ah-panel-head" style="padding-top:0"><b>🟢 Son vurulan muftalar</b><span class="tnum">${list.length}</span></div>
+            <div class="ah-panel-body" style="display:flex;flex-direction:column;gap:6px">
+                ${list.length ? list.slice(0, 200).map(it => {
+                    const { meta } = unpackMuftaMeta(it.note);
+                    const ts = doneMuftaTs(it);
+                    const prj = store.projects.find(p => p.id === it.projectId);
+                    const isNew = Boolean(seenBefore) && String(ts) > seenBefore;
+                    return `<div class="ah-card resolved-flt" data-nf-mft="${esc(it.id)}" style="cursor:pointer;border-left:3px solid #22c55e" title="Xəritədə göstər">
+                        <div class="ah-card-top"><strong>🟢 ${esc(it.name || muftaBrandLabel(it.objType))}</strong>${isNew ? `<span class="ah-new-pill">YENİ</span>` : `<span class="ah-badge">${esc(muftaBrandLabel(it.objType))}</span>`}</div>
+                        <small style="color:#94a3b8">${esc([it.pointLabel, prj?.name].filter(Boolean).join(" · ") || "—")}</small>
+                        <small style="color:#cbd5e1">👤 ${esc(meta.completedBy || it.createdByName || "Optikçi")}${ts ? ` · <span class="tnum">${esc(fmtTs(ts))}</span>` : ""}</small>
+                    </div>`;
+                }).join("") : `<div style="padding:16px;text-align:center;color:#94a3b8;font-size:12px">Bu müddətdə vurulan mufta yoxdur.</div>`}
+            </div>`;
+        body.querySelector("#ahNfPush").onclick = () => subscribeOfficePush(false);
+        body.querySelectorAll("[data-nf-d]").forEach(b => b.onclick = () => { store.config.notifRange = Number(b.dataset.nfD); saveStore(); renderNotifsPanel(body); });
+        body.querySelectorAll("[data-nf-mft]").forEach(c => c.onclick = () => {
+            if (window.innerWidth <= 760) collapseHomeDrawer(true); // telefonda xəritə görünsün
+            window.BCG_SAHA_BRIDGE?.openItem?.(c.dataset.nfMft);
+        });
+        // Açıldı → hamısı görülmüş sayılır (YENİ nişanı bu dəfəlik qalır)
+        const newest = list.length ? String(doneMuftaTs(list[0])) : "";
+        const nowIso = new Date().toISOString();
+        store.config.notifSeenAt = newest && newest > nowIso ? newest : nowIso;
+        saveStore();
+        updateNotifBadge();
+    }
+    function toggleNotifsPanel() {
+        if (activeHomeTabs.has("notifs") && activeAdminHomeTab === "notifs") {
+            activeHomeTabs.delete("notifs");
+            if (!activeHomeTabs.size) activeHomeTabs.add("projects");
+            activeAdminHomeTab = Array.from(activeHomeTabs)[0];
+            renderAdminHome(); refreshMap();
+        } else openHomePanelTab("notifs");
+        updateNotifBadge();
+    }
+
     function updateHomeToolDots() {
+        try { updateNotifBadge(); } catch (_) {}
         const openTasks = (store.tasks || []).filter(t => t && t.target_role !== "repair" && t.status !== "done").length;
         const tDot = document.getElementById("ahTasksDot");
         if (tDot) {

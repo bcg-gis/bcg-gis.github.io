@@ -104,7 +104,8 @@
         .sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0) || String(a.name).localeCompare(String(b.name), "az"));
     function descendants(id) {
         const out = [];
-        const walk = pid => childrenOf(pid).forEach(c => { out.push(c); if (c.kind === "folder") walk(c.id); });
+        const sc = byId.get(id) ? scopeOf(byId.get(id)) : "mine"; // Müvəqqəti Yerlərdə də işləsin
+        const walk = pid => childrenOf(pid, sc).forEach(c => { out.push(c); if (c.kind === "folder") walk(c.id); });
         walk(id);
         return out;
     }
@@ -673,10 +674,11 @@
         const list = linkItems(node).filter(o => !filterText || String(o.name || "").toLowerCase().includes(filterText.toLowerCase()) || String(o.typeLabel || "").toLowerCase().includes(filterText.toLowerCase()));
         if (!list.length) return `<div class="gl-vempty" style="padding-left:${26 + depth * IND}px">${linkMissing(node) ? "Bu layihə bazada artıq yoxdur" : "Boşdur"}</div>`;
         const row = (o, d) => `<div class="gl-node"><div class="gl-row gl-vrow" data-gl-v="${esc(o.id)}" style="padding-left:${6 + d * IND}px"><span class="gl-caret"></span>${fieldKindIcon(o)}<span class="gl-name">${esc(o.name || "Obyekt")}</span>${o.type === "line" && o.meters ? `<span class="gl-cnt">${o.meters} m</span>` : ""}</div></div>`;
-        const groupBlock = (key, label, arr, d, inner) => {
+        const groupBlock = (key, label0, arr, d, inner) => {
             const op = vOpen.has(key) || Boolean(filterText);
+            const label = node.style?.alias?.[key.slice(node.id.length + 1)] || label0; // sağ klik → "Adını dəyiş" (yalnız görünən ad)
             const icon = FOLDER_SVG(op);
-            return `<div class="gl-node"><div class="gl-row gl-vgrp" data-gl-vg="${esc(key)}" style="padding-left:${6 + d * IND}px">${CARET(op)}${icon}<span class="gl-name">${esc(label)}</span><span class="gl-cnt">${arr.length}</span></div>`
+            return `<div class="gl-node"><div class="gl-row gl-vgrp" data-gl-vg="${esc(key)}" data-gl-vgl="${esc(label0)}" style="padding-left:${6 + d * IND}px">${CARET(op)}${icon}<span class="gl-name">${esc(label)}</span><span class="gl-cnt">${arr.length}</span></div>`
                 + (op ? `<div class="gl-kids" style="--pd:${d}">${inner()}</div>` : "") + `</div>`;
         };
         const byType = (arr, d, keyBase) => {
@@ -839,10 +841,15 @@
             if (!cb) return;
             const it = byId.get(cb.dataset.glVis);
             if (!it) return;
-            it.visible = cb.checked;
+            // Google Earth kimi: qovluğu yandırıb-söndürəndə bütün alt qovluq/obyektlər də; alt elementi yandıranda üst qovluqlar da yanır
+            const changed = [it];
+            if (it.kind === "folder") descendants(it.id).forEach(d => changed.push(d));
+            if (cb.checked) ancestorsTopDown(it).forEach(a => { if (a.visible === false) changed.push(a); });
+            changed.forEach(x => { x.visible = cb.checked; });
+            if (changed.length > 1) renderTree();
             refreshMapData();
             syncLinkVis();
-            if (canEdit()) persist([it.id]); else saveCache();
+            if (canEdit()) persist(changed.map(x => x.id)); else saveCache();
         });
         tree.addEventListener("contextmenu", e => {
             e.preventDefault();
@@ -853,6 +860,8 @@
                 openFieldMenu(e.clientX, e.clientY, vid);
                 return;
             }
+            const vgr = e.target.closest("[data-gl-vg]");
+            if (vgr) { openVGroupMenu(e.clientX, e.clientY, vgr.dataset.glVg, vgr.dataset.glVgl || ""); return; }
             const row = e.target.closest("[data-gl-id]");
             if (row && !selected.has(row.dataset.glId)) { selected = new Set([row.dataset.glId]); renderTree(); }
             openMenu(e.clientX, e.clientY, row ? row.dataset.glId : null, rootScope);
@@ -1239,6 +1248,26 @@
     }
 
     /* ---------------------------------------------------------------- sahə obyektləri (canlı qovluq): sağ klik + Xüsusiyyətlər */
+    // Canlı qovluğun alt qovluqları (TŞ / "Bitmiş muftalar" / "Mufta 24" …): sağ klik → Adını dəyiş (görünən ad link qovluğunda saxlanır)
+    function openVGroupMenu(x, y, key, orig) {
+        const node = byId.get(String(key).split("|")[0]);
+        const sub = node ? key.slice(node.id.length + 1) : "";
+        const cur = node?.style?.alias?.[sub] || orig;
+        const ed = Boolean(node) && canEdit();
+        const save = v => {
+            node.style = { ...(node.style || {}), alias: { ...(node.style?.alias || {}) } };
+            if (v && v !== orig) node.style.alias[sub] = v; else delete node.style.alias[sub];
+            if (!Object.keys(node.style.alias).length) delete node.style.alias;
+            renderTree(); persist([node.id]);
+        };
+        const list = [
+            { icon: "fa-folder-open", label: vOpen.has(key) ? "Bağla" : "Aç", fn: () => { vOpen.has(key) ? vOpen.delete(key) : vOpen.add(key); renderTree(); } },
+            "-",
+            { icon: "fa-i-cursor", label: "Adını dəyiş", disabled: !ed, fn: () => askText("Adını dəyiş", "Yeni ad", cur, v => save(String(v || "").trim())) },
+            ...(node?.style?.alias?.[sub] ? [{ icon: "fa-rotate-left", label: `Standart ada qaytar (${orig})`, disabled: !ed, fn: () => save("") }] : [])
+        ];
+        openCustomMenu(x, y, list);
+    }
     function openFieldMenu(x, y, vid) {
         const B = bridge(), info = B?.itemInfo?.(vid);
         if (!info) { openCustomMenu(x, y, [{ icon: "fa-location-crosshairs", label: "Xəritədə bax", fn: () => B?.openItem(vid) }]); return; }
