@@ -1231,7 +1231,7 @@
             ...(info.createdAt ? [["Tarix", esc(String(info.createdAt).slice(0, 16).replace("T", " "))]] : [])
         ];
         const bg = dialog(`${geo ? "Düzəliş et" : "Xüsusiyyətlər"} · ${esc(kindLbl)}`, `
-            ${geo ? `<div class="gl-geo-note"><i class="fa-solid fa-bezier-curve"></i> ${info.type === "point" ? "Nöqtəni xəritədə dartıb yerini dəyişin" : "Xəritədə ağ təpələri dartın · ara nöqtəni dartıb yeni təpə · təpəyə sağ klik — sil"}</div>` : ""}
+            ${geo ? geoNoteHtml(info.type === "point") : ""}
             <label class="gl-fld"><span>Ad</span><input class="saha-sel" id="glPName" value="${esc(info.name)}" ${ed ? "" : "disabled"}></label>
             <div class="gl-meas">${meta.map(([k, v]) => `<div><span>${k}</span><div>${v}</div></div>`).join("")}</div>
             ${measureHtml(info.type, info.coords)}
@@ -1290,6 +1290,12 @@
     const spin = (id, val, min, max, step, suffix = "") => `<span class="gl-spin"><input type="number" id="${id}" value="${val}" min="${min}" max="${max}" step="${step}" inputmode="decimal">${suffix ? `<i>${suffix}</i>` : ""}</span>`;
     const numIn = (b, id, def, min, max) => { const v = Number(String(b.querySelector(`#${id}`)?.value ?? def).replace(",", ".")); return Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : def; };
     // Pəncərəni xəritənin üstündə "üzən" et: arxa fon klikləri xəritəyə keçir (təpələri dartmaq olur), pəncərə sağda
+    function geoNoteHtml(isPt) {
+        return `<div class="gl-geo-note"><i class="fa-solid fa-bezier-curve"></i><div>${isPt
+            ? "Nöqtəni dartın və ya xəritəyə <b>klik</b> edin — ora köçür"
+            : "<b>Təpəyə toxun</b> — seçilir (qırmızı) · <b>dart</b> — yerini dəyiş<br><b>Sol klik</b> xəritəyə — seçilmişdən sonra yeni təpə<br><b>Sağ klik</b> — seçilmiş təpəni sil · <b>Ctrl+Z</b> — geri"}
+            <div class="gl-geo-meas" id="glGeoMeas"></div></div></div>`;
+    }
     function floatDialog(bg) {
         if (!bg) return;
         bg.classList.add("gl-dlg-float");
@@ -1303,6 +1309,7 @@
         revealInTree(id);
         startEditGeometry(id);
         openProperties(id, false, { geo: true });
+        if (draw) drawRender(); // ölçü pəncərədə dərhal görünsün
     }
     function editFieldCombined(vid) {
         const info = bridge()?.itemInfo?.(vid);
@@ -1310,6 +1317,7 @@
         try { popup?.remove(); } catch (_) {}
         startEditField(vid);
         openFieldProps(vid, { geo: true });
+        if (draw) drawRender(); // ölçü pəncərədə dərhal görünsün
     }
     // Birləşmiş rejimdə pəncərə bağlananda (Ləğv / ✕ / Esc) həndəsə redaktəsi də ləğv olunur
     function bindGeoCancel(bg, isMine) {
@@ -1335,7 +1343,7 @@
                    <div class="gl-ge-row"><label>Rəng ${cbox("glPFillC", st.fillColor || st.color || "#ffffff")}</label><label>Şəffaflıq ${spin("glPFill", Math.round((st.fillOpacity ?? 0.25) * 100), 0, 100, 5, "%")}</label></div></div>` : ""}`;
         const geo = Boolean(opts.geo);
         const bg = dialog(`${isNew ? "Yeni" : geo ? "Düzəliş et" : "Xüsusiyyətlər"} · ${kindLbl}`, `
-            ${geo ? `<div class="gl-geo-note"><i class="fa-solid fa-bezier-curve"></i> ${isPt ? "Nişanı xəritədə dartıb yerini dəyişin" : "Xəritədə ağ təpələri dartın · ara nöqtəni dartıb yeni təpə · təpəyə sağ klik — sil"}</div>` : ""}
+            ${geo ? geoNoteHtml(isPt) : ""}
             <label class="gl-ge-name"><span>Ad:</span><input class="saha-sel" id="glPName" value="${esc(it.name)}"></label>
             <div class="gl-ge-tabs" role="tablist">
                 <button type="button" class="on" data-gl-tab="desc">Təsvir</button>
@@ -1725,7 +1733,7 @@
         add({ id: DL.line, type: "line", source: DRAW_SRC, filter: ["==", ["get", "k"], "path"], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": ["get", "c"], "line-width": 3 } });
         add({ id: DL.rb, type: "line", source: DRAW_SRC, filter: ["==", ["get", "k"], "rb"], paint: { "line-color": ["get", "c"], "line-width": 2, "line-dasharray": [2, 2] } });
         add({ id: DL.mid, type: "circle", source: DRAW_SRC, filter: ["==", ["get", "k"], "m"], paint: { "circle-radius": 3.5, "circle-color": "#ffffff", "circle-opacity": 0.6, "circle-stroke-color": ["get", "c"], "circle-stroke-width": 1 } });
-        add({ id: DL.v, type: "circle", source: DRAW_SRC, filter: ["==", ["get", "k"], "v"], paint: { "circle-radius": 5, "circle-color": "#ef4444", "circle-stroke-color": "#ffffff", "circle-stroke-width": 1.5 } }); // GE kimi qırmızı təpələr
+        add({ id: DL.v, type: "circle", source: DRAW_SRC, filter: ["==", ["get", "k"], "v"], paint: { "circle-radius": ["case", ["==", ["get", "act"], true], 7.5, 5], "circle-color": ["case", ["==", ["get", "act"], true], "#ef4444", "#ffffff"], "circle-stroke-color": ["case", ["==", ["get", "act"], true], "#ffffff", "#ef4444"], "circle-stroke-width": ["case", ["==", ["get", "act"], true], 2.5, 2] } }); // təpələr ağ, SEÇİLMİŞ təpə qırmızı
         Object.values(DL).forEach(id => { try { m.moveLayer(id); } catch (_) {} });
         return true;
     }
@@ -1747,7 +1755,8 @@
             const segs = P.length - 1 + (closed ? 1 : 0);
             for (let i = 0; i < segs; i++) { const a = P[i], b = P[(i + 1) % P.length]; f.push(drawFeat("Point", [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], "m", { i })); }
         }
-        if (draw.mode !== "point") P.forEach((p, i) => f.push(drawFeat("Point", p, "v", { i })));
+        if (Number.isInteger(draw.act)) draw.act = Math.max(0, Math.min(P.length - 1, draw.act));
+        if (draw.mode !== "point") P.forEach((p, i) => f.push(drawFeat("Point", p, "v", { i, act: draw.mode === "edit" && k !== "point" && i === draw.act })));
         m.getSource(DRAW_SRC)?.setData({ type: "FeatureCollection", features: f });
         drawHud();
     }
@@ -1781,6 +1790,13 @@
             if (!draw) return;
             e.preventDefault();
             drawRemoveVertex(Number(e.features?.[0]?.properties?.i));
+        });
+        // Redaktə: xəritənin istənilən yerinə SAĞ klik — seçilmiş (qırmızı) təpə silinir, ondan əvvəlki seçilir
+        m.on("contextmenu", e => {
+            if (!draw || draw.mode !== "edit" || draw.kind === "point") return;
+            if (m.queryRenderedFeatures(e.point, { layers: [DL.v].filter(l => m.getLayer(l)) }).length) return;
+            e.preventDefault();
+            if (Number.isInteger(draw.act)) drawRemoveVertex(draw.act);
         });
         m.on("mouseenter", DL.v, () => { if (draw) m.getCanvas().style.cursor = "move"; });
         m.on("mouseenter", DL.mid, () => { if (draw) m.getCanvas().style.cursor = "copy"; });
@@ -1838,7 +1854,19 @@
             drawRender();
             return;
         }
-        if (draw.done || draw.mode === "edit") return;
+        // Redaktə: SOL klik — seçilmiş (qırmızı) təpədən SONRA yeni təpə; nöqtədə isə nöqtə ora köçür
+        if (draw.mode === "edit") {
+            if (m.queryRenderedFeatures(e.point, { layers: [DL.v, DL.mid].filter(l => m.getLayer(l)) }).length) return;
+            if (!ptInside(p)) return toast("⛔ Azərbaycan sərhədindən kənara nöqtə qoyulmur", "warning");
+            pushHist();
+            if (draw.kind === "point") { draw.coords = [p]; drawRender(); return; }
+            const at = Number.isInteger(draw.act) ? draw.act : draw.coords.length - 1;
+            draw.coords.splice(at + 1, 0, p);
+            draw.act = at + 1;
+            drawRender();
+            return;
+        }
+        if (draw.done) return;
         const hit = m.queryRenderedFeatures(e.point, { layers: [DL.v] })[0];
         if (hit) { // ilk təpəyə klik → poliqonu bağla; son təpəyə klik → bitir
             const i = Number(hit.properties.i), n = draw.coords.length;
@@ -1872,6 +1900,7 @@
             P.splice(i + 1, 0, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]);
             i += 1;
         }
+        if (draw.mode === "edit" && draw.kind !== "point") draw.act = i; // toxunulan təpə seçilir (qırmızı)
         draw.drag = { i, orig: [...draw.coords[i]] };
         try { window.map.dragPan.disable(); } catch (_) {}
         drawRender();
@@ -1896,6 +1925,7 @@
         if (draw.coords.length <= min && (draw.mode === "edit" || draw.done)) return toast(`Ən azı ${min} təpə qalmalıdır`, "warning");
         pushHist();
         draw.coords.splice(i, 1);
+        if (Number.isInteger(draw.act) && draw.act >= i) draw.act = Math.max(0, draw.act - 1); // silinəndən əvvəlki təpə seçilir
         drawRender();
     }
     function drawUndo() {
@@ -1934,6 +1964,7 @@
             color: opts.color || (mode === "ruler" ? "#f59e0b" : kind === "point" ? "#facc15" : "#ffffff"),
             cursor: null, drag: null, hist: [], done: false
         };
+        if (mode === "edit" && kind !== "point") draw.act = Math.max(0, draw.coords.length - 1); // seçilmiş (qırmızı) təpə
         window.__bcgGlBusy = true;
         try { m.doubleClickZoom.disable(); } catch (_) {}
         m.getCanvas().style.cursor = mode === "edit" ? "" : "crosshair";
@@ -2224,6 +2255,8 @@
         }
         const mEl = h.querySelector("#glHudMeas");
         if (mEl) { mEl.innerHTML = hudMeasure(); mEl.hidden = !mEl.innerHTML; }
+        const gm = document.getElementById("glGeoMeas"); // birləşmiş "Düzəliş et" pəncərəsində canlı ölçü
+        if (gm) gm.innerHTML = hudMeasure();
         // Nişan: en / uzunluq xanaları (Google Earth kimi) — fokusda deyilsə yenilə
         const la = h.querySelector("#glHudLat"), lo = h.querySelector("#glHudLng");
         if (la && lo && d.coords[0]) {

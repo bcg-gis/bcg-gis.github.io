@@ -3885,3 +3885,9 @@ body[data-workspace-mode="field"].mm-placing .maplibregl-ctrl-bottom-right { opa
     .gl-dlg-bg.gl-dlg-float { align-items: flex-end !important; justify-content: center !important; padding: 8px !important; }
     .gl-dlg-bg.gl-dlg-float .gl-dlg { width: 100% !important; max-width: 100% !important; max-height: 46vh !important; }
 }
+
+/* v172 — "Düzəliş et" BİR pəncərədir: ayrıca redaktə zolağı (HUD) gizlənir, ölçü pəncərənin içində */
+body:has(#glDlg.gl-dlg-float) #glDrawHud { display: none !important; }
+.gl-geo-note > div { flex: 1; }
+.gl-geo-meas { margin-top: 6px; font-weight: 700; color: #0c4a6e; font-variant-numeric: tabular-nums; }
+.gl-geo-meas:empty { display: none; }
