@@ -3717,20 +3717,23 @@ function mapStyle() {
     // RETINA (planşet/telefon, DPR > 1): Google kafelləri 2x keyfiyyətdə (512px) — yer adları bulanıq yox, TƏMİZ oxunur
     // v181: HƏMİŞƏ 2x (512px) kafel — kompüterdə də aralıq zoom-da yer adları bulanıq görünməsin
     const gScale = "&scale=2";
+    // v186: Kompüterdə Google kafelləri bir az daha DETALLI yüklənir (Google Maps-dəki kimi): aralıq zoom-da
+    // şəkil böyüdülmür (bulanıq/iri yazı olmur), əsasən kiçildilir → yer adları iti və yığcam. Telefonda dəyişmir.
+    const gTile = (window.matchMedia?.("(pointer: fine)").matches && window.innerWidth > 860) ? 215 : 256;
     const empty = { type: "geojson", data: { type: "FeatureCollection", features: [] } };
     const rasterLayer = id => ({ id, type: "raster", source: id, layout: { visibility: "none" } });
     return {
         version: 8,
         glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf", // v181: vektor yer adları (Noto Sans)
         sources: {
-            googleSat: raster(["0", "1", "2", "3"].map(s => `https://mt${s}.google.com/vt/lyrs=s&hl=az${gScale}&x={x}&y={y}&z={z}`), 256, 21, "Peyk &copy; Google"),
-            googleHybrid: raster(["0", "1", "2", "3"].map(s => `https://mt${s}.google.com/vt/lyrs=y&hl=az${gScale}&x={x}&y={y}&z={z}`), 256, 21, "Peyk &copy; Google"),
+            googleSat: raster(["0", "1", "2", "3"].map(s => `https://mt${s}.google.com/vt/lyrs=s&hl=az${gScale}&x={x}&y={y}&z={z}`), gTile, 21, "Peyk &copy; Google"),
+            googleHybrid: raster(["0", "1", "2", "3"].map(s => `https://mt${s}.google.com/vt/lyrs=y&hl=az${gScale}&x={x}&y={y}&z={z}`), gTile, 21, "Peyk &copy; Google"),
             esri: raster(esriTiles("World_Imagery"), 256, 18, "Imagery &copy; Esri, Maxar, Earthstar Geographics"),
             "esri-transport": raster(esriTiles("Reference/World_Transportation"), 256, 18),
             "esri-places": raster(esriTiles("Reference/World_Boundaries_and_Places"), 256, 18),
-            osm: raster(["0", "1", "2", "3"].map(s => `https://mt${s}.google.com/vt/lyrs=m&hl=az${gScale}&x={x}&y={y}&z={z}`), 256, 21, "Xəritə məlumatları &copy; Google"),
+            osm: raster(["0", "1", "2", "3"].map(s => `https://mt${s}.google.com/vt/lyrs=m&hl=az${gScale}&x={x}&y={y}&z={z}`), gTile, 21, "Xəritə məlumatları &copy; Google"),
             // Xəritə FIRLADILANDA / ƏYİLƏNDƏ: Google kafellərindəki adlar da çevrilir (tərs görünür) → adsız kafel + DİK duran vektor adlar
-            osmNoLbl: raster(["0", "1", "2", "3"].map(s => `https://mt${s}.google.com/vt/lyrs=m&hl=az${gScale}&apistyle=s.e%3Al%7Cp.v%3Aoff&x={x}&y={y}&z={z}`), 256, 21, "Xəritə məlumatları &copy; Google"),
+            osmNoLbl: raster(["0", "1", "2", "3"].map(s => `https://mt${s}.google.com/vt/lyrs=m&hl=az${gScale}&apistyle=s.e%3Al%7Cp.v%3Aoff&x={x}&y={y}&z={z}`), gTile, 21, "Xəritə məlumatları &copy; Google"),
             vlbl: { type: "vector", url: "https://tiles.openfreemap.org/planet", attribution: "Adlar &copy; OpenStreetMap" },
             carto: raster(esriTiles("Canvas/World_Dark_Gray_Base"), 256, 18, "Xəritə &copy; Esri"),
             routes: empty,

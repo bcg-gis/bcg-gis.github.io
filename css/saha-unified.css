@@ -2965,6 +2965,7 @@ body[data-workspace-mode="admin_home"] { --ge-ink: #1f2933; --ge-ink2: #52606d; 
 body[data-workspace-mode="admin_home"] .app-bar,
 body[data-workspace-mode="admin_home"] .appbar,
 body[data-workspace-mode="admin_home"] header.topbar { background: #dfe4ea !important; border-bottom: 1px solid var(--ge-line) !important; }
+body[data-workspace-mode="status"] .appbar { background: #dfe4ea !important; border-bottom: 1px solid var(--ge-line) !important; } /* v187 status=HOME zolaq */
 body[data-workspace-mode="admin_home"] .mode-rail { background: var(--ge-panel) !important; }
 body[data-workspace-mode="admin_home"] .ah-tabs { background: var(--ge-panel2) !important; }
 body[data-workspace-mode="admin_home"] .admin-home-drawer { background: var(--ge-panel) !important; }
@@ -3045,23 +3046,43 @@ body[data-workspace-mode="admin_home"] .appbar {
     background: #243142 !important; border-bottom: 1px solid #0f1722 !important; color: #e6ecf2 !important;
     box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset !important;
 }
+body[data-workspace-mode="status"] .appbar {
+    background: #243142 !important; border-bottom: 1px solid #0f1722 !important; color: #e6ecf2 !important;
+    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset !important;
+} /* v187 status=HOME zolaq */
 body[data-workspace-mode="admin_home"] .appbar > .bar-btn,
 body[data-workspace-mode="admin_home"] .appbar .brand,
 body[data-workspace-mode="admin_home"] .appbar .brand strong,
 body[data-workspace-mode="admin_home"] .appbar .brand-sub { color: #e6ecf2 !important; }
+body[data-workspace-mode="status"] .appbar > .bar-btn,
+body[data-workspace-mode="status"] .appbar .brand,
+body[data-workspace-mode="status"] .appbar .brand strong,
+body[data-workspace-mode="status"] .appbar .brand-sub { color: #e6ecf2 !important; } /* v187 status=HOME zolaq */
 body[data-workspace-mode="admin_home"] .appbar .brand-sub { opacity: 0.72; border-color: rgba(255, 255, 255, 0.2) !important; }
+body[data-workspace-mode="status"] .appbar .brand-sub { opacity: 0.72; border-color: rgba(255, 255, 255, 0.2) !important; } /* v187 status=HOME zolaq */
 @media (min-width: 861px) {
     body[data-workspace-mode="admin_home"] .appbar .top-actions .bar-btn,
     body[data-workspace-mode="admin_home"] .appbar .top-actions .bar-item,
     body[data-workspace-mode="admin_home"] .appbar .top-actions .user-text strong,
     body[data-workspace-mode="admin_home"] .appbar .top-actions .user-text small { color: #e6ecf2 !important; }
+body[data-workspace-mode="status"] .appbar .top-actions .bar-btn,
+body[data-workspace-mode="status"] .appbar .top-actions .bar-item,
+body[data-workspace-mode="status"] .appbar .top-actions .user-text strong,
+body[data-workspace-mode="status"] .appbar .top-actions .user-text small { color: #e6ecf2 !important; } /* v187 status=HOME zolaq */
     body[data-workspace-mode="admin_home"] .appbar .top-actions .bar-btn:hover,
     body[data-workspace-mode="admin_home"] .appbar .top-actions .bar-item:hover { background: rgba(255, 255, 255, 0.1) !important; }
+body[data-workspace-mode="status"] .appbar .top-actions .bar-btn:hover,
+body[data-workspace-mode="status"] .appbar .top-actions .bar-item:hover { background: rgba(255, 255, 255, 0.1) !important; } /* v187 status=HOME zolaq */
     body[data-workspace-mode="admin_home"] .appbar .bar-select,
     body[data-workspace-mode="admin_home"] .appbar #rolePreviewSel { background: #2f3e52 !important; color: #e6ecf2 !important; border-color: #46566b !important; }
+body[data-workspace-mode="status"] .appbar .bar-select,
+body[data-workspace-mode="status"] .appbar #rolePreviewSel { background: #2f3e52 !important; color: #e6ecf2 !important; border-color: #46566b !important; } /* v187 status=HOME zolaq */
     body[data-workspace-mode="admin_home"] .appbar .bar-select option,
     body[data-workspace-mode="admin_home"] .appbar #rolePreviewSel option { color: #1f2933; background: #ffffff; }
+body[data-workspace-mode="status"] .appbar .bar-select option,
+body[data-workspace-mode="status"] .appbar #rolePreviewSel option { color: #1f2933; background: #ffffff; } /* v187 status=HOME zolaq */
     body[data-workspace-mode="admin_home"] .appbar .bar-sep { background: rgba(255, 255, 255, 0.18) !important; }
+body[data-workspace-mode="status"] .appbar .bar-sep { background: rgba(255, 255, 255, 0.18) !important; } /* v187 status=HOME zolaq */
 }
 /* 2) Tab zolağı: açıq, kölgəli, BİR sətir; sağda xəritə alətləri üçün yer saxlanır */
 body[data-workspace-mode="admin_home"] .admin-home-top { right: 52px !important; }
@@ -3137,26 +3158,46 @@ body[data-workspace-mode="admin_home"] .toolbar { top: calc(var(--ah-top-in-map,
 /* Üst zolaq: 3 xətt və BCG gizli; alətlər bir menyuda (⋮); istifadəçi adı + rol daim görünür */
 body[data-workspace-mode="admin_home"] #sidebarToggle,
 body[data-workspace-mode="admin_home"] .appbar .brand { display: none !important; }
+body[data-workspace-mode="status"] .appbar .brand { display: none !important; } /* v187 status=HOME zolaq */
 body[data-workspace-mode="admin_home"] .appbar { justify-content: flex-end; gap: 8px; }
+body[data-workspace-mode="status"] .appbar { justify-content: flex-end; gap: 8px; } /* v187 status=HOME zolaq */
 body[data-workspace-mode="admin_home"] #menuBtn { display: grid !important; place-items: center; width: 38px; height: 38px; color: #e6ecf2 !important; border-radius: 8px; }
+body[data-workspace-mode="status"] #menuBtn { display: grid !important; place-items: center; width: 38px; height: 38px; color: #e6ecf2 !important; border-radius: 8px; } /* v187 status=HOME zolaq */
 body[data-workspace-mode="admin_home"] #menuBtn:hover { background: rgba(255, 255, 255, 0.1); }
+body[data-workspace-mode="status"] #menuBtn:hover { background: rgba(255, 255, 255, 0.1); } /* v187 status=HOME zolaq */
 body[data-workspace-mode="admin_home"] .top-actions {
     display: none !important; position: absolute; top: calc(100% + 4px); right: 8px; z-index: 2200;
     flex-direction: column !important; align-items: stretch !important; gap: 2px !important; min-width: 250px; padding: 8px !important;
     background: #243142 !important; border: 1px solid #3a4a5e; border-radius: 12px; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
 }
+body[data-workspace-mode="status"] .top-actions {
+    display: none !important; position: absolute; top: calc(100% + 4px); right: 8px; z-index: 2200;
+    flex-direction: column !important; align-items: stretch !important; gap: 2px !important; min-width: 250px; padding: 8px !important;
+    background: #243142 !important; border: 1px solid #3a4a5e; border-radius: 12px; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+} /* v187 status=HOME zolaq */
 body[data-workspace-mode="admin_home"] .top-actions.open { display: flex !important; }
+body[data-workspace-mode="status"] .top-actions.open { display: flex !important; } /* v187 status=HOME zolaq */
 body[data-workspace-mode="admin_home"] .top-actions .bar-btn,
 body[data-workspace-mode="admin_home"] .top-actions .bar-item { justify-content: flex-start; width: 100%; color: #e6ecf2 !important; }
+body[data-workspace-mode="status"] .top-actions .bar-btn,
+body[data-workspace-mode="status"] .top-actions .bar-item { justify-content: flex-start; width: 100%; color: #e6ecf2 !important; } /* v187 status=HOME zolaq */
 body[data-workspace-mode="admin_home"] .top-actions .bar-sep { width: 100%; height: 1px; background: rgba(255, 255, 255, 0.14) !important; }
+body[data-workspace-mode="status"] .top-actions .bar-sep { width: 100%; height: 1px; background: rgba(255, 255, 255, 0.14) !important; } /* v187 status=HOME zolaq */
 body[data-workspace-mode="admin_home"] .top-actions .user { display: none !important; }
+body[data-workspace-mode="status"] .top-actions .user { display: none !important; } /* v187 status=HOME zolaq */
 body[data-workspace-mode="admin_home"] .top-actions .bar-select,
 body[data-workspace-mode="admin_home"] .top-actions #rolePreviewSel { width: 100%; background: #2f3e52 !important; color: #e6ecf2 !important; }
+body[data-workspace-mode="status"] .top-actions .bar-select,
+body[data-workspace-mode="status"] .top-actions #rolePreviewSel { width: 100%; background: #2f3e52 !important; color: #e6ecf2 !important; } /* v187 status=HOME zolaq */
 .ah-user-chip { display: none; }
 body[data-workspace-mode="admin_home"] .ah-user-chip {
     display: flex; align-items: center; gap: 8px; margin-right: auto; margin-left: 4px; padding: 3px 10px 3px 3px;
     border-radius: 999px; background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.12); cursor: pointer; color: #e6ecf2; max-width: 60vw;
 }
+body[data-workspace-mode="status"] .ah-user-chip {
+    display: flex; align-items: center; gap: 8px; margin-right: auto; margin-left: 4px; padding: 3px 10px 3px 3px;
+    border-radius: 999px; background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.12); cursor: pointer; color: #e6ecf2; max-width: 60vw;
+} /* v187 status=HOME zolaq */
 .ah-uc-av { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: #1d5fbf; color: #fff; font-weight: 700; font-size: 13px; flex: none; }
 .ah-uc-t { display: flex; flex-direction: column; line-height: 1.15; min-width: 0; }
 .ah-uc-t b { font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -3206,15 +3247,25 @@ body[data-workspace-mode="admin_home"] .ah-user-chip {
    ============================================================================ */
 /* Loqo + ad yenidən görünür; ⋮ düyməsi yoxdur — alətlər loqoya klikdə açılır */
 body[data-workspace-mode="admin_home"] .appbar .brand { display: flex !important; align-items: center; gap: 8px; cursor: pointer; padding: 4px 10px 4px 6px; border-radius: 10px; user-select: none; }
+body[data-workspace-mode="status"] .appbar .brand { display: flex !important; align-items: center; gap: 8px; cursor: pointer; padding: 4px 10px 4px 6px; border-radius: 10px; user-select: none; } /* v187 status=HOME zolaq */
 body[data-workspace-mode="admin_home"] .appbar .brand:hover,
 body[data-workspace-mode="admin_home"] .appbar .brand.open { background: rgba(255, 255, 255, 0.1); }
+body[data-workspace-mode="status"] .appbar .brand:hover,
+body[data-workspace-mode="status"] .appbar .brand.open { background: rgba(255, 255, 255, 0.1); } /* v187 status=HOME zolaq */
 body[data-workspace-mode="admin_home"] .appbar .brand::after { content: "\f078"; font: 900 10px "Font Awesome 6 Free"; color: #9fb0c2; margin-left: 2px; transition: transform 0.15s; }
+body[data-workspace-mode="status"] .appbar .brand::after { content: "\f078"; font: 900 10px "Font Awesome 6 Free"; color: #9fb0c2; margin-left: 2px; transition: transform 0.15s; } /* v187 status=HOME zolaq */
 body[data-workspace-mode="admin_home"] .appbar .brand.open::after { transform: rotate(180deg); }
-@media (min-width: 861px) { body[data-workspace-mode="admin_home"] .appbar .brand-sub { display: inline !important; } }
+body[data-workspace-mode="status"] .appbar .brand.open::after { transform: rotate(180deg); } /* v187 status=HOME zolaq */
+@media (min-width: 861px) { body[data-workspace-mode="admin_home"] .appbar .brand-sub { display: inline !important; }
+body[data-workspace-mode="status"] .appbar .brand-sub { display: inline !important; } /* v187 status=HOME zolaq */ }
 body[data-workspace-mode="admin_home"] #menuBtn { display: none !important; }
+body[data-workspace-mode="status"] #menuBtn { display: none !important; } /* v187 status=HOME zolaq */
 body[data-workspace-mode="admin_home"] .appbar { justify-content: flex-start; }
+body[data-workspace-mode="status"] .appbar { justify-content: flex-start; } /* v187 status=HOME zolaq */
 body[data-workspace-mode="admin_home"] .top-actions { left: 8px; right: auto !important; }
+body[data-workspace-mode="status"] .top-actions { left: 8px; right: auto !important; } /* v187 status=HOME zolaq */
 body[data-workspace-mode="admin_home"] .ah-user-chip { margin-left: auto !important; margin-right: 8px !important; cursor: default; }
+body[data-workspace-mode="status"] .ah-user-chip { margin-left: auto !important; margin-right: 8px !important; cursor: default; } /* v187 status=HOME zolaq */
 /* Xəritə alətləri: sağ-yuxarıda, yalnız ikon, kiçik */
 .gl-maptools { padding: 3px; gap: 2px; border-radius: 10px; }
 .gl-mt { width: 34px; height: 34px; border-radius: 8px; gap: 0; }
@@ -3376,9 +3427,13 @@ body[data-workspace-mode="admin_home"] .gl-hint { font-size: 10px; }
     body.rail-in-bar .admin-home-top,
     body.rail-in-bar .saha-side { left: 0 !important; }
     body.rail-in-bar[data-workspace-mode="admin_home"] .appbar .mode-rail { border-color: rgba(255, 255, 255, 0.18) !important; }
+body.rail-in-bar[data-workspace-mode="status"] .appbar .mode-rail { border-color: rgba(255, 255, 255, 0.18) !important; } /* v187 status=HOME zolaq */
     body.rail-in-bar[data-workspace-mode="admin_home"] .appbar .mode-rail-btn { color: #c9d4df !important; background: transparent !important; border-color: transparent !important; }
+body.rail-in-bar[data-workspace-mode="status"] .appbar .mode-rail-btn { color: #c9d4df !important; background: transparent !important; border-color: transparent !important; } /* v187 status=HOME zolaq */
     body.rail-in-bar[data-workspace-mode="admin_home"] .appbar .mode-rail-btn.active { color: #ffffff !important; background: #1d5fbf !important; }
+body.rail-in-bar[data-workspace-mode="status"] .appbar .mode-rail-btn.active { color: #ffffff !important; background: #1d5fbf !important; } /* v187 status=HOME zolaq */
     body.rail-in-bar[data-workspace-mode="admin_home"] .appbar .mode-rail-btn:hover:not(.active) { background: rgba(255, 255, 255, 0.1) !important; }
+body.rail-in-bar[data-workspace-mode="status"] .appbar .mode-rail-btn:hover:not(.active) { background: rgba(255, 255, 255, 0.1) !important; } /* v187 status=HOME zolaq */
 }
 /* Sol panel: sol-yuxarı küncə tam yapışıq, daha dar, yumru künc yoxdur */
 body[data-workspace-mode="admin_home"] .admin-home-drawer {
@@ -3412,7 +3467,9 @@ body[data-workspace-mode="admin_home"] #ahTabs #ahNotifPermBtn:not([hidden]),
 body[data-workspace-mode="admin_home"] #ahTabs #ahNotifPermBtn[hidden] + #ahRefreshBtn { margin-left: 14px !important; }
 /* Üst zolaq: rejim düymələri loqonun DƏRHAL yanında (mərkəzdə deyil) */
 body[data-workspace-mode="admin_home"] .appbar .brand { margin-right: 0 !important; }
+body[data-workspace-mode="status"] .appbar .brand { margin-right: 0 !important; } /* v187 status=HOME zolaq */
 body[data-workspace-mode="admin_home"] .appbar .mode-rail { margin-right: auto !important; }
+body[data-workspace-mode="status"] .appbar .mode-rail { margin-right: auto !important; } /* v187 status=HOME zolaq */
 /* Çəkmə: "+" nişangah */
 body.gl-drawing .maplibregl-canvas-container, body.gl-drawing .maplibregl-canvas { cursor: crosshair !important; }
 .gl-cross { position: fixed; z-index: 1450; width: 26px; height: 26px; margin: -13px 0 0 -13px; pointer-events: none; }
@@ -3494,18 +3551,33 @@ body[data-workspace-mode="admin_home"] .ah-apps-btn {
     display: grid; place-items: center; width: 40px; height: 40px; margin-left: auto; border: 0; border-radius: 50%;
     background: transparent; color: #e6ecf2; cursor: pointer;
 }
+body[data-workspace-mode="status"] .ah-apps-btn {
+    display: grid; place-items: center; width: 40px; height: 40px; margin-left: auto; border: 0; border-radius: 50%;
+    background: transparent; color: #e6ecf2; cursor: pointer;
+} /* v187 status=HOME zolaq */
 body[data-workspace-mode="admin_home"] .ah-apps-btn:hover,
 body[data-workspace-mode="admin_home"] .ah-apps-btn.open { background: rgba(255, 255, 255, 0.14); }
+body[data-workspace-mode="status"] .ah-apps-btn:hover,
+body[data-workspace-mode="status"] .ah-apps-btn.open { background: rgba(255, 255, 255, 0.14); } /* v187 status=HOME zolaq */
 body[data-workspace-mode="admin_home"] .ah-user-chip { margin-left: 4px !important; margin-right: 6px !important; background: transparent !important; border: 0 !important; padding: 0 !important; gap: 10px !important; cursor: default; }
+body[data-workspace-mode="status"] .ah-user-chip { margin-left: 4px !important; margin-right: 6px !important; background: transparent !important; border: 0 !important; padding: 0 !important; gap: 10px !important; cursor: default; } /* v187 status=HOME zolaq */
 body[data-workspace-mode="admin_home"] .ah-user-chip .ah-uc-t { align-items: flex-end; }
+body[data-workspace-mode="status"] .ah-user-chip .ah-uc-t { align-items: flex-end; } /* v187 status=HOME zolaq */
 body[data-workspace-mode="admin_home"] .ah-user-chip .ah-uc-av {
     width: 34px; height: 34px; font-size: 14px; background: #1d5fbf;
     box-shadow: 0 0 0 2px #243142, 0 0 0 4px #4285f4;
 }
+body[data-workspace-mode="status"] .ah-user-chip .ah-uc-av {
+    width: 34px; height: 34px; font-size: 14px; background: #1d5fbf;
+    box-shadow: 0 0 0 2px #243142, 0 0 0 4px #4285f4;
+} /* v187 status=HOME zolaq */
 /* alətlər menyusu sağda, düymənin altında */
 body[data-workspace-mode="admin_home"] .top-actions { left: auto !important; right: 8px !important; }
-@media (max-width: 860px) { body[data-workspace-mode="admin_home"] .ah-user-chip .ah-uc-t { display: none; } }
+body[data-workspace-mode="status"] .top-actions { left: auto !important; right: 8px !important; } /* v187 status=HOME zolaq */
+@media (max-width: 860px) { body[data-workspace-mode="admin_home"] .ah-user-chip .ah-uc-t { display: none; }
+body[data-workspace-mode="status"] .ah-user-chip .ah-uc-t { display: none; } /* v187 status=HOME zolaq */ }
 body[data-workspace-mode="admin_home"] .appbar .mode-rail { margin-right: 0 !important; }
+body[data-workspace-mode="status"] .appbar .mode-rail { margin-right: 0 !important; } /* v187 status=HOME zolaq */
 
 /* v153: Pəncərələr — başlıqdan sürüşdür, kənar/küncdən ölçünü dəyiş */
 .bcg-win { position: relative; }
@@ -3552,8 +3624,11 @@ body[data-workspace-mode="admin_home"] #ahTabs .ah-tab[data-ahtab="pending"] { m
 body[data-workspace-mode="admin_home"] #ahTabs #ahRefreshBtn, body[data-workspace-mode="admin_home"] #ahTabs #ahNotifPermBtn { width: 30px !important; min-width: 30px; }
 /* loqo: sadəcə loqo (menyu oxu yoxdur) */
 body[data-workspace-mode="admin_home"] .appbar .brand { cursor: default !important; }
+body[data-workspace-mode="status"] .appbar .brand { cursor: default !important; } /* v187 status=HOME zolaq */
 body[data-workspace-mode="admin_home"] .appbar .brand::after { content: none !important; display: none !important; }
+body[data-workspace-mode="status"] .appbar .brand::after { content: none !important; display: none !important; } /* v187 status=HOME zolaq */
 body[data-workspace-mode="admin_home"] .appbar .brand:hover { background: transparent !important; }
+body[data-workspace-mode="status"] .appbar .brand:hover { background: transparent !important; } /* v187 status=HOME zolaq */
 /* Nişan paneli: Təsvir / Stil tabları */
 .gl-pm-tabs { width: 100%; margin-top: 4px; }
 .gl-pm-pane { width: 100%; min-height: 0 !important; padding: 8px !important; }
@@ -3590,7 +3665,8 @@ body[data-workspace-mode="admin_home"] .ah-bar-tools .ah-tab[data-ahtab="tasks"]
 body[data-workspace-mode="admin_home"] .ah-bar-tools .ah-tab[data-ahtab="permits"].active { background: #b45309 !important; }
 body[data-workspace-mode="admin_home"] .ah-bar-tools .ah-tab.ah-alarm:not(.active) { background: rgba(220, 38, 38, 0.22) !important; color: #fecaca !important; }
 @media (max-width: 1500px) { body[data-workspace-mode="admin_home"] .ah-bar-tools .ah-lbl, body[data-workspace-mode="admin_home"] .ah-bar-tools .ah-lbl2 { display: none !important; } }
-@media (max-width: 1180px) { body[data-workspace-mode="admin_home"] .ah-user-chip .ah-uc-t { display: none; } }
+@media (max-width: 1180px) { body[data-workspace-mode="admin_home"] .ah-user-chip .ah-uc-t { display: none; }
+body[data-workspace-mode="status"] .ah-user-chip .ah-uc-t { display: none; } /* v187 status=HOME zolaq */ }
 /* Yuxarı-sol: yalnız ☰ + Baza — sol panelin BAŞLIĞI kimi, panellə eyni en və bitişik */
 body.ah-tools-in-bar[data-workspace-mode="admin_home"] .admin-home-top { right: auto !important; left: 0 !important; width: 244px; }
 body.ah-tools-in-bar[data-workspace-mode="admin_home"] .ah-tabs {
@@ -3616,7 +3692,8 @@ body[data-workspace-mode="admin_home"] .gl-row.sel { background: #cfe0f5 !import
 .gl-ge-sec.closed .gl-ge-tri { transform: rotate(-90deg); }
 .gl-ge-secb { padding: 8px 8px 4px; background: #ffffff; }
 body[data-workspace-mode="admin_home"] .gl-ge-secb .gl-search { margin-bottom: 4px; background: #ffffff !important; border: 1px solid #a9b6c4 !important; border-radius: 4px !important; height: 30px; }
-@media (max-width: 1360px) { body[data-workspace-mode="admin_home"] .appbar .brand-sub { display: none !important; } }
+@media (max-width: 1360px) { body[data-workspace-mode="admin_home"] .appbar .brand-sub { display: none !important; }
+body[data-workspace-mode="status"] .appbar .brand-sub { display: none !important; } /* v187 status=HOME zolaq */ }
 .gl-row.hit { background: #cfe0f5 !important; } .gl-row.hit .gl-name { font-weight: 600; }
 
 /* ============================================================================
@@ -3627,22 +3704,39 @@ body[data-workspace-mode="admin_home"] .appbar {
     background: #ffffff !important; color: #1f2933 !important;
     border-bottom: 1px solid #d6dde4 !important; box-shadow: 0 1px 2px rgba(15, 23, 34, 0.06) !important;
 }
+body[data-workspace-mode="status"] .appbar {
+    background: #ffffff !important; color: #1f2933 !important;
+    border-bottom: 1px solid #d6dde4 !important; box-shadow: 0 1px 2px rgba(15, 23, 34, 0.06) !important;
+} /* v187 status=HOME zolaq */
 body[data-workspace-mode="admin_home"] .appbar > .bar-btn,
 body[data-workspace-mode="admin_home"] .appbar .brand,
 body[data-workspace-mode="admin_home"] .appbar .brand strong { color: #1f2933 !important; }
+body[data-workspace-mode="status"] .appbar > .bar-btn,
+body[data-workspace-mode="status"] .appbar .brand,
+body[data-workspace-mode="status"] .appbar .brand strong { color: #1f2933 !important; } /* v187 status=HOME zolaq */
 body[data-workspace-mode="admin_home"] .appbar .brand-sub { color: #5f6b7a !important; opacity: 1; border-color: #d6dde4 !important; }
+body[data-workspace-mode="status"] .appbar .brand-sub { color: #5f6b7a !important; opacity: 1; border-color: #d6dde4 !important; } /* v187 status=HOME zolaq */
 body[data-workspace-mode="admin_home"] .ah-apps-btn { color: #44546a !important; }
+body[data-workspace-mode="status"] .ah-apps-btn { color: #44546a !important; } /* v187 status=HOME zolaq */
 body[data-workspace-mode="admin_home"] .ah-apps-btn:hover,
 body[data-workspace-mode="admin_home"] .ah-apps-btn.open { background: #eef2f6 !important; }
+body[data-workspace-mode="status"] .ah-apps-btn:hover,
+body[data-workspace-mode="status"] .ah-apps-btn.open { background: #eef2f6 !important; } /* v187 status=HOME zolaq */
 body[data-workspace-mode="admin_home"] .ah-user-chip { color: #1f2933 !important; }
+body[data-workspace-mode="status"] .ah-user-chip { color: #1f2933 !important; } /* v187 status=HOME zolaq */
 body[data-workspace-mode="admin_home"] .ah-uc-t small { color: #b45309 !important; }
 body[data-workspace-mode="admin_home"] .ah-user-chip .ah-uc-av { box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px #4285f4 !important; }
+body[data-workspace-mode="status"] .ah-user-chip .ah-uc-av { box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px #4285f4 !important; } /* v187 status=HOME zolaq */
 /* Status / HOME rejim düymələri ağ zolaqda */
 @media (min-width: 861px) {
     body.rail-in-bar[data-workspace-mode="admin_home"] .appbar .mode-rail { border-color: #d6dde4 !important; background: #f6f8fa !important; }
+body.rail-in-bar[data-workspace-mode="status"] .appbar .mode-rail { border-color: #d6dde4 !important; background: #f6f8fa !important; } /* v187 status=HOME zolaq */
     body.rail-in-bar[data-workspace-mode="admin_home"] .appbar .mode-rail-btn { color: #5f6b7a !important; }
+body.rail-in-bar[data-workspace-mode="status"] .appbar .mode-rail-btn { color: #5f6b7a !important; } /* v187 status=HOME zolaq */
     body.rail-in-bar[data-workspace-mode="admin_home"] .appbar .mode-rail-btn:hover:not(.active) { background: #e8edf2 !important; }
+body.rail-in-bar[data-workspace-mode="status"] .appbar .mode-rail-btn:hover:not(.active) { background: #e8edf2 !important; } /* v187 status=HOME zolaq */
     body.rail-in-bar[data-workspace-mode="admin_home"] .appbar .mode-rail-btn.active { color: #ffffff !important; background: #1d5fbf !important; }
+body.rail-in-bar[data-workspace-mode="status"] .appbar .mode-rail-btn.active { color: #ffffff !important; background: #1d5fbf !important; } /* v187 status=HOME zolaq */
 }
 /* Köməkçi alətlər: sadə ağ chip, boz yazı, rəngli ikon */
 body[data-workspace-mode="admin_home"] .ah-bar-tools { border-left-color: #d6dde4 !important; gap: 6px !important; }
@@ -3684,8 +3778,10 @@ body[data-workspace-mode="admin_home"] .ah-bar-tools #ahRefreshBtn,
 body[data-workspace-mode="admin_home"] .ah-bar-tools #ahNotifPermBtn { width: 27px !important; min-width: 27px !important; }
 body[data-workspace-mode="admin_home"] .ah-bar-tools .ah-lbl,
 body[data-workspace-mode="admin_home"] .ah-bar-tools .ah-lbl2 { display: inline !important; }
-@media (max-width: 1700px) { body[data-workspace-mode="admin_home"] .appbar .brand-sub { display: none !important; } }
-@media (max-width: 1560px) { body[data-workspace-mode="admin_home"] .ah-user-chip .ah-uc-t { display: none !important; } }
+@media (max-width: 1700px) { body[data-workspace-mode="admin_home"] .appbar .brand-sub { display: none !important; }
+body[data-workspace-mode="status"] .appbar .brand-sub { display: none !important; } /* v187 status=HOME zolaq */ }
+@media (max-width: 1560px) { body[data-workspace-mode="admin_home"] .ah-user-chip .ah-uc-t { display: none !important; }
+body[data-workspace-mode="status"] .ah-user-chip .ah-uc-t { display: none !important; } /* v187 status=HOME zolaq */ }
 @media (max-width: 1380px) {
     body[data-workspace-mode="admin_home"] .ah-bar-tools .ah-lbl,
     body[data-workspace-mode="admin_home"] .ah-bar-tools .ah-lbl2 { display: none !important; }
@@ -3993,3 +4089,22 @@ body.bcg-moon[data-workspace-mode="admin_home"] .bcg-search-dialog { filter: inv
     body.rail-in-bar .appbar .brand { margin-right: 0 !important; flex: 0 1 auto; }
     body.rail-in-bar .appbar .mode-rail { margin: 0 auto 0 10px !important; flex: none; }
 }
+
+/* v187: STATUS yuxarı zolağı = HOME kimi (ağ, sadə). Görünən: Bildirişlər · İmport · Çap/Export; qalanı ⋮⋮⋮ menyusunda */
+.st-bar-tools { display: none; }
+body[data-workspace-mode="status"] .st-bar-tools { display: flex; align-items: center; gap: 6px; margin: 0 8px 0 10px; padding-left: 10px; border-left: 1px solid #d6dde4; min-width: 0; flex: 0 1 auto; }
+body[data-workspace-mode="status"] .st-bar-tools .bar-item { height: 32px; padding: 0 11px !important; border-radius: 8px !important; border: 1px solid #d6dde4 !important; background: #ffffff !important; color: #1f2933 !important; font-weight: 700; font-size: 12.5px; gap: 6px; white-space: nowrap; }
+body[data-workspace-mode="status"] .st-bar-tools .bar-item:hover { background: #eef2f6 !important; }
+body[data-workspace-mode="status"] .st-bar-tools .bar-item i { color: #44546a; }
+body[data-workspace-mode="status"] .st-bar-tools #pmoNotifBtn i { color: #dc2626; }
+body[data-workspace-mode="status"] #sidebarToggle { color: #1f2933 !important; }
+body[data-workspace-mode="status"] #sidebarToggle:hover { background: #eef2f6 !important; }
+@media (max-width: 1180px) { body[data-workspace-mode="status"] .st-bar-tools .bar-item span:not(.count) { display: none; } }
+/* 🎨 5 tema palitrası ləğv — yerinə ⋮⋮⋮ menyusunda ☀️ Günəş / 🌙 Ay */
+#themeBtn, #themeMenu { display: none !important; }
+body[data-workspace-mode="admin_home"] #themeRailBtn { display: none !important; } /* HOME: günəş sağ relsdən yuxarı menyuya köçdü */
+#barThemeToggle i { width: 16px; text-align: center; }
+/* Status 🌙 Ay: yuxarı zolaq da qara (HOME-dakı kimi tərs rəng, xəritəyə toxunmur) */
+body.bcg-status-moon[data-workspace-mode="status"] .appbar { filter: invert(0.92) hue-rotate(180deg); }
+body.bcg-status-moon[data-workspace-mode="status"] .appbar :is(img, canvas) { filter: invert(1) hue-rotate(180deg); }
+body.bcg-status-moon[data-workspace-mode="status"] .appbar .top-actions { filter: invert(1) hue-rotate(180deg); } /* menyu öz tünd rəngində qalsın */

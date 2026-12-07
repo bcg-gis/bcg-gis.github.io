@@ -6824,6 +6824,65 @@
         else host.querySelectorAll(HOME_TOOL_SEL).forEach(b => tabs.appendChild(b));
         document.body.classList.toggle("ah-tools-in-bar", wide);
     }
+    /* v187: STATUS yuxarı zolağı = HOME kimi. Görünən: 🔔 Bildirişlər · İmport · Çap/Export; qalanı sağdakı ⋮⋮⋮ menyusunda.
+       Rejimdən çıxanda düymələr öz yerinə (⋮⋮⋮ menyusuna) qaytarılır. */
+    const ST_BAR_IDS = ["pmoNotifBtn", "importBtn", "printBtn"];
+    function placeStatusTools(mode) {
+        const bar = document.querySelector(".appbar");
+        if (!bar) return;
+        let host = document.getElementById("stBarTools");
+        if (!host) {
+            host = document.createElement("div");
+            host.id = "stBarTools";
+            host.className = "st-bar-tools";
+            (document.getElementById("modeRail") || bar.querySelector(".brand"))?.after(host);
+        }
+        const wide = window.innerWidth > 860;
+        ST_BAR_IDS.forEach(id => {
+            const b = document.getElementById(id);
+            if (!b) return;
+            if (!b.__stHome) { b.__stHome = document.createComment(`st-home:${id}`); b.before(b.__stHome); } // köhnə yer nişanı
+            if (mode === "status" && wide) { if (b.parentElement !== host) host.appendChild(b); }
+            else if (b.parentElement === host) b.__stHome.after(b);
+        });
+        if (!placeStatusTools._bound) {
+            placeStatusTools._bound = true;
+            window.addEventListener("resize", () => { clearTimeout(placeStatusTools._t); placeStatusTools._t = setTimeout(() => placeStatusTools(rt.mode), 150); });
+        }
+    }
+    /* v187: ☀️ Günəş / 🌙 Ay — HƏR İKİ rejimdə ⋮⋮⋮ menyusunda (🎨 5 tema ləğv). Status: açıq ↔ tünd tema; HOME: açıq ↔ qara. */
+    function barIsMoon() {
+        if (rt.mode === "admin_home") { try { return localStorage.getItem("bcg_home_moon") === "1"; } catch (_) { return false; } }
+        const th = document.documentElement.dataset.theme || "dark";
+        return th === "dark" || th === "graphite";
+    }
+    function syncBarThemeToggle() {
+        const ta = document.getElementById("topActions");
+        if (!ta) return;
+        let b = document.getElementById("barThemeToggle");
+        if (!b) {
+            b = document.createElement("button");
+            b.type = "button";
+            b.id = "barThemeToggle";
+            b.className = "bar-item";
+            b.addEventListener("click", e => {
+                e.stopPropagation();
+                if (rt.mode === "admin_home") toggleRailTheme();
+                else if (rt.mode === "status" && typeof applyTheme === "function") {
+                    const next = barIsMoon() ? "light" : "dark";
+                    applyTheme(next);
+                    try { if (typeof writeStore === "function" && typeof STORAGE !== "undefined") writeStore(STORAGE.theme, next); else localStorage.setItem("bcg.theme", JSON.stringify(next)); } catch (_) {}
+                } else toggleSunMode();
+                syncBarThemeToggle();
+            });
+            const anchor = document.getElementById("themeBtn") || ta.lastElementChild;
+            anchor ? anchor.before(b) : ta.appendChild(b);
+        }
+        const moon = rt.mode === "field" ? !sunPref : barIsMoon();
+        b.innerHTML = moon ? `<i class="fa-solid fa-moon" style="color:#93c5fd"></i> <span>Ay (tünd) — Günəşə keç</span>` : `<i class="fa-solid fa-sun" style="color:#f59e0b"></i> <span>Günəş (açıq) — Aya keç</span>`;
+        b.title = moon ? "🌙 Ay (tünd) tema aktivdir — klik: ☀️ Günəş" : "☀️ Günəş (açıq) tema aktivdir — klik: 🌙 Ay";
+        document.body.classList.toggle("bcg-status-moon", rt.mode === "status" && moon);
+    }
     function syncHomeUserChip() {
         bindBrandMenu();
         const bar = document.querySelector(".appbar");
@@ -6906,6 +6965,9 @@
         applySunMode(sunPref);
         try { if (typeof tools !== "undefined") tools.setScope?.(mode === "admin_home" ? "home" : (mode === "field" && rbac().getRole() === "optic") ? "optic" : ""); } catch (_) {}
         if (mode === "admin_home") { syncHomeUserChip(); setTimeout(syncHomeUserChip, 1500); setTimeout(() => { try { treeifyHomeBody(); } catch (_) {} }, 50); }
+        if (mode === "status") { syncHomeUserChip(); setTimeout(syncHomeUserChip, 1500); } // v187: Status zolağı da HOME kimi (⋮⋮⋮ + istifadəçi)
+        placeStatusTools(mode);
+        syncBarThemeToggle();
         document.getElementById("topActions")?.classList.remove("open");
         document.querySelectorAll(".mode-rail-btn[data-workspace-mode]").forEach(b => b.classList.toggle("active", b.dataset.workspaceMode === mode));
 
@@ -7498,6 +7560,7 @@
             try { cur = localStorage.getItem("bcg_home_moon") === "1"; } catch (_) {}
             try { localStorage.setItem("bcg_home_moon", cur ? "0" : "1"); } catch (_) {}
             applySunMode(sunPref);
+            try { syncBarThemeToggle(); } catch (_) {}
             notify(cur ? "☀️ Günəş (açıq) tema" : "🌙 Ay (tünd) tema", "info");
         } else toggleSunMode();
     }
