@@ -7663,6 +7663,46 @@
         setTimeout(() => inp.focus(), 40);
     }
 
+    /* v183: Ctrl+K nəticəsinə klik → xəritədə HƏMİN obyekt aydın göstərilir: yanıb-sönən sarı halqa + ad etiketi,
+       xətt/poliqon üçün sarı parıltı. Qovluğu sönülü olsa da görünür; 12 saniyədən və ya xəritəyə klikdən sonra itir. */
+    let searchHl = null;
+    function clearSearchFocus() {
+        if (!searchHl) return;
+        try { searchHl.marker?.remove(); } catch (_) {}
+        const m = window.map;
+        try { if (m?.getLayer("bcg-search-hl-line")) m.removeLayer("bcg-search-hl-line"); if (m?.getLayer("bcg-search-hl-glow")) m.removeLayer("bcg-search-hl-glow"); if (m?.getSource("bcg-search-hl")) m.removeSource("bcg-search-hl"); } catch (_) {}
+        clearTimeout(searchHl.t);
+        try { m?.off("click", searchHl.onClick); } catch (_) {}
+        searchHl = null;
+    }
+    function showSearchFocus(geom, label, color = "#facc15") {
+        const m = window.map;
+        if (!m || !geom) return;
+        clearSearchFocus();
+        let pt = null, lines = [];
+        if (geom.type === "point") pt = geom.coords;
+        else if (geom.type === "points") { lines = []; pt = geom.coords[0]; }
+        else { lines = [geom.coords]; pt = geom.coords[Math.floor(geom.coords.length / 2)]; }
+        if (!Array.isArray(pt) || !Number.isFinite(Number(pt[0])) || !Number.isFinite(Number(pt[1]))) return;
+        searchHl = {};
+        if (lines.length && lines[0].length >= 2) {
+            try {
+                m.addSource("bcg-search-hl", { type: "geojson", data: { type: "FeatureCollection", features: lines.map(c => ({ type: "Feature", geometry: { type: "LineString", coordinates: c }, properties: {} })) } });
+                m.addLayer({ id: "bcg-search-hl-glow", type: "line", source: "bcg-search-hl", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": color, "line-width": 14, "line-opacity": 0.35, "line-blur": 4 } });
+                m.addLayer({ id: "bcg-search-hl-line", type: "line", source: "bcg-search-hl", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": color, "line-width": 4, "line-opacity": 0.95 } });
+            } catch (_) {}
+        }
+        const el = document.createElement("div");
+        el.className = "bcg-search-hl";
+        el.style.setProperty("--hl", color);
+        el.innerHTML = `<span class="bcg-search-hl-ring"></span><span class="bcg-search-hl-ring r2"></span><span class="bcg-search-hl-dot"></span>${label ? `<span class="bcg-search-hl-lbl">${esc(label)}</span>` : ""}`;
+        searchHl.marker = new maplibregl.Marker({ element: el, anchor: "center" }).setLngLat(pt).addTo(m);
+        searchHl.t = setTimeout(clearSearchFocus, 12000);
+        searchHl.onClick = () => clearSearchFocus();
+        setTimeout(() => { if (searchHl) m.once("click", searchHl.onClick); }, 900); // uçuş bitəndən sonra xəritəyə klik → itir
+    }
+    window.bcgShowSearchFocus = showSearchFocus;
+
     function closeGlobalSearch() {
         const modal = document.getElementById("bcgSearchModal");
         if (modal) modal.hidden = true;
@@ -7694,7 +7734,16 @@
                 w ? "#fbbf24" : "#4ade80",
                 `${it.name} · ${muftaBrandLabel(it.objType)}`,
                 `${prj?.name || "Optik Muftalar"} · ${meta.fedPoints || it.pointLabel || "—"} · ${w ? "Gözləyir" : "Hazır"}`,
-                () => { closeGlobalSearch(); openMuftaDetailCard(it.id); }
+                () => {
+                    closeGlobalSearch();
+                    if (Array.isArray(it.coords) && window.map) {
+                        collapseHomeDrawer();
+                        if (rt.mode === "field") setSahaSideClosed(true);
+                        window.map.flyTo({ center: it.coords, zoom: 18, duration: 650 });
+                        showSearchFocus({ type: "point", coords: it.coords }, it.name, w ? "#f59e0b" : "#22c55e");
+                        setTimeout(() => showMuftaPopup(it.id), 700); // xəritədəki pəncərə (mərkəzi modal xəritəni örtməsin)
+                    } else openMuftaDetailCard(it.id);
+                }
             );
         });
 
@@ -7717,8 +7766,8 @@
                         collapseHomeDrawer();
                         if (rt.mode === "field") setSahaSideClosed(true);
                         window.map.flyTo({ center: [Number(f.lng), Number(f.lat)], zoom: 18, duration: 650 });
-                    }
-                    if (f.status === "active") openFaultDetailModal(f.id);
+                        showSearchFocus({ type: "point", coords: [Number(f.lng), Number(f.lat)] }, f.tsh_no || "Qəza", stg === "resolved" ? "#22c55e" : "#ef4444");
+                    } else if (f.status === "active") openFaultDetailModal(f.id); // koordinatı yoxdursa — məlumat kartı
                 }
             );
         });
@@ -7738,6 +7787,7 @@
                         collapseHomeDrawer();
                         if (rt.mode === "field") setSahaSideClosed(true);
                         flyHomeToItem(it);
+                        if (Array.isArray(it.coords)) showSearchFocus(it.type === "point" ? { type: "point", coords: it.coords } : { type: "line", coords: it.type === "polygon" && it.coords.length > 2 ? [...it.coords, it.coords[0]] : it.coords }, it.name);
                     }
                 );
             });
@@ -7757,6 +7807,9 @@
                         collapseHomeDrawer();
                         if (rt.mode === "field") setSahaSideClosed(true);
                         flyToSurvey(sv);
+                        const svPt = (sv.items || []).find(x => x && x.type === "point" && Array.isArray(x.coords) && x.coords.length === 2)?.coords
+                            || (Number.isFinite(Number(sv.lng)) && Number.isFinite(Number(sv.lat)) ? [Number(sv.lng), Number(sv.lat)] : null);
+                        if (svPt) showSearchFocus({ type: "point", coords: svPt }, sv.point_name, "#22d3ee");
                     }
                 );
             });

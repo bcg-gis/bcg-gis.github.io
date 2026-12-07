@@ -3978,3 +3978,12 @@ body.bcg-moon[data-workspace-mode="admin_home"] .bcg-search-dialog { filter: inv
 .bcg-search-chip { flex: 0 0 auto; height: 28px; line-height: 26px !important; padding: 0 12px !important; font-size: 12px !important; font-weight: 700 !important; }
 .bcg-search-chip.active { background: #1d5fbf !important; border-color: #1d5fbf !important; color: #ffffff !important; }
 .bcg-search-list { min-height: 0; }
+
+/* v183: Ctrl+K — seçilən obyekt xəritədə yanıb-sönən halqa + ad etiketi ilə göstərilir */
+.bcg-search-hl { position: relative; width: 22px; height: 22px; pointer-events: none; z-index: 5; }
+.bcg-search-hl-dot { position: absolute; inset: 5px; border-radius: 50%; background: var(--hl, #facc15); border: 2px solid #ffffff; box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.45); }
+.bcg-search-hl-ring { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; border: 3px solid var(--hl, #facc15); animation: bcgHlRing 1.4s ease-out infinite; }
+.bcg-search-hl-ring.r2 { animation-delay: 0.7s; }
+@keyframes bcgHlRing { from { transform: scale(1); opacity: 0.95; } to { transform: scale(4.2); opacity: 0; } }
+.bcg-search-hl-lbl { position: absolute; left: 50%; bottom: 100%; transform: translate(-50%, -12px); white-space: nowrap; padding: 3px 8px; border-radius: 6px; background: #0f172a; color: #ffffff; font: 800 12px/1.3 Inter, system-ui, sans-serif; border: 1.5px solid var(--hl, #facc15); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45); }
+@media (prefers-reduced-motion: reduce) { .bcg-search-hl-ring { animation: none; opacity: 0.6; transform: scale(2); } }
