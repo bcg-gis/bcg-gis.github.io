@@ -1,5 +1,5 @@
 ﻿/* BCG GIS — PWA Service Worker (v140) + Background Web Push */
-const CACHE_NAME = "bcg-gis-pwa-v183";
+const CACHE_NAME = "bcg-gis-pwa-v184";
 
 self.addEventListener("install", event => {
     self.skipWaiting();
@@ -54,7 +54,12 @@ self.addEventListener("push", event => {
 
 self.addEventListener("notificationclick", event => {
     event.notification.close();
-    const targetUrl = new URL(event.notification.data?.url || "./", self.location.origin).href;
+    // v184: bildirişdən YALNIZ öz saytımız açılır (kənar link → ana səhifə) — fişinq qadağası
+    let targetUrl = self.location.origin + "/";
+    try {
+        const u = new URL(event.notification.data?.url || "./", self.location.origin);
+        if (u.origin === self.location.origin) targetUrl = u.href;
+    } catch (_) {}
     event.waitUntil(
         clients.matchAll({ type: "window", includeUncontrolled: true }).then(list => {
             for (const client of list) {

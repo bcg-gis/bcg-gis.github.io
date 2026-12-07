@@ -463,6 +463,10 @@ const api = (() => {
                 });
             } catch {}
         }
+        // v184: yeni işçi bazaya giriş siyahısına (bcg_staff) əlavə olunur — yoxsa RLS məlumatı göstərməz
+        if (configured && userObj?.email) {
+            try { await client.rpc("bcg_add_staff", { p_email: String(userObj.email).trim(), p_role: String(userObj.role || "staff"), p_name: userObj.name || null }); } catch {}
+        }
         try {
             if (userObj?.email && userObj?.password) {
                 const passHash = await hashPassword(String(userObj.password).trim());
@@ -629,6 +633,8 @@ const api = (() => {
             const authRes = await authPromise;
             if (!authRes.error && authRes.data?.user) {
                 await registryPromise;
+                // v184: istifadəçi reyestri (rollar) yalnız GİRİŞ EDƏNLƏRƏ verilir → girişdən sonra yenidən çək
+                await pullCloudRegistry(true).catch(() => null);
                 const m = await findAdminPanelUser(cleanEmail, password);
                 markAdminUserLogin(cleanEmail);
                 if (m) localStorage.setItem(LOCAL_SESSION_KEY, JSON.stringify({ ...m, id: authRes.data.user.id, isLocalUser: false }));
@@ -1208,6 +1214,11 @@ const api = (() => {
         syncCloudRegistry,
         pullCloudRegistry,
         registerAdminUserInCloud,
+        // v184: işçinin bazaya girişini aç/bağla (Admin paneldən silinəndə bağlanır)
+        async setStaffActive(email, active) {
+            if (!configured || !email) return;
+            try { await client.rpc("bcg_set_staff_active", { p_email: String(email).trim(), p_active: Boolean(active) }); } catch {}
+        },
         // admin.html kilidi üçün: admin rolunda olan istifadəçinin parolunu hash ilə yoxla (açıq parol siyahısı YOXDUR)
         async verifyAdminPassword(email, password) {
             const m = await findAdminPanelUser(email, password);
@@ -1412,12 +1423,16 @@ const api = (() => {
         async triggerWebPush(payload) {
             if (!configured || !payload) return { ok: false, error: "Supabase konfiqurasiya olunmayıb" };
             try {
+                // v184: send-push yalnız girişli işçiyə icazə verir → istifadəçinin sessiya tokeni göndərilir
+                const pushHeaders = { "Content-Type": "application/json", "apikey": SUPABASE_ANON_KEY };
+                try {
+                    const sess = await client.auth.getSession();
+                    const tok = sess?.data?.session?.access_token;
+                    if (tok) pushHeaders.Authorization = `Bearer ${tok}`;
+                } catch (_) {}
                 const res = await fetch(`${SUPABASE_URL}/functions/v1/send-push`, {
                     method: "POST",
-                    headers: {
-                        "Content-Type": "application/json",
-                        "apikey": SUPABASE_ANON_KEY
-                    },
+                    headers: pushHeaders,
                     body: JSON.stringify(payload)
                 });
                 const txt = await res.text();

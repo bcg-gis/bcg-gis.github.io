@@ -5,6 +5,8 @@
 // 3) POST /api/v3/vehicles/getlastdata  ({ vehiclesIds: [...] }) — 1 sorğuda bütün maşınlar!
 //    Fallback: POST /api/v3/terminalMessages
 
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
+
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -259,11 +261,32 @@ async function fetchVehiclesPayload(): Promise<Record<string, unknown>> {
   return payload;
 }
 
+
+// ---------------------------------------------------------------- GİRİŞ YOXLAMASI (v184)
+// Yalnız sayta Supabase hesabı ilə girmiş AKTİV işçi (public.bcg_staff) çağıra bilər.
+// bcg_staff hələ yaradılmayıbsa (SQL işə salınmayıb) — istənilən girişli istifadəçiyə icazə verilir.
+async function requireStaff(req: Request): Promise<{ email: string; role: string } | null> {
+  const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").trim();
+  if (!token || token.split(".").length !== 3) return null; // anon / publishable açar istifadəçi tokeni deyil
+  const sb = createClient(Deno.env.get("SUPABASE_URL") || "", Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "", { auth: { persistSession: false } });
+  const { data, error } = await sb.auth.getUser(token);
+  const email = String(data?.user?.email || "").trim().toLowerCase();
+  if (error || !email) return null;
+  const { data: st, error: stErr } = await sb.from("bcg_staff").select("role, active").eq("email", email).maybeSingle();
+  if (stErr) return { email, role: "staff" }; // cədvəl yoxdur → keçid dövrü
+  if (!st || st.active === false) return null;
+  return { email, role: String(st.role || "staff") };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: CORS_HEADERS });
   }
   try {
+    const who = await requireStaff(req);
+    if (!who) {
+      return new Response(JSON.stringify({ ok: false, error: "Giriş tələb olunur (yalnız BCG işçiləri)", vehicles: [] }), { status: 401, headers: CORS_HEADERS });
+    }
     const payload = await fetchVehiclesPayload();
     return new Response(JSON.stringify(payload), { status: 200, headers: CORS_HEADERS });
   } catch (err) {

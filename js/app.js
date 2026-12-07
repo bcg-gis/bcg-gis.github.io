@@ -11180,6 +11180,7 @@ document.addEventListener("DOMContentLoaded", init);
                 const delSet = getDeletedUsersEmailSet();
                 delSet.add(String(target.email).trim().toLowerCase());
                 writeStore(DELETED_USERS_STORE_KEY, [...delSet]);
+                api?.setStaffActive?.(target.email, false); // v184: bazaya girişi də bağlanır
             }
             const list = curList.filter(u => u.id !== id);
             writeStore(USERS_STORE_KEY, list);

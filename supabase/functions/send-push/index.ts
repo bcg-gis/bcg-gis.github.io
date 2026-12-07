@@ -116,11 +116,45 @@ async function sendOnePush(
     return { status: res.status };
 }
 
+
+// ---------------------------------------------------------------- GİRİŞ YOXLAMASI (v184)
+// Yalnız sayta Supabase hesabı ilə girmiş AKTİV işçi (public.bcg_staff) çağıra bilər.
+// bcg_staff hələ yaradılmayıbsa (SQL işə salınmayıb) — istənilən girişli istifadəçiyə icazə verilir.
+async function requireStaff(req: Request): Promise<{ email: string; role: string } | null> {
+  const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").trim();
+  if (!token || token.split(".").length !== 3) return null; // anon / publishable açar istifadəçi tokeni deyil
+  const sb = createClient(Deno.env.get("SUPABASE_URL") || "", Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "", { auth: { persistSession: false } });
+  const { data, error } = await sb.auth.getUser(token);
+  const email = String(data?.user?.email || "").trim().toLowerCase();
+  if (error || !email) return null;
+  const { data: st, error: stErr } = await sb.from("bcg_staff").select("role, active").eq("email", email).maybeSingle();
+  if (stErr) return { email, role: "staff" }; // cədvəl yoxdur → keçid dövrü
+  if (!st || st.active === false) return null;
+  return { email, role: String(st.role || "staff") };
+}
+
+// Bildirişdəki link YALNIZ öz saytımıza aparsın (fişinq qadağası)
+const SITE_ORIGIN = "https://bcg-gis.github.io";
+function safeUrl(u: unknown): string {
+    const s = String(u || "").trim();
+    if (!s) return "./?homeTab=daily";
+    if (/^\.?\/?\?/.test(s) || /^\.\//.test(s) || (/^\/[^/\\]/.test(s))) return s; // nisbi link
+    try { const x = new URL(s); if (x.origin === SITE_ORIGIN) return x.href; } catch (_) {}
+    return "./?homeTab=daily";
+}
+const clip = (v: unknown, n: number) => String(v ?? "").slice(0, n);
+
 Deno.serve(async (req: Request) => {
     if (req.method === "OPTIONS") {
         return new Response("ok", { headers: corsHeaders });
     }
     try {
+        const who = await requireStaff(req);
+        if (!who) {
+            return new Response(JSON.stringify({ ok: false, error: "Giriş tələb olunur (yalnız BCG işçiləri)" }), {
+                status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" }
+            });
+        }
         const supabaseUrl = Deno.env.get("SUPABASE_URL") || "";
         const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
         const vapidPub = Deno.env.get("VAPID_PUBLIC_KEY") || "";
@@ -134,16 +168,16 @@ Deno.serve(async (req: Request) => {
         }
 
         const body = await req.json();
-        const roles: string[] = Array.isArray(body?.roles) && body.roles.length
-            ? body.roles
-            : ["admin", "pmo", "view"];
+        const ALLOWED_ROLES = ["admin", "pmo", "view", "field", "optic"];
+        const roles: string[] = (Array.isArray(body?.roles) && body.roles.length ? body.roles : ["admin", "pmo", "view"])
+            .map((r: unknown) => String(r)).filter((r: string) => ALLOWED_ROLES.includes(r));
 
         const payloadStr = JSON.stringify({
-            kind: body?.kind || "fault",
-            title: body?.title || "🚨 BCG GIS Bildirişi",
-            body: body?.body || "Yeni məlumat daxil oldu.",
-            url: body?.url || "./?homeTab=daily",
-            tag: body?.tag || `bcg_${body?.kind || "fault"}_${Date.now()}`
+            kind: clip(body?.kind || "fault", 24),
+            title: clip(body?.title || "🚨 BCG GIS Bildirişi", 120),
+            body: clip(body?.body || "Yeni məlumat daxil oldu.", 400),
+            url: safeUrl(body?.url),
+            tag: clip(body?.tag || `bcg_${body?.kind || "fault"}_${Date.now()}`, 80)
         });
 
         const sb = createClient(supabaseUrl, serviceKey);
