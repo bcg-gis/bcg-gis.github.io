@@ -707,6 +707,7 @@
                     ${nodeIcon(it)}
                     ${link ? `<span class="gl-live-dot" title="Canlı qovluq — sahə bazasından avtomatik gəlir"></span>` : ""}
                     <span class="gl-name">${esc(it.name || "Adsız")}</span>
+                    ${it.style?.sys === "muftas" ? (() => { const n = bridge()?.recentMuftaUnseen?.() || 0; return `<button type="button" class="gl-mft-recent ${document.getElementById("mftRecentWin") ? "on" : ""}" data-gl-recent title="${n ? `${n} yeni vurulan mufta — son vurulanlara bax` : "Son vurulan muftalar"}"><i class="fa-regular fa-clock"></i><span class="gl-mft-recent-n" ${n ? "" : "hidden"}>${n}</span></button>`; })() : ""}
                     ${isF ? `<span class="gl-cnt">${kids}</span>` : ""}
                 </div>
                 ${open ? `<div class="gl-kids" style="--pd:${depth}">${link ? renderLinkKids(it, depth + 1) : renderNodes(it.id, depth + 1, scope)}</div>` : ""}
@@ -809,6 +810,7 @@
         tree.addEventListener("focusin", () => { lastFocusScope = rootScope; });
         tree.addEventListener("click", e => {
             lastFocusScope = rootScope;
+            if (e.target.closest("[data-gl-recent]")) { e.stopPropagation(); bridge()?.openRecentMuftas?.(); return; } // 🕒 son vurulan muftalar
             const vg = e.target.closest("[data-gl-vg]");
             if (vg) { const k = vg.dataset.glVg; vOpen.has(k) ? vOpen.delete(k) : vOpen.add(k); renderTree(); return; }
             const vr = e.target.closest("[data-gl-v]");

@@ -3907,3 +3907,67 @@ input, textarea, select, [contenteditable=""], [contenteditable="true"] { -webki
 .gl-hud.gl-hud-pm .gl-hud-hint { white-space: normal; font-size: 11px; }
 .gl-hud-top { cursor: move; touch-action: none; }
 .gl-hud-top .gl-hud-grip { color: #94a3b8 !important; font-size: 11px; }
+
+/* v181: 🕒 "Muftalar" qovluğunda son vurulan muftalar düyməsi + ayrı pəncərə */
+.gl-mft-recent { flex: none; position: relative; width: 24px; height: 22px; margin-left: 4px; padding: 0; display: inline-grid; place-items: center; border: 1px solid transparent; border-radius: 6px; background: transparent; color: #16a34a; cursor: pointer; font-size: 12.5px; }
+.gl-mft-recent:hover, .gl-mft-recent.on { background: rgba(34, 197, 94, 0.14); border-color: rgba(34, 197, 94, 0.45); }
+.gl-mft-recent-n { position: absolute; top: -5px; right: -6px; min-width: 15px; height: 15px; padding: 0 3px; border-radius: 8px; background: #22c55e; color: #052e16; font: 800 9.5px/15px Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums; text-align: center; }
+.mft-recent-win { position: fixed; z-index: 3900; top: calc(var(--appbar-h, 52px) + 12px); left: 330px; width: 330px; max-width: calc(100vw - 16px); height: min(560px, calc(100vh - var(--appbar-h, 52px) - 40px)); display: flex; flex-direction: column; background: #ffffff; color: #1f2933; border: 1px solid #c9d2dc; box-shadow: 0 12px 32px rgba(15, 23, 42, 0.28); backdrop-filter: none; -webkit-backdrop-filter: none; }
+.mft-recent-win .saha-edit-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; font-weight: 800; font-size: 13px; border-bottom: 1px solid #e2e8f0; color: #0f172a; background: #f8fafc; }
+.mft-recent-win .saha-edit-head b { margin-left: 4px; color: #16a34a; }
+.mft-recent-win .saha-node-kmz { border: 0; background: transparent; color: #64748b; font-size: 14px; cursor: pointer; padding: 2px 6px; border-radius: 6px; }
+.mft-recent-win .saha-node-kmz:hover { background: #fee2e2; color: #b91c1c; }
+.mft-recent-win .mft-rw-pills { padding: 8px 10px 6px; display: flex; gap: 5px; flex-wrap: wrap; }
+.mft-recent-win .mft-rw-list { flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; padding: 4px 10px 10px; display: flex; flex-direction: column; gap: 6px; }
+.mft-recent-win .mft-rw-card { cursor: pointer; border: 1px solid #e2e8f0; border-left: 3px solid #22c55e !important; border-radius: 9px; padding: 7px 9px; background: #fff; display: flex; flex-direction: column; gap: 2px; color: #0f172a; }
+.mft-recent-win .mft-rw-card:hover { background: #f0fdf4; }
+.mft-recent-win .ah-card-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 12.5px; }
+.mft-recent-win .mft-rw-sub { color: #64748b; font-size: 11px; }
+.mft-recent-win .mft-rw-who { color: #334155; font-size: 11px; }
+.mft-recent-win .mft-rw-empty { padding: 18px; text-align: center; color: #94a3b8; font-size: 12px; }
+@media (max-width: 760px) { .mft-recent-win { left: 8px !important; right: 8px; width: auto; top: auto !important; bottom: 8px; height: 55vh; } }
+
+/* v181: ☀️/🌙 tema düyməsi — sağ alət relsində (HOME, Sahə, Optikçi). Status-un öz 🎨 temaları var */
+body[data-workspace-mode="status"] #themeRailBtn { display: none !important; }
+#themeRailBtn i { color: #f59e0b; }
+#themeRailBtn.moon i { color: #60a5fa; }
+
+/* 🌙 HOME AY TEMA (qara): panellər/pəncərələr tərsinə çevrilir (ağ → qara), xəritə toxunulmur.
+   Şəkillər, kanvaslar (ikonlar) geri çevrilir ki, öz rəngində qalsın. blur yoxdur — WebGL donmur. */
+body.bcg-moon[data-workspace-mode="admin_home"] :is(.appbar, #adminHomeDrawer, .map-stage > .toolbar, .popover, .gl-dlg, .gl-hud, .saha-modal-card, .gl-menu, .gl-rpanel, .gl-cpop, .maplibregl-popup-content, .modal > *) {
+    filter: invert(0.92) hue-rotate(180deg);
+}
+body.bcg-moon[data-workspace-mode="admin_home"] :is(.appbar, #adminHomeDrawer, .map-stage > .toolbar, .popover, .gl-dlg, .gl-hud, .saha-modal-card, .gl-menu, .gl-rpanel, .gl-cpop, .maplibregl-popup-content, .modal > *) :is(img, canvas, video, .gl-photo) {
+    filter: invert(1) hue-rotate(180deg);
+}
+body.bcg-moon[data-workspace-mode="admin_home"] .maplibregl-popup-tip { border-top-color: #141414 !important; border-bottom-color: #141414 !important; }
+
+/* v181: Ctrl+K axtarış pəncərəsi — üst zolaq aydın görünsün: hər şeyin üstündə, üst paneldən aşağıda, blur yoxdur */
+.bcg-search-backdrop { z-index: 4300 !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; background: rgba(2, 6, 23, 0.45) !important; padding-top: calc(var(--appbar-h, 52px) + 18px) !important; }
+.bcg-search-dialog { background: #ffffff !important; color: #0f172a !important; border: 1px solid #94a3b8 !important; box-shadow: 0 18px 48px rgba(15, 23, 42, 0.35) !important; }
+.bcg-search-head { background: #f1f5f9 !important; border-bottom: 1px solid #cbd5e1 !important; padding: 10px 12px !important; gap: 10px !important; }
+.bcg-search-head > i { color: #0369a1 !important; font-size: 16px !important; }
+.bcg-search-input { height: 38px; padding: 0 12px !important; background: #ffffff !important; border: 1.5px solid #64748b !important; border-radius: 9px !important; color: #0f172a !important; font-size: 15px !important; font-weight: 600 !important; }
+.bcg-search-input:focus { border-color: #1d5fbf !important; box-shadow: 0 0 0 3px rgba(29, 95, 191, 0.18); }
+.bcg-search-input::placeholder { color: #64748b !important; }
+.bcg-search-close { width: 34px !important; height: 34px !important; background: #ffffff !important; color: #334155 !important; border: 1px solid #94a3b8 !important; font-weight: 700; }
+.bcg-search-close:hover { background: #fee2e2 !important; color: #b91c1c !important; border-color: #fca5a5 !important; }
+.bcg-search-chips { background: #ffffff !important; border-bottom: 1px solid #e2e8f0 !important; }
+.bcg-search-chip:not(.active) { background: #ffffff !important; color: #0f172a !important; border-color: #94a3b8 !important; }
+.bcg-search-item { background: #f8fafc !important; border-color: #e2e8f0 !important; color: #0f172a !important; }
+.bcg-search-item:hover { background: #e0f2fe !important; }
+.bcg-search-title { color: #0f172a !important; }
+.bcg-search-sub { color: #475569 !important; }
+body.bcg-moon[data-workspace-mode="admin_home"] .bcg-search-dialog { filter: invert(0.92) hue-rotate(180deg); }
+
+/* v181: HOME sol panel — aktiv alətlər alt-alta bölmələr (hər biri öz başlığı altında) */
+#ahBody.ah-stacked { display: block; }
+#ahBody .ah-sec { border-bottom: 1px solid var(--ge-line, #cbd2d9); }
+#ahBody .ah-sec + .ah-sec { margin-top: 2px; }
+#ahBody .ah-sec-h { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 7px; min-height: 32px; padding: 4px 6px 4px 10px; background: var(--ge-panel, #e9edf2); border-top: 1px solid var(--ge-line, #cbd2d9); border-bottom: 1px solid var(--ge-line, #cbd2d9); font-size: 12px; color: var(--ge-ink, #1f2933); }
+#ahBody .ah-sec-h b { flex: 1 1 auto; min-width: 0; font-weight: 800; letter-spacing: 0.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#ahBody .ah-sec-x { flex: none; width: 24px; height: 24px; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--ge-ink2, #52606d); cursor: pointer; }
+#ahBody .ah-sec-x:hover { background: #fee2e2; color: #b91c1c; }
+#ahBody .ah-sec-b { padding: 4px 0 8px; }
+#ahBody .ah-sec .ah-panel-head b { display: none; } /* başlıq artıq bölmə başlığındadır — ＋ düyməsi qalır */
+#ahBody .ah-sec .ah-panel-head { justify-content: flex-end; min-height: 0; padding-top: 2px; padding-bottom: 2px; }

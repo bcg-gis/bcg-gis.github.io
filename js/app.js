@@ -3715,12 +3715,13 @@ function registerPulsingBeacon() {
 function mapStyle() {
     const raster = (tiles, tileSize, maxzoom, attribution = "") => ({ type: "raster", tiles, tileSize, maxzoom, attribution });
     // RETINA (planşet/telefon, DPR > 1): Google kafelləri 2x keyfiyyətdə (512px) — yer adları bulanıq yox, TƏMİZ oxunur
-    const gScale = (window.devicePixelRatio || 1) > 1 ? "&scale=2" : "";
+    // v181: HƏMİŞƏ 2x (512px) kafel — kompüterdə də aralıq zoom-da yer adları bulanıq görünməsin
+    const gScale = "&scale=2";
     const empty = { type: "geojson", data: { type: "FeatureCollection", features: [] } };
     const rasterLayer = id => ({ id, type: "raster", source: id, layout: { visibility: "none" } });
     return {
         version: 8,
-        glyphs: "https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf",
+        glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf", // v181: vektor yer adları (Noto Sans)
         sources: {
             googleSat: raster(["0", "1", "2", "3"].map(s => `https://mt${s}.google.com/vt/lyrs=s&hl=az${gScale}&x={x}&y={y}&z={z}`), 256, 21, "Peyk &copy; Google"),
             googleHybrid: raster(["0", "1", "2", "3"].map(s => `https://mt${s}.google.com/vt/lyrs=y&hl=az${gScale}&x={x}&y={y}&z={z}`), 256, 21, "Peyk &copy; Google"),
@@ -3728,6 +3729,9 @@ function mapStyle() {
             "esri-transport": raster(esriTiles("Reference/World_Transportation"), 256, 18),
             "esri-places": raster(esriTiles("Reference/World_Boundaries_and_Places"), 256, 18),
             osm: raster(["0", "1", "2", "3"].map(s => `https://mt${s}.google.com/vt/lyrs=m&hl=az${gScale}&x={x}&y={y}&z={z}`), 256, 21, "Xəritə məlumatları &copy; Google"),
+            // Xəritə FIRLADILANDA / ƏYİLƏNDƏ: Google kafellərindəki adlar da çevrilir (tərs görünür) → adsız kafel + DİK duran vektor adlar
+            osmNoLbl: raster(["0", "1", "2", "3"].map(s => `https://mt${s}.google.com/vt/lyrs=m&hl=az${gScale}&apistyle=s.e%3Al%7Cp.v%3Aoff&x={x}&y={y}&z={z}`), 256, 21, "Xəritə məlumatları &copy; Google"),
+            vlbl: { type: "vector", url: "https://tiles.openfreemap.org/planet", attribution: "Adlar &copy; OpenStreetMap" },
             carto: raster(esriTiles("Canvas/World_Dark_Gray_Base"), 256, 18, "Xəritə &copy; Esri"),
             routes: empty,
             "route-labels": empty,
@@ -3735,7 +3739,8 @@ function mapStyle() {
         },
         layers: [
             { id: "bg", type: "background", paint: { "background-color": "#1c2a30" } },
-            rasterLayer("googleSat"), rasterLayer("googleHybrid"), rasterLayer("esri"), rasterLayer("esri-transport"), rasterLayer("esri-places"), rasterLayer("osm"), rasterLayer("carto"),
+            rasterLayer("googleSat"), rasterLayer("googleHybrid"), rasterLayer("esri"), rasterLayer("esri-transport"), rasterLayer("esri-places"), rasterLayer("osm"), rasterLayer("osmNoLbl"), rasterLayer("carto"),
+            ...VLBL_LAYERS,
             /* ALT QAT (Underlay): Poliqon sahələri (məs: Xəzər dənizi), poliqon sərhədləri (rayon sərhədləri) və Digər qovluğunun xətləri — bütün magistral xətlər və nöqtələr bunların üzərinə düşür */
             { id: "routes-poly-fill", type: "fill", source: "routes", filter: ["all", ["==", ["geometry-type"], "Polygon"], ["==", ["get", "polyFilled"], true]],
                 paint: {
@@ -4024,7 +4029,9 @@ function initMap() {
     map.on("dblclick", onMapDblClick);
     map.on("rotate", () => {
         $("northIcon").style.transform = `rotate(${-45 - map.getBearing()}deg)`;
+        applyUprightLabels();
     });
+    map.on("pitch", () => applyUprightLabels());
 
     const HOVER_LAYERS = ["routes-poly-fill", "routes-poly-line", "routes-other", "routes-hit", "routes-other-line", "routes-other-points", "routes-fo-points", "routes-ends", "routes-ends-label", "routes-point-pulse", "routes-point-halo", "routes-point-shape", "routes-point-pulse-split", "routes-point-halo-split", "routes-point-shape-split", "routes-point-name", "routes-point-label", "routes-point-label-near", "routes-summary-name", "routes-summary-card-merged", "routes-summary-card"];
     let lastHoverCheck = 0;
@@ -4098,6 +4105,43 @@ function switchBaseLayer(name) {
     window.refreshSahaUnifiedMap?.();
 }
 
+/* v181: Fırlanmış / əyilmiş xəritədə yer adları DİK qalsın (vektor adlar, Azərbaycan dilində) */
+const VLBL_TEXT = ["coalesce", ["get", "name:az"], ["get", "name:latin"], ["get", "name"]];
+const VLBL_LAYERS = [
+    { id: "vl-water", type: "symbol", source: "vlbl", "source-layer": "water_name", layout: { visibility: "none", "text-field": VLBL_TEXT, "text-font": ["Noto Sans Italic"], "text-size": 12, "text-max-width": 8 }, paint: { "text-color": "#bfe3ff", "text-halo-color": "rgba(0,0,0,0.75)", "text-halo-width": 1.4 } },
+    { id: "vl-road", type: "symbol", source: "vlbl", "source-layer": "transportation_name", minzoom: 13, layout: { visibility: "none", "symbol-placement": "line", "text-field": VLBL_TEXT, "text-font": ["Noto Sans Regular"], "text-size": 11.5, "text-max-angle": 30 }, paint: { "text-color": "#ffffff", "text-halo-color": "rgba(0,0,0,0.8)", "text-halo-width": 1.4 } },
+    { id: "vl-place", type: "symbol", source: "vlbl", "source-layer": "place", filter: ["in", ["get", "class"], ["literal", ["country", "state", "city", "town", "village", "suburb", "hamlet", "neighbourhood"]]],
+        layout: { visibility: "none", "text-field": VLBL_TEXT, "text-font": ["case", ["in", ["get", "class"], ["literal", ["country", "state", "city"]]], ["literal", ["Noto Sans Bold"]], ["literal", ["Noto Sans Regular"]]],
+            "text-size": ["match", ["get", "class"], "country", 16, "state", 13, "city", 15, "town", 13, "village", 11.5, 11], "text-max-width": 8, "text-padding": 3 },
+        paint: { "text-color": "#ffffff", "text-halo-color": "rgba(0,0,0,0.85)", "text-halo-width": 1.6 } }
+];
+let vlblOn = null;
+function applyUprightLabels(force = false) {
+    if (!map?.getLayer?.("vl-place")) return;
+    const rotated = Math.abs(map.getBearing()) > 3 || map.getPitch() > 20;
+    const isSat = currentBase === "satellite", isStreet = currentBase === "street";
+    const want = rotated && namesOn && (isSat || isStreet);
+    if (!force && want === vlblOn) return;
+    vlblOn = want;
+    if (isSat && map.getLayer("googleHybrid") && map.getLayer("googleSat")) {
+        map.setLayoutProperty("googleHybrid", "visibility", namesOn && !want ? "visible" : "none");
+        map.setLayoutProperty("googleSat", "visibility", namesOn && !want ? "none" : "visible");
+    }
+    if (isStreet && map.getLayer("osm") && map.getLayer("osmNoLbl")) {
+        map.setLayoutProperty("osm", "visibility", want ? "none" : "visible");
+        map.setLayoutProperty("osmNoLbl", "visibility", want ? "visible" : "none");
+    } else if (map.getLayer("osmNoLbl")) map.setLayoutProperty("osmNoLbl", "visibility", "none");
+    const dark = isStreet; // küçə xəritəsində tünd yazı + ağ kontur, peykdə ağ yazı + qara kontur
+    VLBL_LAYERS.forEach(l => {
+        if (!map.getLayer(l.id)) return;
+        map.setLayoutProperty(l.id, "visibility", want ? "visible" : "none");
+        if (l.id !== "vl-water") {
+            map.setPaintProperty(l.id, "text-color", dark ? "#1f2933" : "#ffffff");
+            map.setPaintProperty(l.id, "text-halo-color", dark ? "rgba(255,255,255,0.95)" : "rgba(0,0,0,0.85)");
+        }
+    });
+}
+
 function applyNames() {
     const isSat = currentBase === "satellite";
     if (isSat && map.getLayer("googleHybrid") && map.getLayer("googleSat")) {
@@ -4109,6 +4153,7 @@ function applyNames() {
         NAME_LAYERS.forEach(id => { if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", visible ? "visible" : "none"); });
     }
     $("namesBtn")?.classList.toggle("active", namesOn);
+    applyUprightLabels(true);
 }
 
 /* Google Earth tərzi: sağ düymə yuxarı-aşağı yaxınlaşdırır, orta düymə fırladır və əyir */
