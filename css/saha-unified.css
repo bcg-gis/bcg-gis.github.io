@@ -3971,3 +3971,10 @@ body.bcg-moon[data-workspace-mode="admin_home"] .bcg-search-dialog { filter: inv
 #ahBody .ah-sec-b { padding: 4px 0 8px; }
 #ahBody .ah-sec .ah-panel-head b { display: none; } /* başlıq artıq bölmə başlığındadır — ＋ düyməsi qalır */
 #ahBody .ah-sec .ah-panel-head { justify-content: flex-end; min-height: 0; padding-top: 2px; padding-bottom: 2px; }
+
+/* v182: Ctrl+K — filtr düymələri (Hamısı / Muftalar / Qəzalar …) sıxılıb oxunmurdu: sıra sıxılmır, düymələr tam hündürlükdə */
+.bcg-search-head, .bcg-search-chips { flex: 0 0 auto !important; }
+.bcg-search-chips { min-height: 44px; align-items: center; padding: 8px 12px !important; gap: 6px !important; flex-wrap: wrap; overflow: visible !important; }
+.bcg-search-chip { flex: 0 0 auto; height: 28px; line-height: 26px !important; padding: 0 12px !important; font-size: 12px !important; font-weight: 700 !important; }
+.bcg-search-chip.active { background: #1d5fbf !important; border-color: #1d5fbf !important; color: #ffffff !important; }
+.bcg-search-list { min-height: 0; }
