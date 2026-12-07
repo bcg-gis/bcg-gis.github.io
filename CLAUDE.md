@@ -157,3 +157,4 @@ Rəsmi rollar ([js/app.js](js/app.js) `window.BCG_RBAC` + [index.html](index.htm
 - **v179 (2026-12-07):**
   - `app.js toast(message, isError)` ikinci parametr kimi sətir qəbul edir: `"success"` → yaşıl, `"warn"` → narıncı, `true`/`"error"` → qırmızı. Əvvəl Sahə/HOME-un `notify(..., "success")` (məs. "Təsdiqləndi ✓") qırmızı çıxırdı.
   - Bütün interfeysdə yazı seçimi bağlıdır (`body { user-select:none }`); yalnız `input`, `textarea`, `select`, `contenteditable` seçilə bilir.
+- **v180 (2026-12-07):** "Yer nişanı əlavə et" pəncərəsi (`#glDrawHud.gl-hud-pm`) artıq enli deyil — **340px**, xəritənin sağ sütununda (alət relsinin solunda) açılır. Bütün çəkmə pəncərələri (nişan / xətt / poliqon / xətkeş / redaktə) **başlıqdan (⋮⋮) tutub dartıla bilir**; dartılandan sonra avtomatik yerə qaytarılmır (`h.dataset.moved`).

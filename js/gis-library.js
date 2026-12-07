@@ -2252,6 +2252,22 @@
             h.id = "glDrawHud";
             h.className = "gl-hud";
             document.body.appendChild(h);
+            // Başlıqdan (gl-hud-top) tutub istənilən yerə DARTMAQ olur — ekranda sabit qalmır
+            h.addEventListener("pointerdown", e => {
+                const top = e.target.closest(".gl-hud-top");
+                if (!top || e.button !== 0 || e.target.closest("button, input, select, textarea")) return;
+                e.preventDefault();
+                const r = h.getBoundingClientRect(), sx = e.clientX, sy = e.clientY;
+                const mv = ev => {
+                    const nl = Math.max(4, Math.min(innerWidth - r.width - 4, r.left + ev.clientX - sx));
+                    const nt = Math.max(4, Math.min(innerHeight - 40, r.top + ev.clientY - sy));
+                    h.dataset.moved = "1";
+                    h.style.transform = "none";
+                    h.style.left = `${nl}px`; h.style.top = `${nt}px`;
+                };
+                const up = () => { removeEventListener("pointermove", mv); removeEventListener("pointerup", up); };
+                addEventListener("pointermove", mv); addEventListener("pointerup", up);
+            });
             h.addEventListener("click", e => {
                 const b = e.target.closest("[data-gl-hud]");
                 if (!b || b.disabled) return;
@@ -2308,7 +2324,8 @@
             }
             const where = (d.mode === "point" || d.mode === "line" || d.mode === "polygon") ? `<span class="gl-hud-where"><i class="fa-regular fa-folder"></i> ${esc(d.parentId ? byId.get(d.parentId)?.name || "" : d.scope === "temp" ? "Müvəqqəti Yerlər" : "Mənim Xəritəm")}</span>` : "";
             const prevName = h.querySelector("#glHudName")?.value;
-            h.innerHTML = `<div class="gl-hud-top"><i class="fa-solid ${M.i}"></i><b>${M.t}</b>${where}</div>
+            h.classList.toggle("gl-hud-pm", d.mode === "point"); // nişan pəncərəsi: dar sütun (340px), sağda
+            h.innerHTML = `<div class="gl-hud-top" title="Tutub dartın — pəncərəni yerini dəyişin"><i class="fa-solid fa-grip-vertical gl-hud-grip"></i><i class="fa-solid ${M.i}"></i><b>${M.t}</b>${where}</div>
                 <div class="gl-hud-m" id="glHudMeas"></div>
                 <div class="gl-hud-row">${btns}</div>
                 <div class="gl-hud-hint">${hint}</div>`;
@@ -2357,7 +2374,8 @@
             if (document.activeElement !== la) la.value = `${d.coords[0][1].toFixed(6)}°`;
             if (document.activeElement !== lo) lo.value = `${d.coords[0][0].toFixed(6)}°`;
         }
-        // Yer: xəritənin görünən hissəsinin yuxarı-ortası (sol panel və üst tablarla üst-üstə düşmür)
+        if (h.dataset.moved === "1") return; // istifadəçi dartıb yerləşdirib — toxunma
+        // Yer: xəritənin görünən hissəsinin yuxarı-ortası (sol panel və üst tablarla üst-üstə düşmür); nişan pəncərəsi — sağ sütunda
         const mapEl = document.getElementById("map");
         const mr = mapEl?.getBoundingClientRect();
         if (!mr) return;
@@ -2368,7 +2386,7 @@
         const tb = document.querySelector(".toolbar")?.getBoundingClientRect();
         const right = (tb && tb.width ? tb.left : mr.right - 56) - 10; // sağdakı alət sütunu ilə üst-üstə düşməsin
         h.style.maxWidth = `${Math.max(240, right - left)}px`;
-        h.style.left = `${(left + right) / 2}px`;
+        h.style.left = h.classList.contains("gl-hud-pm") && innerWidth > 640 ? `${right - h.offsetWidth / 2}px` : `${(left + right) / 2}px`;
         h.style.top = `${Math.max(mr.top, top ? top.bottom : mr.top) + 10}px`;
     }
 

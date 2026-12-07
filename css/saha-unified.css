@@ -3899,3 +3899,11 @@ body:has(#glDlg.gl-dlg-float) #glDrawHud { display: none !important; }
 /* v179: interfeys yazıları (düymə, alət, tab, başlıq, qovluq adı) siçanla SEÇİLMİR; yalnız yazı sahələri seçilir */
 body { -webkit-user-select: none; user-select: none; }
 input, textarea, select, [contenteditable=""], [contenteditable="true"] { -webkit-user-select: text; user-select: text; }
+
+/* v180: "Yer nişanı əlavə et" pəncərəsi — enli deyil (340px), sağ sütunda; başlıqdan tutub dartmaq olur */
+.gl-hud.gl-hud-pm { width: 340px; min-width: 0; max-width: calc(100vw - 16px) !important; }
+.gl-hud.gl-hud-pm .gl-pm-ll { width: 100%; }
+.gl-hud.gl-hud-pm .gl-hud-name { min-width: 0; }
+.gl-hud.gl-hud-pm .gl-hud-hint { white-space: normal; font-size: 11px; }
+.gl-hud-top { cursor: move; touch-action: none; }
+.gl-hud-top .gl-hud-grip { color: #94a3b8 !important; font-size: 11px; }
