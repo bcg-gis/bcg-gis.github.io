@@ -172,3 +172,4 @@ Rəsmi rollar ([js/app.js](js/app.js) `window.BCG_RBAC` + [index.html](index.htm
   - Edge Functions `gps-vehicles`, `send-push`: `requireStaff()` — Supabase istifadəçi tokeni + aktiv `bcg_staff` (Verify JWT OFF qalır, yoxlama kodun içindədir). `send-push`: link yalnız `bcg-gis.github.io`, başlıq/mətn uzunluğu məhdud. `sw.js`: bildirişdən kənar link açılmır.
   - **QAYDA:** Hər işçi Supabase hesabı (təsdiqlənmiş) ilə girməlidir; lokal (yalnız reyestr) giriş artıq məlumat görmür. Yeni işçi → Admin paneldən yarat (avtomatik `bcg_staff`-a düşür) və Supabase-də email təsdiqlənsin.
   - Lokal test: Postgres 16-da anon blok, staff/admin giriş, admin-olmayan `bcg_add_staff` rədd, geri qaytarma — hamısı keçdi.
+- **v185 (2026-12-07):** Status / HOME düymələri (`#modeRail`) hər iki rejimdə loqonun dərhal yanında — Status-da `.brand { margin-right:auto }` onları sağa itələyirdi.
