@@ -473,7 +473,13 @@ function readRolePreview() {
 }
 const getRealRole = () => normalizeUserRole(state.role);
 const getRolePreview = () => (getRealRole() === "admin" ? readRolePreview() : null);
-const getUserRole = () => getRolePreview()?.role || getRealRole();
+/* v200: Avicom linki ilə açılan pəncərə (noqte-teyini.html → ?survey=1) — admin də olsa YALNIZ Nöqtə Təyini görünür.
+   Bayraq yalnız bu tabda (sessionStorage) qalır; "✕ linkdən çıx" ilə silinir. */
+const LINK_WIN_KEY = "bcg.link.window.v1";
+try { if (new URLSearchParams(location.search).get("survey") === "1") sessionStorage.setItem(LINK_WIN_KEY, "1"); } catch {}
+const isLinkWindow = () => { try { return sessionStorage.getItem(LINK_WIN_KEY) === "1"; } catch { return false; } };
+const linkWinSurvey = () => isLinkWindow() && ["admin", "field"].includes(getRealRole());
+const getUserRole = () => getRolePreview()?.role || (linkWinSurvey() ? "field" : getRealRole());
 const isAdmin = () => getUserRole() === "admin";
 const isPmoRole = () => getUserRole() === "pmo";
 const isFieldRole = () => getUserRole() === "field";
@@ -485,7 +491,9 @@ window.BCG_RBAC = {
     getRole: getUserRole,
     getRealRole,
     // v195: yalnız Nöqtə Təyini (regional rəhbərlər) — İcra, Status, HOME, optikçi bağlı
-    isSurveyOnly: () => { const pv = getRolePreview(); return pv ? Boolean(pv.surveyOnly) : Boolean(state.surveyOnly); },
+    isSurveyOnly: () => { const pv = getRolePreview(); return pv ? Boolean(pv.surveyOnly) : (Boolean(state.surveyOnly) || linkWinSurvey()); },
+    isLinkWindow,
+    endLinkWindow: () => { try { sessionStorage.removeItem(LINK_WIN_KEY); } catch {} },
     isPreview: () => Boolean(getRolePreview()),
     getPreview: getRolePreview,
     getUserName: () => getRolePreview()?.name || state.user?.name || state.user?.email || "İstifadəçi",
@@ -543,7 +551,7 @@ function renderRolePreviewControl() {
     const pv = getRolePreview();
     document.body.classList.toggle("rbac-preview", Boolean(pv));
     let sel = $("rolePreviewSel");
-    if (!isRealAdmin) { sel?.remove(); return; }
+    if (!isRealAdmin || isLinkWindow()) { sel?.remove(); return; }
     if (!sel) {
         const userBox = document.querySelector("#topActions .user");
         if (!userBox) return;
@@ -8445,11 +8453,46 @@ async function init() {
         return;
     }
 
-    const user = api.configured ? await api.getUser() : null;
+    let user = api.configured ? await api.getUser() : null;
+    if (!user && api.configured) user = await tryAvicomSso(); // v199: Avicom-dan açılıbsa parolsuz giriş
     if (user) await enterApp(user);
     else {
         $("login").hidden = false;
         if (api.configured) api.prefetch();
+    }
+}
+
+/* v199: Avicom proqramından ("📍 BCG xəritəsində işlə") açılan pəncərə — Avicom səhifəsindən istifadəçinin
+   giriş tokenini istəyir (postMessage), Edge Function (avicom-sso) onu Avicom-un serverində yoxlayır. */
+async function tryAvicomSso() {
+    const fromLink = new URLSearchParams(location.search).get("survey") === "1" || Boolean(sessionStorage.getItem("bcg.survey.link.v1"));
+    if (!fromLink || !window.opener) return null;
+    const loader = document.createElement("div");
+    loader.id = "avicomSsoLoader";
+    loader.style.cssText = "position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#0e1a2b;color:#e2e8f0;font:600 14px Inter,system-ui,sans-serif";
+    loader.innerHTML = `<img src="favicon.svg" alt="BCG" style="width:52px;height:52px"><div>🔗 Avicom hesabı ilə giriş yoxlanılır…</div>`;
+    document.body.appendChild(loader);
+    try {
+        const token = await new Promise(resolve => {
+            let done = false, n = 0;
+            const onMsg = e => {
+                if (!e.data || e.data.type !== "BCG_AUTH") return;
+                done = true; window.removeEventListener("message", onMsg); resolve(e.data.token || null);
+            };
+            window.addEventListener("message", onMsg);
+            const iv = setInterval(() => {
+                if (done) return clearInterval(iv);
+                if (n++ > 16) { clearInterval(iv); window.removeEventListener("message", onMsg); return resolve(null); }
+                try { window.opener.postMessage({ type: "BCG_AUTH_REQUEST" }, "*"); } catch (_) {} // sorğuda gizli məlumat yoxdur
+            }, 500);
+        });
+        if (!token) return null;
+        const res = await api.avicomSso(token);
+        if (res?.user) return res.user;
+        setTimeout(() => toast(`⚠️ Avicom girişi alınmadı: ${res?.error || "xəta"} — BCG hesabı ilə girin`, true), 400);
+        return null;
+    } finally {
+        loader.remove();
     }
 }
 

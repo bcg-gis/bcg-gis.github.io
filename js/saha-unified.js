@@ -3694,6 +3694,14 @@
     }
     function exitSurveyLink() {
         switchSurveyLinkDraft(null);
+        if (rbac().isLinkWindow?.()) { // v200: link pəncərəsi bitdi → öz rolu ilə yenidən açılsın
+            rbac().endLinkWindow?.();
+            store.config.activePtLabel = null; store.config.activePtFor = "";
+            saveStore();
+            try { window.__bcgFlushSahaStore?.(); } catch (_) {}
+            setTimeout(() => location.reload(), 150);
+            return;
+        }
         store.config.activePtLabel = null; store.config.activePtFor = "";
         const pjInp = document.getElementById("sahaSurveyProjInp");
         const ptInp = document.getElementById("sahaSurveyPtInp");
@@ -3712,8 +3720,9 @@
         const at = parseLinkCoords(d.at);
         const lbl = [d.src, d.ref].filter(Boolean).join(" · ");
         if (r === "admin") {
-            sessionStorage.removeItem(SV_LINK_KEY);
-            if (at) applyFocusFromUrl(focusUrl("./?", at, lbl || "Dirək"));
+            // v198: admin yalnız nöqtəyə baxır, link silinmir — "Rol kimi bax → Nöqtə Təyini" seçəndə layihə/nöqtə adı avtomatik dolsun
+            const sig = JSON.stringify(d);
+            if (rt.svLinkAdminSig !== sig) { rt.svLinkAdminSig = sig; if (at) applyFocusFromUrl(focusUrl("./?", at, lbl || "Dirək")); }
             return;
         }
         if (!(r === "field" && rbac().can("viewSurvey"))) {

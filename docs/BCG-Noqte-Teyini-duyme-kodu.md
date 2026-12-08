@@ -1,52 +1,60 @@
-# Avicom proqramına "BCG xəritəsində işlə" düyməsi
+# Avicom proqramına "BCG xəritəsində işlə" düyməsi (v2 — Avicom girişi ilə)
 
 ## Nə üçündür?
-BCG əməkdaşı Avicom proqramında antena nöqtəsini açır. Aşağıdakı **"BCG üçün mal-material"** hissəsində bir düymə olur: **📍 BCG xəritəsində işlə**. Düyməyə basanda BCG-nin xəritəsi **ayrıca pəncərədə** açılır və birbaşa həmin nöqtəyə yaxınlaşır. BCG əməkdaşı kabel, elektrik və dirəkləri orada çəkir, materialları yazıb **Göndər** basır. Bu məlumatlar **yalnız BCG bazasına** düşür.
+BCG əməkdaşı Avicom proqramında antena nöqtəsini açır. Aşağıdakı **"BCG üçün mal-material"** hissəsində **📍 BCG xəritəsində işlə** düyməsi olur. Basanda BCG-nin xəritəsi **ayrıca pəncərədə** açılır və həmin nöqtəyə yaxınlaşır. Kabel, elektrik və dirəklər orada çəkilir, **Göndər** basılanda məlumat **yalnız BCG bazasına** düşür.
 
-**Avicom tərəfində heç nə dəyişmir:**
-- Sizin proqramınız, məlumatlarınız və Excel ixracınız əvvəlki kimi qalır.
-- BCG sizin bazanıza, parollarınıza və ya istifadəçilərinizə heç bir giriş istəmir.
-- Bu düymə sadəcə bir link açır.
+**Ayrıca parol lazım deyil:** Avicom-a hansı hesabla girilibsə, BCG xəritəsinə də həmin hesabla avtomatik girilir. BCG düymədən gələn girişi Avicom-un öz Supabase serverində yoxlayır.
+
+**Avicom tərəfində heç nə dəyişmir.** Proqramınız, bazanız və Excel ixracınız əvvəlki kimi qalır. BCG sizin parollarınızı görmür və bazanıza yazmır.
 
 ---
 
-## Sizdən nə tələb olunur — 1 addım
+## Sizdən nə tələb olunur
 
-Proqramınızı yaradan AI-yə (və ya proqramçıya) **aşağıdakı tapşırığı və kodu olduğu kimi** verin.
+Proqramınızı yaradan AI-yə **aşağıdakı tapşırığı və kodu olduğu kimi** verin.
 
 ### Tapşırıq mətni (kopyalayıb AI-yə yapışdırın)
 
 > Antena nöqtəsinin səhifəsində, aşağıdakı **"BCG üçün mal-material"** hissəsinə **"📍 BCG xəritəsində işlə"** adlı düymə əlavə et.
-> Düyməyə basanda aşağıdakı `openBcgNoqteTeyini` funksiyasını çağır və ona həmin nöqtənin bu 4 dəyərini ötür:
-> - `lat` — nöqtənin enliyi (məs. 40.40930)
-> - `lng` — nöqtənin uzunluğu (məs. 49.86710)
+> Düyməyə basanda aşağıdakı `openBcgNoqteTeyini` funksiyasını çağır və ona həmin nöqtənin bu dəyərlərini ötür:
+> - `lat` — enlik, `lng` — uzunluq
 > - `ref` — nöqtənin nömrəsi / adı (siyahıda göründüyü kimi)
 > - `project` — layihənin adı
 >
-> Funksiyanın kodunu olduğu kimi saxla, dəyişmə. Nöqtənin koordinatı yoxdursa, düymə passiv (boz) olsun. Başqa heç nəyi dəyişmə.
+> Həmçinin aşağıdakı `message` dinləyicisini proqrama **bir dəfə** (bütün səhifələr üçün) əlavə et. Orada `supabase` əvəzinə proqramın **mövcud Supabase client** dəyişənini işlət.
+> Kodun məntiqini dəyişmə: token yalnız `https://bcg-gis.github.io` ünvanına göndərilməlidir. Nöqtənin koordinatı yoxdursa, düymə passiv (boz) olsun.
 
 ### Kod
 
 ```html
-<!-- Düymə (nöqtə səhifəsinin "BCG üçün mal-material" hissəsində) -->
+<!-- 1) Düymə — nöqtə səhifəsinin "BCG üçün mal-material" hissəsində -->
 <button type="button" class="bcg-btn"
   onclick="openBcgNoqteTeyini({ lat: NOQTE_LAT, lng: NOQTE_LNG, ref: NOQTE_NOMRESI, project: LAYIHE_ADI })">
   📍 BCG xəritəsində işlə
 </button>
 
 <script>
-  /* BCG Nöqtə Təyini — BCG xəritəsini ayrıca pəncərədə açır.
-     p = { lat: number, lng: number, ref: "nöqtə nömrəsi", project: "layihə adı" } */
+  var BCG_ORIGIN = "https://bcg-gis.github.io";
+
+  /* 2) BCG xəritəsini ayrıca pəncərədə açır */
   function openBcgNoqteTeyini(p) {
-    var u = new URL("https://bcg-gis.github.io/noqte-teyini.html");
+    var u = new URL(BCG_ORIGIN + "/noqte-teyini.html");
     if (p && isFinite(p.lat) && isFinite(p.lng)) u.searchParams.set("at", Number(p.lng).toFixed(6) + "," + Number(p.lat).toFixed(6));
     if (p && p.ref) u.searchParams.set("ref", String(p.ref));
     if (p && p.project) u.searchParams.set("prj", String(p.project));
     u.searchParams.set("src", "Avicom");
     var w = window.open(u.toString(), "bcgNoqteTeyini", "popup=yes,width=1280,height=820");
-    if (w) { try { w.opener = null; } catch (e) {} w.focus(); }
-    else { location.href = u.toString(); } // brauzer pəncərəni bloklayıbsa eyni səhifədə açır
+    if (w) w.focus();
+    else alert("Brauzer pəncərəni blokladı — bu sayt üçün açılan pəncərələrə icazə verin.");
   }
+
+  /* 3) BCG pəncərəsi soruşanda — giriş etmiş istifadəçinin tokenini YALNIZ BCG saytına göndərir */
+  window.addEventListener("message", async function (e) {
+    if (e.origin !== BCG_ORIGIN || !e.data || e.data.type !== "BCG_AUTH_REQUEST") return;
+    var res = await supabase.auth.getSession(); // ← proqramın mövcud Supabase client-i
+    var token = res && res.data && res.data.session ? res.data.session.access_token : null;
+    e.source.postMessage({ type: "BCG_AUTH", token: token }, BCG_ORIGIN);
+  });
 </script>
 
 <style>
@@ -56,28 +64,24 @@ Proqramınızı yaradan AI-yə (və ya proqramçıya) **aşağıdakı tapşırı
 </style>
 ```
 
-`NOQTE_LAT`, `NOQTE_LNG`, `NOQTE_NOMRESI`, `LAYIHE_ADI` sözlərinin yerinə AI özü sizin proqramdakı uyğun sahələri qoyacaq.
+`NOQTE_LAT`, `NOQTE_LNG`, `NOQTE_NOMRESI`, `LAYIHE_ADI` sözlərinin yerinə AI özü proqramdakı uyğun sahələri qoyacaq.
+
+**Təhlükəsizlik:** token yalnız `https://bcg-gis.github.io` saytına və yalnız o sayt soruşanda göndərilir. BCG tokeni sizin parolunuzla yox, Avicom-un serverində yoxlayır və heç yerdə saxlamır.
 
 ---
 
+## BCG-yə nə lazımdır (bir dəfə)
+
+BCG adminlərinə bunları verin:
+1. **Avicom Supabase layihəsinin URL-i**, məsələn `https://xxxx.supabase.co`.
+2. **Avicom-un publishable (anon) açarı.** Bu, saytınızın kodunda onsuz da açıq görünən açardır.
+   ⚠️ **service_role** açarını VERMƏYİN, o lazım deyil.
+3. **BCG əməkdaşlarına hansı emaillərlə hesab açdığınız**, məsələn hamısı `@bcg.az` ilə bitir, ya da email siyahısı. BCG-yə yalnız bu hesablar buraxılacaq.
+
 ## Necə yoxlamaq olar
 
-1. Avicom proqramında koordinatı olan istənilən nöqtəni açın.
-2. **📍 BCG xəritəsində işlə** düyməsinə basın.
-   - Kompüterdə ayrıca pəncərə açılır, telefonda isə yeni səhifə.
-3. BCG giriş səhifəsi çıxır. Burada **BCG əməkdaşı öz BCG hesabı** ilə girir. Hesabı BCG admini verir, bir dəfə girmək kifayətdir.
-4. Xəritə həmin nöqtəyə yaxınlaşmalıdır. Yuxarıda **🔗 Avicom › nöqtənin nömrəsi** yazılmalıdır.
+1. Avicom-a BCG əməkdaşının hesabı ilə girin. Koordinatı olan nöqtəni açıb **📍 BCG xəritəsində işlə** basın.
+2. Ayrıca pəncərədə qısa müddət **"🔗 Avicom hesabı ilə giriş yoxlanılır…"** yazısı görünür, sonra BCG xəritəsi parolsuz açılır.
+3. Xəritə nöqtəyə yaxınlaşır, yuxarıda **🔗 Avicom › nöqtənin nömrəsi** yazılır.
 
-Bu 4 addım düz işləyirsə, quraşdırma tamamdır.
-
-**Yoxlamaq üçün hazır link** (düymə hələ yoxdursa, brauzerdə açıb baxa bilərsiniz):
-```
-https://bcg-gis.github.io/noqte-teyini.html?at=49.867100,40.409300&ref=TEST-1&src=Avicom&prj=Test
-```
-
-## Tez-tez suallar
-
-- **Koordinatı tərs göndərsək (lat, lng) nə olar?** Problem yoxdur, BCG sistemi Azərbaycan üçün tərs gələn koordinatı özü düzəldir.
-- **Avicom əməkdaşlarına BCG hesabı lazımdırmı?** Xeyr. Bu düymədən yalnız BCG əməkdaşları istifadə edir.
-- **Bizim Excel ixracı dəyişirmi?** Xeyr, heç nə dəyişmir.
-- **Problem olsa kimə müraciət edək?** BCG tərəfindən Turan Bağırova.
+Problem olsa, BCG tərəfindən Turan Bağırova müraciət edin.

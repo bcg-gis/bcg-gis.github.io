@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="az">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>SINAQ — Avicom düyməsi</title>
+<style>
+  body { margin: 0; font: 14px/1.45 Inter, system-ui, sans-serif; background: #f1f5f9; color: #0f172a; }
+  .test-bar { background: #fde047; color: #713f12; font-weight: 800; text-align: center; padding: 8px; }
+  main { max-width: 760px; margin: 18px auto; padding: 0 12px; display: grid; gap: 14px; }
+  .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px 16px; }
+  .card h2 { margin: 0 0 4px; font-size: 16px; }
+  .muted { color: #64748b; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  .photo { height: 70px; border-radius: 8px; background: repeating-linear-gradient(45deg, #e2e8f0 0 10px, #f8fafc 10px 20px); display: grid; place-items: center; color: #94a3b8; margin: 10px 0; font-size: 12px; }
+  .sec { border-top: 1px dashed #cbd5e1; margin-top: 10px; padding-top: 10px; }
+  .sec b { display: block; margin-bottom: 8px; }
+  .bcg-btn { background:#0891b2; color:#fff; border:0; border-radius:8px; padding:9px 14px; font-weight:700; cursor:pointer; }
+  .bcg-btn:hover { background:#0e7490; }
+  .bcg-btn:disabled { background:#94a3b8; cursor:not-allowed; }
+</style>
+</head>
+<body>
+<div class="test-bar">🧪 SINAQ SƏHİFƏSİ — Avicom proqramındakı düymənin necə işlədiyini yoxlamaq üçündür (real Avicom deyil)</div>
+<main>
+  <div class="card">
+    <h2>Antena nöqtəsi AD-125</h2>
+    <div class="muted">Layihə: Test 5G · 40.409300, 49.867100</div>
+    <div class="photo">şəkillər</div>
+    <div class="sec"><b>BCG üçün mal-material</b>
+      <button type="button" class="bcg-btn" onclick="openBcgNoqteTeyini({ lat: 40.4093, lng: 49.8671, ref: 'AD-125', project: 'Test 5G' })">📍 BCG xəritəsində işlə</button>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Antena nöqtəsi GN-014</h2>
+    <div class="muted">Layihə: Test 5G · 40.682800, 46.360600</div>
+    <div class="photo">şəkillər</div>
+    <div class="sec"><b>BCG üçün mal-material</b>
+      <button type="button" class="bcg-btn" onclick="openBcgNoqteTeyini({ lat: 40.6828, lng: 46.3606, ref: 'GN-014', project: 'Test 5G' })">📍 BCG xəritəsində işlə</button>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Antena nöqtəsi SM-007 (koordinatsız)</h2>
+    <div class="muted">Layihə: Test 5G · koordinat yoxdur</div>
+    <div class="sec"><b>BCG üçün mal-material</b>
+      <button type="button" class="bcg-btn" disabled title="Koordinat yoxdur">📍 BCG xəritəsində işlə</button>
+    </div>
+  </div>
+</main>
+
+<script>
+  /* ↓↓↓ Avicom-a göndərilən kodun EYNİSİ (docs/BCG-Noqte-Teyini-duyme-kodu.md) ↓↓↓ */
+  var BCG_ORIGIN = "https://bcg-gis.github.io";
+
+  function openBcgNoqteTeyini(p) {
+    var u = new URL(BCG_ORIGIN + "/noqte-teyini.html");
+    if (p && isFinite(p.lat) && isFinite(p.lng)) u.searchParams.set("at", Number(p.lng).toFixed(6) + "," + Number(p.lat).toFixed(6));
+    if (p && p.ref) u.searchParams.set("ref", String(p.ref));
+    if (p && p.project) u.searchParams.set("prj", String(p.project));
+    u.searchParams.set("src", "Avicom");
+    var w = window.open(u.toString(), "bcgNoqteTeyini", "popup=yes,width=1280,height=820");
+    if (w) w.focus();
+    else alert("Brauzer pəncərəni blokladı — bu sayt üçün açılan pəncərələrə icazə verin.");
+  }
+
+  /* SINAQ: burada Avicom girişi yoxdur — token boş göndərilir, ona görə BCG öz giriş pəncərəsini göstərir */
+  window.addEventListener("message", function (e) {
+    if (e.origin !== BCG_ORIGIN || !e.data || e.data.type !== "BCG_AUTH_REQUEST") return;
+    e.source.postMessage({ type: "BCG_AUTH", token: null }, BCG_ORIGIN);
+  });
+</script>
+</body>
+</html>

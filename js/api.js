@@ -679,6 +679,28 @@ const api = (() => {
             }
         },
 
+        /* v199: Avicom proqramına giriş etmiş BCG əməkdaşı — Avicom tokeni Edge Function-da yoxlanılır, BCG sessiyası qaytarılır */
+        async avicomSso(avicomToken) {
+            if (!client || !avicomToken) return { error: "config" };
+            try {
+                const r = await fetch(`${SUPABASE_URL}/functions/v1/avicom-sso`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json", apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` },
+                    body: JSON.stringify({ token: avicomToken })
+                });
+                const d = await r.json().catch(() => ({}));
+                if (!r.ok || !d.ok || !d.access_token) return { error: d.error || `HTTP ${r.status}` };
+                const { error } = await client.auth.setSession({ access_token: d.access_token, refresh_token: d.refresh_token });
+                if (error) return { error: error.message || "session" };
+                await pullCloudRegistry(true).catch(() => null);
+                const u = { id: d.user.id, email: d.user.email, name: d.user.name, role: d.user.role || "survey", isLocalUser: false, authMode: "🔗 Avicom" };
+                localStorage.setItem(LOCAL_SESSION_KEY, JSON.stringify(u));
+                return { user: u };
+            } catch (e) {
+                return { error: "network" };
+            }
+        },
+
         async signOut() {
             this.stopLiveSync();
             try { localStorage.removeItem(LOCAL_SESSION_KEY); } catch {}
