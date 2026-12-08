@@ -6879,7 +6879,7 @@
             anchor ? anchor.before(b) : ta.appendChild(b);
         }
         const moon = rt.mode === "field" ? !sunPref : barIsMoon();
-        b.innerHTML = moon ? `<i class="fa-solid fa-moon" style="color:#93c5fd"></i> <span>Ay (tünd) — Günəşə keç</span>` : `<i class="fa-solid fa-sun" style="color:#f59e0b"></i> <span>Günəş (açıq) — Aya keç</span>`;
+        b.innerHTML = moon ? `<i class="fa-solid fa-moon" style="color:#93c5fd"></i>` : `<i class="fa-solid fa-sun" style="color:#f59e0b"></i>`; // yalnız ikon
         b.title = moon ? "🌙 Ay (tünd) tema aktivdir — klik: ☀️ Günəş" : "☀️ Günəş (açıq) tema aktivdir — klik: 🌙 Ay";
         document.body.classList.toggle("bcg-status-moon", rt.mode === "status" && moon);
     }
