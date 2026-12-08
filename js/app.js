@@ -476,7 +476,8 @@ const getRolePreview = () => (getRealRole() === "admin" ? readRolePreview() : nu
 /* v200: Avicom linki ilə açılan pəncərə (noqte-teyini.html → ?survey=1) — admin də olsa YALNIZ Nöqtə Təyini görünür.
    Bayraq yalnız bu tabda (sessionStorage) qalır; "✕ linkdən çıx" ilə silinir. */
 const LINK_WIN_KEY = "bcg.link.window.v1";
-try { if (new URLSearchParams(location.search).get("survey") === "1") sessionStorage.setItem(LINK_WIN_KEY, "1"); } catch {}
+// v202: yalnız Avicom düyməsinin açdığı ayrıca pəncərədə (window.opener / ad) — linki əsas taba yapışdıranda admin rejimi itməsin
+try { if (new URLSearchParams(location.search).get("survey") === "1" && (window.opener || window.name === "bcgNoqteTeyini")) sessionStorage.setItem(LINK_WIN_KEY, "1"); } catch {}
 const isLinkWindow = () => { try { return sessionStorage.getItem(LINK_WIN_KEY) === "1"; } catch { return false; } };
 const linkWinSurvey = () => isLinkWindow() && ["admin", "field"].includes(getRealRole());
 const getUserRole = () => getRolePreview()?.role || (linkWinSurvey() ? "field" : getRealRole());

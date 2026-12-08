@@ -600,6 +600,7 @@
                             <select id="uRole">
                                 <option value="view">👁️ Baxış (Rəhbərlik / Qonaq — Yalnız baxış)</option>
                                 <option value="field">📍 Mühəndis (Sahə — Nöqtə/Xətt/Bazaya göndər)</option>
+                                <option value="survey">🗺️ Nöqtə Təyini (Regional rəhbər — yalnız Nöqtə Təyini)</option>
                                 <option value="optic">🔧 Optikçi (Mufta + Qəza bildir / Bərpa et)</option>
                                 <option value="pmo">📊 PMO / Excel Menecer (Status, Excel-ə yaz, Jurnal, Undo)</option>
                                 <option value="admin">👑 GIS Admin (Xəritə tam idarə, KMZ, Təsdiq, Admin Panel)</option>
@@ -687,7 +688,7 @@
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" crossorigin="anonymous"></script>
     <script src="js/config.js?v=20261202h"></script>
-    <script src="js/api.js?v=20261204c"></script>
+    <script src="js/api.js?v=20261208a"></script>
     <script>
         const USERS_KEY = "bcg.admin.users.v1";
         const DELETED_USERS_KEY = "bcg.deleted.users.v1";
@@ -857,6 +858,7 @@
             if (v === "pmo" || v === "editor" || v === "manager") return "pmo";
             if (v === "optic" || v === "optik") return "optic";
             if (v === "field" || v === "engineer") return "field";
+            if (v === "survey" || v === "noqte") return "survey";
             return "view";
         };
         const roleBadge = role => {
@@ -865,6 +867,7 @@
             if (r === "pmo") return `<span class="pill amber">📊 PMO Excel</span>`;
             if (r === "optic") return `<span class="pill" style="background:rgba(239,68,68,0.18);color:#fca5a5;border-color:rgba(239,68,68,0.45)">🔧 Optikçi</span>`;
             if (r === "field") return `<span class="pill" style="background:rgba(56,189,248,0.18);color:#38bdf8;border-color:rgba(56,189,248,0.45)">📍 Mühəndis</span>`;
+            if (r === "survey") return `<span class="pill" style="background:rgba(16,185,129,0.18);color:#34d399;border-color:rgba(16,185,129,0.45)">🗺️ Nöqtə Təyini</span>`;
             return `<span class="pill">👁️ Baxış</span>`;
         };
 
@@ -986,6 +989,7 @@
                         <select data-role-id="${u.id}" style="height:28px;font-size:11.5px">
                             <option value="view" ${normAdminRole(u.role) === "view" ? "selected" : ""}>👁️ Baxış</option>
                             <option value="field" ${normAdminRole(u.role) === "field" ? "selected" : ""}>📍 Mühəndis</option>
+                            <option value="survey" ${normAdminRole(u.role) === "survey" ? "selected" : ""}>🗺️ Nöqtə Təyini</option>
                             <option value="optic" ${normAdminRole(u.role) === "optic" ? "selected" : ""}>🔧 Optikçi</option>
                             <option value="pmo" ${normAdminRole(u.role) === "pmo" ? "selected" : ""}>📊 PMO Excel</option>
                             <option value="admin" ${normAdminRole(u.role) === "admin" ? "selected" : ""}>👑 GIS Admin</option>
