@@ -4177,3 +4177,17 @@ body.saha-sun-mode .ed-vtx-btn.minus { background: #fee2e2; color: #b91c1c; }
 body.saha-sun-mode .ed-vtx-btn.plus { background: #dcfce7; color: #15803d; }
 body.saha-vtx-edit[data-workspace-mode="field"] .mm-reticle,
 body.saha-vtx-edit[data-workspace-mode="admin_home"] .mm-reticle { display: block !important; }
+
+/* v193: qovluq menyusu yığcam — kiçik sətirlər, ~6 sətir hündürlük, sürüşdürülür; uzun adlar … ilə (toxun → tam ad title-da) */
+.mm-place-fmenu { width: min(320px, 92vw); min-width: 0 !important; max-height: min(232px, 42vh) !important; gap: 1px !important; padding: 4px !important; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.mm-place-fmenu button { height: 28px !important; min-height: 0 !important; padding: 0 8px !important; font-size: 12px !important; gap: 6px; width: 100%; min-width: 0; overflow: hidden; }
+.mm-place-fmenu button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; text-align: left; }
+.mm-place-fmenu button i { font-size: 11px; flex: none; }
+.mm-place-fmenu .mph-frow { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.mm-place-fmenu .mph-frow > button { flex: 1; }
+.mm-place-fmenu .mph-exp { flex: none; padding: 2px 7px; border-radius: 6px; font-size: 11px; color: #fcd34d; background: rgba(251, 191, 36, 0.12); cursor: pointer; font-variant-numeric: tabular-nums; }
+.mm-place-fmenu .mph-subs { display: flex; flex-direction: column; gap: 1px; border-left: 2px solid rgba(251, 191, 36, 0.35); margin-left: 12px; }
+.mm-place-fmenu .mph-subs[hidden] { display: none; }
+.mm-place-fmenu .mph-sub { padding-left: 10px !important; height: 26px !important; font-size: 11.5px !important; }
+body.saha-sun-mode .mm-place-fmenu .mph-exp { color: #b45309; background: #fef3c7; }
+body.saha-sun-mode .mm-place-fmenu button:hover, body.saha-sun-mode .mm-place-fmenu button.on { background: #dbeafe !important; }

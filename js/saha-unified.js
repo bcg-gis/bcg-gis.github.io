@@ -2979,12 +2979,22 @@
             const subs = Array.from(new Set(store.items.filter(it => it.projectId === p.id).map(it => (it.pointLabel || "").trim())));
             if (val === cur && curPt && !subs.includes(curPt)) subs.push(curPt);
             const showSubs = subs.length > 1 || (subs.length === 1 && subs[0] !== "");
-            const subHtml = showSubs ? subs.sort((a, b) => (a === "") - (b === "") || a.localeCompare(b, "az")).map(sl =>
-                `<button type="button" class="mph-sub ${val === cur && sl === curPt ? "on" : ""}" data-fv="${esc(val)}" data-fpt="${esc(sl)}"><i class="fa-regular fa-folder"></i> ${esc(sl || "Ümumi nöqtə")}</button>`).join("") : "";
-            return `<button type="button" data-fv="${esc(val)}" class="${val === cur && (!showSubs || !curPt) ? "on" : ""}"><i class="fa-solid fa-folder"></i> ${esc(p.name)}</button>${subHtml}`;
+            // v193: yığcam — alt qovluqlar yalnız aktiv qovluqda açıq; digərlərində ▸ N ilə açılır
+            const subHtml = showSubs ? `<div class="mph-subs" data-subs-of="${esc(val)}" ${val === cur ? "" : "hidden"}>${subs.sort((a, b) => (a === "") - (b === "") || a.localeCompare(b, "az")).map(sl =>
+                `<button type="button" class="mph-sub ${val === cur && sl === curPt ? "on" : ""}" data-fv="${esc(val)}" data-fpt="${esc(sl)}" title="${esc(sl || "Ümumi nöqtə")}"><i class="fa-regular fa-folder"></i><span>${esc(sl || "Ümumi nöqtə")}</span></button>`).join("")}</div>` : "";
+            const exp = showSubs ? `<span class="mph-exp" data-exp="${esc(val)}" title="Alt qovluqlar">${val === cur ? "▾" : "▸"} ${subs.length}</span>` : "";
+            return `<div class="mph-frow"><button type="button" data-fv="${esc(val)}" class="${val === cur && (!showSubs || !curPt) ? "on" : ""}" title="${esc(p.name)}"><i class="fa-solid fa-folder"></i><span>${esc(p.name)}</span></button>${exp}</div>${subHtml}`;
         }).join("") + (cur ? `<button type="button" data-fsubnew="1" class="mph-new"><i class="fa-solid fa-folder-tree"></i> Yeni alt qovluq…</button>` : "")
           + `<button type="button" data-fnew="1" class="mph-new"><i class="fa-solid fa-folder-plus"></i> Yeni qovluq…</button>`;
         head.appendChild(m);
+        m.querySelectorAll("[data-exp]").forEach(x => x.onclick = e => {
+            e.stopPropagation();
+            const box = Array.from(m.querySelectorAll("[data-subs-of]")).find(d => d.dataset.subsOf === x.dataset.exp);
+            if (!box) return;
+            box.hidden = !box.hidden;
+            x.textContent = `${box.hidden ? "▸" : "▾"} ${box.children.length}`;
+        });
+        m.querySelector(".mph-sub.on, button.on")?.scrollIntoView({ block: "nearest" });
         m.querySelectorAll("[data-fv]").forEach(b => b.onclick = e => {
             e.stopPropagation();
             if (b.dataset.fv !== cur) { store.config.activePmoProjId = b.dataset.fv; store.config.activeRayonId = ""; store.config.activeSubId = ""; }
