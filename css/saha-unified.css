@@ -4198,3 +4198,11 @@ body.saha-sun-mode .mm-place-fmenu button:hover, body.saha-sun-mode .mm-place-fm
 .mm-place-fmenu .mph-frow[hidden], .mm-place-fmenu .mph-sub[hidden] { display: none !important; }
 .mm-place-fmenu .mph-sub.pmo i { color: #34d399; }
 body.saha-sun-mode .mm-place-fmenu .mph-q { background: #f8fafc; color: #0f172a; border-color: #cbd5e1; }
+
+/* v195: "Nöqtə Təyini" rolu (regional rəhbərlər) — İcra keçidi, İcra alətləri, HOME/Status keçidləri gizli */
+body.bcg-survey-only #sahaSubmodeBar,
+body.bcg-survey-only #sahaSendFieldBtn,
+body.bcg-survey-only #sahaOpenHomeSurveysBtn,
+body.bcg-survey-only #ahBackFieldBtn,
+body.bcg-survey-only #sahaPermitReqBtn { display: none !important; }
+body.bcg-survey-only .mm-place-head .mph-mode { cursor: default; opacity: 1; }

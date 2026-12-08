@@ -2936,7 +2936,7 @@
         const typeHtml = tool === "marker"
             ? (stickyValid() ? `<span class="mph-dot" style="background:${esc(rt.stickyPt.color || "#38bdf8")}"></span><span class="mph-tl">${esc(rt.stickyPt.label)}</span>` : `<span class="mph-tl">Növ seç</span>`)
             : `<span class="mph-tl">${tool === "line" ? "📏 Xətt" : tool === "polygon" ? "⬟ Poliqon" : esc(tool)}</span>`;
-        const canSwitch = rt.mode === "field" && rbac().can("viewSurvey");
+        const canSwitch = rt.mode === "field" && rbac().can("viewSurvey") && !surveyOnly();
         h.innerHTML = `
             <button type="button" class="mph-mode ${isSv ? "sv" : ""}" ${canSwitch ? "" : "disabled"} title="${canSwitch ? "Rejimi dəyiş: İcra ⇄ Nöqtə Təyini" : ""}">${isSv ? "N.Təyini" : "İcra"}${canSwitch ? ` <i class="fa-solid fa-right-left"></i>` : ""}</button>
             <button type="button" class="mph-folder" title="Hansı qovluğa yazılır — dəyişmək üçün toxun"><i class="fa-solid fa-folder-open"></i><span class="mph-fn">${esc(f.name)}${f.sub ? ` › ${esc(f.sub)}` : ""}</span><i class="fa-solid fa-caret-down mph-car"></i></button>
@@ -3631,6 +3631,57 @@
         const sep = base.includes("?") ? (base.endsWith("?") ? "" : "&") : "?";
         return `${base}${sep}at=${lng.toFixed(6)},${lat.toFixed(6)}${label ? `&lbl=${encodeURIComponent(String(label).slice(0, 60))}` : ""}`;
     }
+    /* v195: Digər şirkətin saytından gələn link → Nöqtə Təyini
+       ./noqte-teyini.html?at=lng,lat&ref=DIREK-125&src=Şirkət&prj=Layihə  (→ ./?survey=1&...)
+       Giriş edilməyibsə link sessionStorage-də gözləyir, girişdən sonra tətbiq olunur. */
+    const SV_LINK_KEY = "bcg.survey.link.v1";
+    function captureSurveyLink() {
+        try {
+            const u = new URL(location.href);
+            if (u.searchParams.get("survey") !== "1") return;
+            const d = {};
+            ["at", "ref", "src", "prj"].forEach(k => { d[k] = String(u.searchParams.get(k) || "").slice(0, 120); });
+            sessionStorage.setItem(SV_LINK_KEY, JSON.stringify(d));
+            ["survey", "at", "ref", "src", "prj", "lbl"].forEach(k => u.searchParams.delete(k));
+            history.replaceState(null, "", u.pathname + (u.search || ""));
+        } catch (_) {}
+    }
+    function parseLinkCoords(str) {
+        let c = String(str || "").split(/[,;\s]+/).map(Number).filter(Number.isFinite);
+        if (c.length !== 2) return null;
+        // Azərbaycan: lng 44–51, lat 38–42 — tərs göndərilibsə (lat,lng) avtomatik düzəlt
+        if (c[0] >= 38 && c[0] <= 42.5 && c[1] >= 44 && c[1] <= 51) c = [c[1], c[0]];
+        return c;
+    }
+    function applySurveyLink() {
+        let d = null;
+        try { d = JSON.parse(sessionStorage.getItem(SV_LINK_KEY) || "null"); } catch (_) {}
+        if (!d) return;
+        if (!rbac().getUserEmail()) return; // hələ giriş edilməyib — gözləyir
+        const r = rbac().getRole();
+        const at = parseLinkCoords(d.at);
+        const lbl = [d.src, d.ref].filter(Boolean).join(" · ");
+        if (r === "admin") {
+            sessionStorage.removeItem(SV_LINK_KEY);
+            if (at) applyFocusFromUrl(focusUrl("./?", at, lbl || "Dirək"));
+            return;
+        }
+        if (!(r === "field" && rbac().can("viewSurvey"))) {
+            sessionStorage.removeItem(SV_LINK_KEY);
+            return notify("Bu link Nöqtə Təyini hüququ olan hesab üçündür", "warning");
+        }
+        if (!window.map) return setTimeout(applySurveyLink, 500);
+        sessionStorage.removeItem(SV_LINK_KEY);
+        if (rt.mode !== "field") setWorkspaceMode("field");
+        if (rt.sahaSubmode !== "survey") setSahaSubmode("survey");
+        const pjInp = document.getElementById("sahaSurveyProjInp");
+        const ptInp = document.getElementById("sahaSurveyPtInp");
+        if (pjInp && d.prj) pjInp.value = d.prj;
+        if (ptInp && (d.ref || d.src)) ptInp.value = lbl;
+        if (lbl) { setPtLabel(lbl); saveStore(); }
+        if (at) applyFocusFromUrl(focusUrl("./?", at, lbl || "Dirək"));
+        notify(`🔗 ${d.src ? d.src + " — " : ""}${d.ref ? "dirək " + d.ref : "link"} açıldı. + ilə işləri əlavə edin`, "success");
+    }
     function applyFocusFromUrl(urlStr) {
         try {
             const u = new URL(urlStr || location.href, location.origin);
@@ -4020,8 +4071,11 @@
     /* ========================================================================
        7B-2) NÖQTƏ TƏYİNİ (İLKİN BAXIŞ / QİYMƏT TƏKLİFİ SXEMİ) — YALNIZ admin & field
        ======================================================================== */
+    // v195: "Nöqtə Təyini" rolu (regional rəhbərlər) — yalnız N.Təyini, İcra bağlı
+    function surveyOnly() { return Boolean(rbac().isSurveyOnly?.()); }
     function setSahaSubmode(sub) {
         if (!rbac().can("viewSurvey")) sub = "exec";
+        if (surveyOnly()) sub = "survey";
         rt.sahaSubmode = sub === "survey" ? "survey" : "exec";
         document.body.dataset.sahaSubmode = rt.sahaSubmode;
         document.querySelectorAll("#sahaSubmodeBar .saha-submode-btn").forEach(b => b.classList.toggle("active", b.dataset.sahaSub === rt.sahaSubmode));
@@ -4745,6 +4799,7 @@
                 const sv = surveys.find(s => s.id === b.dataset.fpShow);
                 if (!sv) return;
                 // İcra rejimində QALARAQ yalnız baxış qatı kimi aç!
+                if (surveyOnly()) return notify("Bu rolda yalnız Nöqtə Təyini açıqdır", "info");
                 if (rt.sahaSubmode !== "exec") setSahaSubmode("exec");
                 rt.activeRefSurveyId = sv.id;
                 document.getElementById("sahaKmzModal").hidden = true;
@@ -6957,8 +7012,10 @@
         if (sendBtn) sendBtn.hidden = !rbac().can("fieldSubmit") || isSvMode;
         if (sendSvBtn) sendSvBtn.hidden = !rbac().can("submitSurvey") || !isSvMode;
         if (permitReqBtn) permitReqBtn.hidden = r === "optic" || (!rbac().can("fieldSubmit") && !rbac().can("verifyMap"));
-        if (openHomeSvBtn) openHomeSvBtn.hidden = !(r === "field" && rbac().can("viewSurvey"));
-        if (backFieldBtn) backFieldBtn.hidden = r !== "field";
+        if (openHomeSvBtn) openHomeSvBtn.hidden = !(r === "field" && rbac().can("viewSurvey")) || surveyOnly();
+        if (backFieldBtn) backFieldBtn.hidden = r !== "field" || surveyOnly();
+        document.body.classList.toggle("bcg-survey-only", surveyOnly());
+        if (surveyOnly() && permitReqBtn) permitReqBtn.hidden = true;
         if (muftaBtn) muftaBtn.hidden = true;
         if (faultBtn) faultBtn.hidden = true;
         if (jrnBtn) {
@@ -6979,8 +7036,10 @@
             try { if (typeof tools !== "undefined") tools.setScope?.("optic"); } catch (_) {}
             try { applyModeLayerVisibility(); } catch (_) {}
         } else if (r === "field") {
-            if (rt.mode === "status") setWorkspaceMode("field");
+            if (rt.mode === "status" || (surveyOnly() && rt.mode !== "field")) setWorkspaceMode("field");
+            if (surveyOnly() && rt.sahaSubmode !== "survey") { setSahaSubmode("survey"); return; } // setSahaSubmode → applySahaRoleUI yenidən çağırılır
         }
+        setTimeout(applySurveyLink, 700);
         applySunMode(sunPref);
         renderRefSurveyCard();
         renderLeftTree();
@@ -9168,6 +9227,7 @@
         }
     }
     function init() {
+        captureSurveyLink();
         document.body.dataset.workspaceMode = "status";
         buildDOM();
         bindEvents();

@@ -33,6 +33,7 @@ Rəsmi rollar ([js/app.js](js/app.js) `window.BCG_RBAC` + [index.html](index.htm
 | `pmo` | **📊 PMO Excel** | PMO operatoru: `Status` (Google Sheets yazmaq/redaktə/geri almaq) + `HOME` (baxış + `🚗 Maşınlar GPS`). |
 | `field` | **👷 Sahə Mühəndisi** | Sahə mühəndisləri: Yalnız `Sahə` (`1) İcra` + `2) Nöqtə Təyini`) + `HOME → Nöqtə Təyini (Baxış)`. Öz yaratdıqlarını təsdiqə (`map_ok`) qədər düzəldə bilir. |
 | `optic` | **🔧 Optikçi** | Optikçilər: Yalnız `Sahə` daxilində **Optikçi sol-qovluq rejimi** (RM filtri aktiv). Gözləyən muftanı vurur (`Hazırdır`), svarka sxemi yazır, `🔴 Qəza bildir` göndərir (max 2 redaktə limiti). |
+| `survey` | **📍 Nöqtə Təyini** | Regional rəhbərlər (və ayrıca şəxslər): yalnız `Sahə → 2) Nöqtə Təyini` (İcra, Status, HOME, optikçi bağlı). Daxildə `field` kimi işləyir, `BCG_RBAC.isSurveyOnly()` = true. |
 | `view` | **👁️ Yalnız Baxış** | Müşahidəçilər: `Status` + `HOME` (yalnız oxuma). |
 
 ---
@@ -194,3 +195,6 @@ Rəsmi rollar ([js/app.js](js/app.js) `window.BCG_RBAC` + [index.html](index.htm
 - **v194 (2026-12-08):**
   - PMO fon toastları ("PMO Excel canlı yeniləndi", yeni layihə, 100% bitənlər, standart xətaları) **yalnız Status rejimində** göstərilir (`pmoToastAllowed()` [js/app.js](js/app.js)); bildiriş siyahısına yazılma davam edir.
   - Yuxarı pəncərənin 📁 menyusunda PMO layihəsinin **Rayon → TŞ nöqtələri** (yaşıl 📍; sahə obyekti olanlar 📁 və yuxarıda); seçəndə aktiv Rayon/TŞ təyin olunur və xəritə oraya uçur. 7+ sətirdə yuxarıda **🔍 axtarış**.
+- **v195 (2026-12-08):**
+  - Yeni rol **`survey` — 📍 Nöqtə Təyini** (regional rəhbərlər): `normalizeUserRole("survey") → "field"`, bayraq `state.surveyOnly` / `BCG_RBAC.isSurveyOnly()`; `body.bcg-survey-only` İcra keçidini, İcra göndərməsini, HOME N.Təyini keçidini gizlədir; `setSahaSubmode` həmişə `survey`. Admin "Rol kimi bax"-da önizləmə var. `bcg_staff.role = 'survey'` (RLS üçün fərq yoxdur).
+  - **Tərəfdaş şirkət inteqrasiyası:** [noqte-teyini.html](noqte-teyini.html) → `./?survey=1&at=lng,lat&ref=&src=&prj=`. `captureSurveyLink()` (init) linki `sessionStorage`-ə yazır, girişdən sonra `applySurveyLink()` Sahə → N.Təyini açır, dirəyə uçur, `ref` alt qovluq + Nöqtə adı, `prj` Layihə adı olur. `at` tərs (lat,lng) gəlsə AZ üçün avtomatik düzəlir. Tərəfdaş üçün düymə kodu: [docs/BCG-Noqte-Teyini-duyme-kodu.md](docs/BCG-Noqte-Teyini-duyme-kodu.md).

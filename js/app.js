@@ -440,8 +440,10 @@ function normalizeUserRole(raw) {
     if (r === "pmo" || r === "editor" || r === "manager") return "pmo";
     if (r === "optic" || r === "optik") return "optic";
     if (r === "field" || r === "engineer") return "field";
+    if (r === "survey" || r === "noqte") return "field"; // v195: "Nöqtə Təyini" rolu = mühəndis, amma yalnız Nöqtə Təyini (BCG_RBAC.isSurveyOnly)
     return "view";
 }
+const isSurveyRaw = raw => ["survey", "noqte"].includes(String(raw || "").trim().toLowerCase());
 /* ADMIN "👁️ ROL KİMİ BAX" ÖNİZLƏMƏSİ
    - Yalnız həqiqi admin üçün işləyir (digər rollarda sessionStorage açarı tamamilə nəzərə alınmır)
    - Yalnız bu brauzer tabında qalır (sessionStorage); tab bağlananda / "Admin-ə qayıt" ilə bitir
@@ -452,6 +454,7 @@ const ROLE_PREVIEW_OPTIONS = [
     { id: "pmo", role: "pmo", label: "📊 PMO Excel kimi bax", name: "PMO (önizləmə)", badge: "PMO Excel" },
     { id: "view", role: "view", label: "👁️ Yalnız Baxış kimi bax", name: "Baxış (önizləmə)", badge: "Yalnız Baxış" },
     { id: "field", role: "field", label: "👷 Sahə mühəndisi kimi bax", name: "Sahə Mühəndisi (önizləmə)", badge: "Sahə Mühəndisi" },
+    { id: "survey", role: "field", surveyOnly: true, label: "📍 Nöqtə Təyini (regional rəhbər) kimi bax", name: "Nöqtə Təyini (önizləmə)", badge: "Nöqtə Təyini" },
     { id: "optic_all", role: "optic", label: "🔧 Optikçi — 🌐 Ümumi", name: "Rəhim Ağamirzəyev", badge: "Optikçi · Ümumi" },
     { id: "optic_baku", role: "optic", label: "🔧 Optikçi — Bakı RM1, RM2", name: "Elmir Bayramov", badge: "Optikçi · Bakı RM1, RM2" },
     { id: "optic_qerb", role: "optic", label: "🔧 Optikçi — Qərb RM", name: "Şakir Muxtarov", badge: "Optikçi · Qərb RM" },
@@ -481,11 +484,13 @@ window.BCG_RBAC = {
     normalize: normalizeUserRole,
     getRole: getUserRole,
     getRealRole,
+    // v195: yalnız Nöqtə Təyini (regional rəhbərlər) — İcra, Status, HOME, optikçi bağlı
+    isSurveyOnly: () => { const pv = getRolePreview(); return pv ? Boolean(pv.surveyOnly) : Boolean(state.surveyOnly); },
     isPreview: () => Boolean(getRolePreview()),
     getPreview: getRolePreview,
     getUserName: () => getRolePreview()?.name || state.user?.name || state.user?.email || "İstifadəçi",
     getUserEmail: () => getRolePreview()?.email || state.user?.email || "",
-    label: role => ({ admin: "GIS Admin", pmo: "PMO Excel", field: "Mühəndis", optic: "Optikçi", view: "Baxış" }[normalizeUserRole(role)] || "Baxış"),
+    label: role => (isSurveyRaw(role) ? "Nöqtə Təyini" : ({ admin: "GIS Admin", pmo: "PMO Excel", field: "Mühəndis", optic: "Optikçi", view: "Baxış" }[normalizeUserRole(role)] || "Baxış")),
     can(perm) {
         const r = getUserRole();
         const matrix = {
@@ -556,8 +561,12 @@ function renderRolePreviewControl() {
 
 function renderRole() {
     const r = getUserRole();
+    const rawRoleNow = String(state.role || "").trim().toLowerCase();
+    if (isSurveyRaw(rawRoleNow)) state.surveyOnly = true;
+    else if (rawRoleNow !== "field") state.surveyOnly = false; // "field" = artıq normallaşdırılıb → əvvəlki bayraq qalır
     state.role = getRealRole();
     document.body.dataset.userRole = r;
+    document.body.classList.toggle("bcg-survey-only", window.BCG_RBAC.isSurveyOnly());
     renderRolePreviewControl();
     if (r === "field" || r === "optic") {
         document.body.dataset.workspaceMode = "field";
@@ -565,7 +574,7 @@ function renderRole() {
     const email = state.user?.email || "";
     const displayName = state.user?.name || email;
     const pvNow = getRolePreview();
-    $("roleBadge").textContent = pvNow ? `🔍 Önizləmə: ${pvNow.badge || window.BCG_RBAC.label(r)}` : window.BCG_RBAC.label(r);
+    $("roleBadge").textContent = pvNow ? `🔍 Önizləmə: ${pvNow.badge || window.BCG_RBAC.label(r)}` : (window.BCG_RBAC.isSurveyOnly() ? "Nöqtə Təyini" : window.BCG_RBAC.label(r));
     $("userEmail").textContent = displayName;
     $("userAvatar").textContent = (displayName || "U").charAt(0).toUpperCase();
     $("importBtn").hidden = !window.BCG_RBAC.can("kmzManage");
@@ -584,6 +593,7 @@ function renderRole() {
 
 async function handleLogin(event) {
     event.preventDefault();
+    state.surveyOnly = false;
     const email = $("loginUser").value.trim();
     const password = $("loginPass").value;
     if (!api.configured) {
@@ -1862,7 +1872,7 @@ async function enterApp(user) {
         // Baza yavaş/əlçatmaz olanda rol "Baxış"a düşməsin deyə son təsdiqlənmiş rolu yadda saxla
         try {
             const lr = JSON.parse(localStorage.getItem(LAST_ROLE_KEY) || "{}") || {};
-            if (roleEmailKey && fresh.role) { lr[roleEmailKey] = normalizeUserRole(fresh.role); localStorage.setItem(LAST_ROLE_KEY, JSON.stringify(lr)); }
+            if (roleEmailKey && fresh.role) { lr[roleEmailKey] = isSurveyRaw(fresh.role) ? "survey" : normalizeUserRole(fresh.role); localStorage.setItem(LAST_ROLE_KEY, JSON.stringify(lr)); }
         } catch {}
     } else {
         try {
@@ -10963,6 +10973,7 @@ document.addEventListener("DOMContentLoaded", init);
             editor: `<span class="pill" style="--tone:#F59E0B">📊 PMO Excel</span>`,
             field:  `<span class="pill" style="--tone:#06B6D4">👷 Sahə Mühəndisi</span>`,
             optic:  `<span class="pill" style="--tone:#A855F7">🔧 Optikçi</span>`,
+            survey: `<span class="pill" style="--tone:#10B981">📍 Nöqtə Təyini</span>`,
             view:   `<span class="pill" style="--tone:#3B82F6">👁️ Baxış</span>`,
             viewer: `<span class="pill" style="--tone:#3B82F6">👁️ Baxış</span>`
         };
