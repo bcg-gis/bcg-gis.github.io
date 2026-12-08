@@ -2967,6 +2967,10 @@
                 if (!confirm("Avicom linkindən çıxılsın? (çəkilmiş, göndərilməmiş işlər həmin nöqtə üçün yadda qalır)")) return;
                 exitSurveyLink(); showPlaceHead();
             };
+        } else if (isSv) {
+            // v197: Nöqtə Təyinində köhnə (İcra) qovluqları yoxdur — layihə/nöqtə Avicom linkindən və ya Göndər pəncərəsində yazılır
+            h.querySelector(".mph-folder")?.remove();
+            document.getElementById("mmPlaceFolderMenu")?.remove();
         } else h.querySelector(".mph-folder").onclick = e => { e.stopPropagation(); togglePlaceFolderMenu(h); };
         // yuxarı zolaqlarla / sağ relslə üst-üstə düşməsin
         try {

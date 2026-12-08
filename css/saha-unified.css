@@ -4214,3 +4214,6 @@ body.saha-sv-link[data-saha-submode="survey"] #sahaSurveyManual::before { conten
 .mm-place-head .mph-folder.mph-link { cursor: default; border-color: rgba(34, 211, 238, 0.5) !important; }
 .mm-place-head .mph-folder.mph-link .fa-link { color: #22d3ee; }
 .mm-place-head .mph-folder .mph-x { margin-left: 6px; padding: 2px 4px; color: #f87171; cursor: pointer; }
+
+/* v197: Nöqtə Təyini rolunda köhnə İcra qovluq seçiciləri (Layihə / Rayon / Nöqtə) yoxdur */
+body.bcg-survey-only .saha-picker-box .saha-sel-row { display: none !important; }
