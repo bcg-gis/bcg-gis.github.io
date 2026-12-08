@@ -2976,30 +2976,63 @@
         // v192: hər qovluğun altında onun alt qovluqları (sol paneldəki TŞ / nöqtə qrupları) da görünür
         m.innerHTML = list.map(p => {
             const val = p.pmoId ? String(p.pmoId) : `custom:${p.id}`;
-            const subs = Array.from(new Set(store.items.filter(it => it.projectId === p.id).map(it => (it.pointLabel || "").trim())));
-            if (val === cur && curPt && !subs.includes(curPt)) subs.push(curPt);
-            const showSubs = subs.length > 1 || (subs.length === 1 && subs[0] !== "");
+            // v194: PMO layihəsində onun Rayon → TŞ nöqtələri də (seçəndə xəritə oraya gedir); + sahədən gələn alt qovluqlar
+            const pmoSubs = [];
+            if (p.pmoId) getRayons(val).forEach(r => getSubPoints(val, r.id).forEach(sp => pmoSubs.push({ rid: String(r.id), sid: String(sp.id), label: sp.label, rn: r.name || "" })));
+            const pmoLbls = new Set(pmoSubs.map(x => x.label));
+            const usedPmo = new Set(store.items.filter(it => it.projectId === p.id).map(it => (it.pointLabel || "").trim()).filter(l => pmoLbls.has(l)));
+            const subs = Array.from(new Set(store.items.filter(it => it.projectId === p.id).map(it => (it.pointLabel || "").trim()))).filter(l => !pmoLbls.has(l));
+            if (val === cur && curPt && !subs.includes(curPt) && !pmoLbls.has(curPt)) subs.push(curPt);
+            const ovr = typeof store.config.activePtLabel === "string" && store.config.activePtFor === ptSig();
+            const pmoSorted = pmoSubs.sort((a, b) => (usedPmo.has(b.label) - usedPmo.has(a.label)) || a.label.localeCompare(b.label, "az", { numeric: true }));
+            const showOwn = subs.length > 1 || (subs.length === 1 && subs[0] !== "");
+            const total = (showOwn ? subs.length : 0) + pmoSorted.length;
+            const showSubs = total > 0;
+            const ownHtml = showOwn ? subs.sort((a, b) => (a === "") - (b === "") || a.localeCompare(b, "az")).map(sl =>
+                `<button type="button" class="mph-sub ${val === cur && ovr && sl === curPt ? "on" : ""}" data-fv="${esc(val)}" data-fpt="${esc(sl)}" title="${esc(sl || "Ümumi nöqtə")}"><i class="fa-regular fa-folder"></i><span>${esc(sl || "Ümumi nöqtə")}</span></button>`).join("") : "";
+            const pmoHtml = pmoSorted.map(x =>
+                `<button type="button" class="mph-sub pmo ${val === cur && !ovr && String(store.config.activeRayonId) === x.rid && String(store.config.activeSubId) === x.sid ? "on" : ""}" data-fv="${esc(val)}" data-frid="${esc(x.rid)}" data-fsid="${esc(x.sid)}" title="${esc(x.rn ? `${x.rn} · ${x.label}` : x.label)}"><i class="fa-solid ${usedPmo.has(x.label) ? "fa-folder" : "fa-location-dot"}"></i><span>${esc(x.label)}</span></button>`).join("");
             // v193: yığcam — alt qovluqlar yalnız aktiv qovluqda açıq; digərlərində ▸ N ilə açılır
-            const subHtml = showSubs ? `<div class="mph-subs" data-subs-of="${esc(val)}" ${val === cur ? "" : "hidden"}>${subs.sort((a, b) => (a === "") - (b === "") || a.localeCompare(b, "az")).map(sl =>
-                `<button type="button" class="mph-sub ${val === cur && sl === curPt ? "on" : ""}" data-fv="${esc(val)}" data-fpt="${esc(sl)}" title="${esc(sl || "Ümumi nöqtə")}"><i class="fa-regular fa-folder"></i><span>${esc(sl || "Ümumi nöqtə")}</span></button>`).join("")}</div>` : "";
-            const exp = showSubs ? `<span class="mph-exp" data-exp="${esc(val)}" title="Alt qovluqlar">${val === cur ? "▾" : "▸"} ${subs.length}</span>` : "";
+            const subHtml = showSubs ? `<div class="mph-subs" data-subs-of="${esc(val)}" ${val === cur ? "" : "hidden"}>${ownHtml}${pmoHtml}</div>` : "";
+            const exp = showSubs ? `<span class="mph-exp" data-exp="${esc(val)}" title="Alt qovluqlar / TŞ nöqtələri">${val === cur ? "▾" : "▸"} ${total}</span>` : "";
             return `<div class="mph-frow"><button type="button" data-fv="${esc(val)}" class="${val === cur && (!showSubs || !curPt) ? "on" : ""}" title="${esc(p.name)}"><i class="fa-solid fa-folder"></i><span>${esc(p.name)}</span></button>${exp}</div>${subHtml}`;
         }).join("") + (cur ? `<button type="button" data-fsubnew="1" class="mph-new"><i class="fa-solid fa-folder-tree"></i> Yeni alt qovluq…</button>` : "")
           + `<button type="button" data-fnew="1" class="mph-new"><i class="fa-solid fa-folder-plus"></i> Yeni qovluq…</button>`;
+        // v194: axtarış — çox sətir olanda yazıb tez tapmaq üçün
+        if (m.querySelectorAll(".mph-sub, .mph-frow").length > 7) {
+            m.insertAdjacentHTML("afterbegin", `<input type="search" class="mph-q" placeholder="🔍 Qovluq / TŞ axtar…">`);
+            const q = m.querySelector(".mph-q");
+            q.onclick = e => e.stopPropagation();
+            q.oninput = () => {
+                const v = q.value.trim().toLocaleLowerCase("az");
+                m.querySelectorAll(".mph-frow").forEach(r => { r.hidden = Boolean(v) && !r.textContent.toLocaleLowerCase("az").includes(v); });
+                m.querySelectorAll("[data-subs-of]").forEach(box => {
+                    let any = false;
+                    box.querySelectorAll(".mph-sub").forEach(b => { const ok = !v || (b.title || b.textContent).toLocaleLowerCase("az").includes(v); b.hidden = !ok; any = any || ok; });
+                    if (v) { box.hidden = !any; if (any) { const row = Array.from(m.querySelectorAll(".mph-frow")).find(r => r.querySelector(`[data-exp]`)?.dataset.exp === box.dataset.subsOf); if (row) row.hidden = false; } }
+                });
+            };
+        }
         head.appendChild(m);
         m.querySelectorAll("[data-exp]").forEach(x => x.onclick = e => {
             e.stopPropagation();
             const box = Array.from(m.querySelectorAll("[data-subs-of]")).find(d => d.dataset.subsOf === x.dataset.exp);
             if (!box) return;
             box.hidden = !box.hidden;
-            x.textContent = `${box.hidden ? "▸" : "▾"} ${box.children.length}`;
+            x.textContent = `${box.hidden ? "▸" : "▾"} ${box.querySelectorAll(".mph-sub").length}`;
         });
         m.querySelector(".mph-sub.on, button.on")?.scrollIntoView({ block: "nearest" });
         m.querySelectorAll("[data-fv]").forEach(b => b.onclick = e => {
             e.stopPropagation();
             if (b.dataset.fv !== cur) { store.config.activePmoProjId = b.dataset.fv; store.config.activeRayonId = ""; store.config.activeSubId = ""; }
-            if (b.hasAttribute("data-fpt")) setPtLabel(b.dataset.fpt);
+            let fly = null;
+            if (b.hasAttribute("data-frid")) {
+                store.config.activeRayonId = b.dataset.frid; store.config.activeSubId = b.dataset.fsid;
+                store.config.activePtLabel = null; store.config.activePtFor = "";
+                fly = getSubPoints(b.dataset.fv, b.dataset.frid).find(x => String(x.id) === b.dataset.fsid)?.coords;
+            } else if (b.hasAttribute("data-fpt")) setPtLabel(b.dataset.fpt);
             else { store.config.activePtLabel = null; store.config.activePtFor = ""; }
+            if (Array.isArray(fly) && window.map) window.map.flyTo({ center: fly, zoom: Math.max(window.map.getZoom(), 16.5), duration: 600 });
             saveStore(); renderPickerDropdowns(); renderLeftTree();
             m.remove(); showPlaceHead();
         });

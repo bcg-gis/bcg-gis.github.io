@@ -12253,6 +12253,8 @@ document.addEventListener("DOMContentLoaded", init);
         }).join("");
     }
 
+    // v194: PMO fon bildirişləri (toast) yalnız Status rejimində — HOME / Sahə ilə qarışmasın (4 rejim izolyasiyası)
+    function pmoToastAllowed() { return (document.body.dataset.workspaceMode || "status") === "status"; }
     function pushPmoNotif(entry, showToastNow = true) {
         const list = loadPmoNotifs();
         // Eyni xəta/standart bildirişi 20 san yeniləmədə təkrar yazılmasın
@@ -12271,7 +12273,7 @@ document.addEventListener("DOMContentLoaded", init);
         list.unshift(item);
         savePmoNotifs(list);
         renderPmoNotifsUI();
-        if (showToastNow) {
+        if (showToastNow && pmoToastAllowed()) {
             const isErr = entry.type === "error";
             const icon = isErr ? "⚠️" : (entry.type === "new_project" ? "🆕" : "✅");
             toast(`${icon} ${entry.title}: ${entry.detail}`, isErr);
@@ -13525,7 +13527,7 @@ document.addEventListener("DOMContentLoaded", init);
                 if (pushPmoNotif(errItem, false)) newErrAdded++;
             });
             if (newErrAdded > 0 && !silent) {
-                toast(`⚠️ ${newErrAdded} layihədə standart uyğunsuzluğu aşkarlandı — yuxarıdakı Bildirişlər bölməsinə baxın`, true);
+                if (pmoToastAllowed()) toast(`⚠️ ${newErrAdded} layihədə standart uyğunsuzluğu aşkarlandı — yuxarıdakı Bildirişlər bölməsinə baxın`, true);
             }
         }
 
@@ -13590,7 +13592,7 @@ document.addEventListener("DOMContentLoaded", init);
                             projectId: p.id
                         }, false);
                     });
-                    toast(`🆕 ${newProjects.length} yeni layihə əlavə olundu`);
+                    if (pmoToastAllowed()) toast(`🆕 ${newProjects.length} yeni layihə əlavə olundu`);
                 }
             }
 
@@ -13624,7 +13626,7 @@ document.addEventListener("DOMContentLoaded", init);
                             pmoSubId: c.subId
                         }, false);
                     });
-                    toast(`✅ ${newlyCompleted.length} nöqtə 100% tamamlandı (🟢)`);
+                    if (pmoToastAllowed()) toast(`✅ ${newlyCompleted.length} nöqtə 100% tamamlandı (🟢)`);
                 }
             }
         }
@@ -14537,7 +14539,7 @@ document.addEventListener("DOMContentLoaded", init);
                         const res = await applyPmoDataToMap(wb, true);
                         updatePmoLiveIndicators(true, `Fayl: ${pmoSourceName}`);
                         if (!res.unchanged && (res.updated > 0 || res.added > 0)) {
-                            toast(`📊 PMO Excel faylında dəyişiklik aşkarlandı: ${res.updated} yeniləndi, ${res.added} əlavə olundu`);
+                            if (pmoToastAllowed()) toast(`📊 PMO Excel faylında dəyişiklik aşkarlandı: ${res.updated} yeniləndi, ${res.added} əlavə olundu`);
                         }
                     }
                 } catch {}
@@ -14559,7 +14561,7 @@ document.addEventListener("DOMContentLoaded", init);
                     const res = await applyPmoDataToMap(wb, true);
                     updatePmoLiveIndicators(true, cfg.url);
                     if (!res.unchanged && (res.updated > 0 || res.added > 0)) {
-                        toast(`📊 PMO Excel canlı yeniləndi: ${res.updated} obyekt yeniləndi`);
+                        if (pmoToastAllowed()) toast(`📊 PMO Excel canlı yeniləndi: ${res.updated} obyekt yeniləndi`);
                     }
                 } catch (err) {
                     console.warn("PMO live poll error:", err);

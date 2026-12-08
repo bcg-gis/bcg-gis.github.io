@@ -191,3 +191,6 @@ Rəsmi rollar ([js/app.js](js/app.js) `window.BCG_RBAC` + [index.html](index.htm
   - **Növ ▾** yuxarıdan dəyişəndə nöqtə ATILMIR, yalnız növ dəyişir (`openRightPointPicker({changeOnly:true})`). Növ seçicisi açıq ikən xəritəyə toxunuş köhnə növü əlavə etmir — hədəfi ora aparır (`tapWhilePicking`); OK da gözləyir.
   - Çəkilmiş xətt/poliqon redaktəsində (Sahə + HOME N.Təyini) **− / +** düymələri: − seçilmiş qırmızı təpəni silir, + mərkəz nişanına seçilmişdən sonra yeni təpə qoyur; redaktə zamanı mərkəz nişanı görünür (`body.saha-vtx-edit`).
 - **v193 (2026-12-08):** Yuxarı pəncərənin 📁 menyusu yığcam: 28px sətirlər, ~6 sətir hündürlük + sürüşdürmə, uzun adlar `…` ilə (tam ad `title`-da); alt qovluqlar yalnız aktiv qovluqda açıq, digərlərində `▸ N` ilə açılır.
+- **v194 (2026-12-08):**
+  - PMO fon toastları ("PMO Excel canlı yeniləndi", yeni layihə, 100% bitənlər, standart xətaları) **yalnız Status rejimində** göstərilir (`pmoToastAllowed()` [js/app.js](js/app.js)); bildiriş siyahısına yazılma davam edir.
+  - Yuxarı pəncərənin 📁 menyusunda PMO layihəsinin **Rayon → TŞ nöqtələri** (yaşıl 📍; sahə obyekti olanlar 📁 və yuxarıda); seçəndə aktiv Rayon/TŞ təyin olunur və xəritə oraya uçur. 7+ sətirdə yuxarıda **🔍 axtarış**.

@@ -4191,3 +4191,10 @@ body.saha-vtx-edit[data-workspace-mode="admin_home"] .mm-reticle { display: bloc
 .mm-place-fmenu .mph-sub { padding-left: 10px !important; height: 26px !important; font-size: 11.5px !important; }
 body.saha-sun-mode .mm-place-fmenu .mph-exp { color: #b45309; background: #fef3c7; }
 body.saha-sun-mode .mm-place-fmenu button:hover, body.saha-sun-mode .mm-place-fmenu button.on { background: #dbeafe !important; }
+
+/* v194: qovluq menyusu — axtarış + PMO TŞ nöqtələri */
+.mm-place-fmenu .mph-q { position: sticky; top: -4px; z-index: 1; width: 100%; height: 28px; margin: 0 0 3px; padding: 0 8px; border-radius: 7px; border: 1px solid rgba(148, 163, 184, 0.35); background: #0b1220; color: #e2e8f0; font-size: 12px; outline: none; flex: none; -webkit-user-select: text; user-select: text; }
+.mm-place-fmenu .mph-q:focus { border-color: #22d3ee; }
+.mm-place-fmenu .mph-frow[hidden], .mm-place-fmenu .mph-sub[hidden] { display: none !important; }
+.mm-place-fmenu .mph-sub.pmo i { color: #34d399; }
+body.saha-sun-mode .mm-place-fmenu .mph-q { background: #f8fafc; color: #0f172a; border-color: #cbd5e1; }
