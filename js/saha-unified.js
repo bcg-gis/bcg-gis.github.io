@@ -815,6 +815,11 @@
                 if (it.visible === false) return;
                 pushObjToArrays(it, pts, lbls, lines, polys);
             });
+            const lk = store.config?.svLink; // v196: Avicom nöqtəsi üçün artıq göndərilmiş iş də görünür
+            if (lk) (store.surveys || []).forEach(sv => {
+                if (!sv || sv.point_name !== linkPtName(lk) || sv.project_title !== linkProjTitle(lk)) return;
+                (sv.items || []).forEach(it => { if (it && it.visible !== false) pushObjToArrays(it, pts, lbls, lines, polys); });
+            });
         } else {
             if (isHomeSurveyTab) {
                 // HOME → 📁 NÖQTƏ TƏYİNİ: 3-səviyyəli checkbox (Layihə → Nöqtə → Alt-qovluq) filtri ilə göstər
@@ -2950,7 +2955,19 @@
             if (keepTool === "marker" && !stickyValid()) openRightPointPicker();
         };
         h.querySelector(".mph-type").onclick = () => { if (rt.placeTool === "marker") openRightPointPicker({ changeOnly: true }); };
-        h.querySelector(".mph-folder").onclick = e => { e.stopPropagation(); togglePlaceFolderMenu(h); };
+        const lk = isSv ? svLinkActive() : null;
+        if (lk) { // v196: Avicom linki — layihə/nöqtə oradan gəlir, qovluq seçimi yoxdur
+            const fb = h.querySelector(".mph-folder");
+            fb.classList.add("mph-link");
+            fb.title = "Bu iş Avicom proqramından açılıb — layihə və nöqtə oradan gəlir. ✕ = linkdən çıx";
+            fb.innerHTML = `<i class="fa-solid fa-link"></i><span class="mph-fn">${esc(lk.src || "Link")}${lk.ref ? ` › ${esc(lk.ref)}` : ""}</span><i class="fa-solid fa-xmark mph-x" title="Linkdən çıx"></i>`;
+            fb.onclick = e => {
+                e.stopPropagation();
+                if (!e.target.closest(".mph-x")) return;
+                if (!confirm("Avicom linkindən çıxılsın? (çəkilmiş, göndərilməmiş işlər həmin nöqtə üçün yadda qalır)")) return;
+                exitSurveyLink(); showPlaceHead();
+            };
+        } else h.querySelector(".mph-folder").onclick = e => { e.stopPropagation(); togglePlaceFolderMenu(h); };
         // yuxarı zolaqlarla / sağ relslə üst-üstə düşməsin
         try {
             const stage = h.offsetParent?.getBoundingClientRect() || { top: 0 };
@@ -3653,6 +3670,35 @@
         if (c[0] >= 38 && c[0] <= 42.5 && c[1] >= 44 && c[1] <= 51) c = [c[1], c[0]];
         return c;
     }
+    // v196: link rejimi — hər Avicom nöqtəsinin öz qaralaması var; başqa nöqtəyə keçəndə xəritə boş açılır
+    function svLinkKey(d) { return d ? `${d.src || ""}|${d.prj || ""}|${d.ref || ""}` : ""; }
+    function svLinkActive() {
+        const d = store.config?.svLink;
+        return d && rt.mode === "field" && rt.sahaSubmode === "survey" ? d : null;
+    }
+    function switchSurveyLinkDraft(newD) {
+        store.surveyDraftsByLink = store.surveyDraftsByLink || {};
+        const oldKey = svLinkKey(store.config.svLink);
+        const newKey = svLinkKey(newD);
+        if (oldKey === newKey) return;
+        const cur = store.surveyDraftItems || [];
+        if (oldKey) { if (cur.length) store.surveyDraftsByLink[oldKey] = cur; else delete store.surveyDraftsByLink[oldKey]; }
+        else if (cur.length) store.surveyDraftsByLink["__own__"] = cur; // linksiz öz qaralaması itməsin
+        store.surveyDraftItems = (newKey ? store.surveyDraftsByLink[newKey] : store.surveyDraftsByLink["__own__"]) || [];
+        if (newKey) delete store.surveyDraftsByLink[newKey]; else delete store.surveyDraftsByLink["__own__"];
+        store.config.svLink = newD || null;
+    }
+    function exitSurveyLink() {
+        switchSurveyLinkDraft(null);
+        store.config.activePtLabel = null; store.config.activePtFor = "";
+        const pjInp = document.getElementById("sahaSurveyProjInp");
+        const ptInp = document.getElementById("sahaSurveyPtInp");
+        if (pjInp) pjInp.value = ""; if (ptInp) ptInp.value = "";
+        document.body.classList.remove("saha-sv-link");
+        saveStore(); renderLeftTree(); refreshMap();
+    }
+    function linkProjTitle(d) { return d?.prj || d?.src || ""; }
+    function linkPtName(d) { return d?.ref || [d?.src, d?.ref].filter(Boolean).join(" · ") || ""; }
     function applySurveyLink() {
         let d = null;
         try { d = JSON.parse(sessionStorage.getItem(SV_LINK_KEY) || "null"); } catch (_) {}
@@ -3673,12 +3719,15 @@
         if (!window.map) return setTimeout(applySurveyLink, 500);
         sessionStorage.removeItem(SV_LINK_KEY);
         if (rt.mode !== "field") setWorkspaceMode("field");
+        switchSurveyLinkDraft(d); // əvvəlki nöqtənin işi öz yerində qalır, yeni nöqtə boş (və ya əvvəlki qaralaması ilə) açılır
         if (rt.sahaSubmode !== "survey") setSahaSubmode("survey");
         const pjInp = document.getElementById("sahaSurveyProjInp");
         const ptInp = document.getElementById("sahaSurveyPtInp");
-        if (pjInp && d.prj) pjInp.value = d.prj;
-        if (ptInp && (d.ref || d.src)) ptInp.value = lbl;
-        if (lbl) { setPtLabel(lbl); saveStore(); }
+        if (pjInp) pjInp.value = linkProjTitle(d);
+        if (ptInp) ptInp.value = linkPtName(d);
+        if (lbl) setPtLabel(lbl);
+        document.body.classList.add("saha-sv-link");
+        saveStore(); renderLeftTree(); refreshMap();
         if (at) applyFocusFromUrl(focusUrl("./?", at, lbl || "Dirək"));
         notify(`🔗 ${d.src ? d.src + " — " : ""}${d.ref ? "dirək " + d.ref : "link"} açıldı. + ilə işləri əlavə edin`, "success");
     }
@@ -4535,8 +4584,10 @@
 
         const manualProj = (document.getElementById("sahaSurveyProjInp")?.value || "").trim();
         const manualPt = (document.getElementById("sahaSurveyPtInp")?.value || "").trim();
-        const defProj = manualProj || pmoProj?.name || "";
-        const defPt = manualPt || sub?.label || "";
+        const lkSv = store.config?.svLink || null;
+        const defProj = lkSv ? linkProjTitle(lkSv) : (manualProj || pmoProj?.name || "");
+        const defPt = lkSv ? linkPtName(lkSv) : (manualPt || sub?.label || "");
+        const lockAttr = lkSv ? ` readonly title="Avicom proqramından gəlir"` : "";
         const summaryText = summarizeSurveyItems(draft).map(([k, v]) => `${k}: ${v.val} ${v.unit}`).join(" · ") || "Hələ obyekt çəkilməyib";
 
         const cat = window.BCG_SURVEY_CATALOG;
@@ -4572,8 +4623,8 @@
                 <b>Xəritədən çəkilən (${draft.length} obyekt):</b><br>${esc(summaryText)}
             </div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
-                <div class="saha-field"><span>Layihə adı *</span><input class="saha-sel" id="svProjTitle" value="${esc(defProj)}" placeholder="Məs. 93 Radar"></div>
-                <div class="saha-field"><span>Nöqtə adı / TŞ *</span><input class="saha-sel" id="svPtName" value="${esc(defPt)}" placeholder="Məs. 34TŞ-002"></div>
+                <div class="saha-field"><span>Layihə adı *</span><input class="saha-sel" id="svProjTitle" value="${esc(defProj)}" placeholder="Məs. 93 Radar"${lockAttr}></div>
+                <div class="saha-field"><span>Nöqtə adı / TŞ *</span><input class="saha-sel" id="svPtName" value="${esc(defPt)}" placeholder="Məs. 34TŞ-002"${lockAttr}></div>
             </div>
             ${matGroupsHtml ? `<div style="font-size:11.5px;font-weight:700;color:#fde68a;margin-top:2px">📋 Excel Material Cədvəli (51 bənd — xəritədən çəkilənlər hazır dolub):</div><div class="sv-mat-wrap">${matGroupsHtml}</div>` : ""}
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
@@ -4681,13 +4732,16 @@
                 store.surveys = store.surveys || [];
                 store.surveys.unshift({ ...payload, visible: true, fromDb: ok });
                 store.surveyDraftItems = [];
-                if (document.getElementById("sahaSurveyProjInp")) document.getElementById("sahaSurveyProjInp").value = "";
-                if (document.getElementById("sahaSurveyPtInp")) document.getElementById("sahaSurveyPtInp").value = "";
+                if (!lkSv) {
+                    if (document.getElementById("sahaSurveyProjInp")) document.getElementById("sahaSurveyProjInp").value = "";
+                    if (document.getElementById("sahaSurveyPtInp")) document.getElementById("sahaSurveyPtInp").value = "";
+                }
                 saveStore();
                 document.getElementById("sahaKmzModal").hidden = true;
                 renderLeftTree();
                 if (rt.mode === "admin_home") renderAdminHome();
                 refreshMap();
+                if (ok && lkSv) notify(`✅ ${pointName} bazaya yazıldı. Növbəti nöqtə üçün Avicom proqramına qayıdın`, "success"); else
                 notify(ok ? `✅ Nöqtə təyini bazaya yazıldı: ${pointName}` : `⏳ Nöqtə təyini növbəyə saxlandı${errMsg ? " (" + errMsg + ")" : ""}`, ok ? "success" : "warning");
             };
         }, { wide: true });
@@ -7015,6 +7069,15 @@
         if (openHomeSvBtn) openHomeSvBtn.hidden = !(r === "field" && rbac().can("viewSurvey")) || surveyOnly();
         if (backFieldBtn) backFieldBtn.hidden = r !== "field" || surveyOnly();
         document.body.classList.toggle("bcg-survey-only", surveyOnly());
+        { // v196: Avicom link rejimi səhifə yenilənəndə də qalır
+            const lk = store.config?.svLink;
+            document.body.classList.toggle("saha-sv-link", Boolean(lk));
+            if (lk) {
+                const pjInp = document.getElementById("sahaSurveyProjInp"), ptInp = document.getElementById("sahaSurveyPtInp");
+                if (pjInp && !pjInp.value) pjInp.value = linkProjTitle(lk);
+                if (ptInp && !ptInp.value) ptInp.value = linkPtName(lk);
+            }
+        }
         if (surveyOnly() && permitReqBtn) permitReqBtn.hidden = true;
         if (muftaBtn) muftaBtn.hidden = true;
         if (faultBtn) faultBtn.hidden = true;

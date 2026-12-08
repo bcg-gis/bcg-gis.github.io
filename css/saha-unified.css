@@ -4206,3 +4206,11 @@ body.bcg-survey-only #sahaOpenHomeSurveysBtn,
 body.bcg-survey-only #ahBackFieldBtn,
 body.bcg-survey-only #sahaPermitReqBtn { display: none !important; }
 body.bcg-survey-only .mm-place-head .mph-mode { cursor: default; opacity: 1; }
+
+/* v196: Avicom link rejimi — layihə/nöqtə oradan gəlir: seçicilər gizli, adlar yalnız oxunur */
+body.saha-sv-link[data-saha-submode="survey"] .saha-picker-box .saha-sel-row { display: none !important; }
+body.saha-sv-link[data-saha-submode="survey"] #sahaSurveyManual input { pointer-events: none; opacity: 0.9; border-color: rgba(34, 211, 238, 0.45); }
+body.saha-sv-link[data-saha-submode="survey"] #sahaSurveyManual::before { content: "🔗 Avicom proqramından gəlir"; display: block; font-size: 11px; color: #67e8f9; margin-bottom: 3px; }
+.mm-place-head .mph-folder.mph-link { cursor: default; border-color: rgba(34, 211, 238, 0.5) !important; }
+.mm-place-head .mph-folder.mph-link .fa-link { color: #22d3ee; }
+.mm-place-head .mph-folder .mph-x { margin-left: 6px; padding: 2px 4px; color: #f87171; cursor: pointer; }
