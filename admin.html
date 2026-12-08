@@ -688,7 +688,7 @@
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" crossorigin="anonymous"></script>
     <script src="js/config.js?v=20261202h"></script>
-    <script src="js/api.js?v=20261208a"></script>
+    <script src="js/api.js?v=20261208b"></script>
     <script>
         const USERS_KEY = "bcg.admin.users.v1";
         const DELETED_USERS_KEY = "bcg.deleted.users.v1";
@@ -1308,7 +1308,8 @@
                 if (!u || !u.email) return location.replace("index.html");
                 const em = String(u.email).trim().toLowerCase();
                 const reg = getUsers().find(x => String(x.email || "").trim().toLowerCase() === em);
-                const role = String(u.role || reg?.role || "").toLowerCase();
+                const role = String((u.role && u.role !== "authenticated" ? u.role : "") || reg?.role || "").toLowerCase();
+                if (role !== "admin" && api.isDbAdmin && await api.isDbAdmin()) return; // v203: bazada admin → icazə
                 if (role !== "admin") {
                     if (api.pullCloudRegistry) { try { await api.pullCloudRegistry(true); } catch {} }
                     const reg2 = getUsers().find(x => String(x.email || "").trim().toLowerCase() === em);

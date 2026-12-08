@@ -1237,6 +1237,11 @@ const api = (() => {
         pullCloudRegistry,
         registerAdminUserInCloud,
         // v184: işçinin bazaya girişini aç/bağla (Admin paneldən silinəndə bağlanır)
+        // v203: admin.html kilidi — bazada (profiles.role) admin olub-olmadığını yoxla
+        async isDbAdmin() {
+            if (!client) return false;
+            try { const { data, error } = await client.rpc("is_admin"); return !error && data === true; } catch { return false; }
+        },
         async setStaffActive(email, active) {
             if (!configured || !email) return;
             try { await client.rpc("bcg_set_staff_active", { p_email: String(email).trim(), p_active: Boolean(active) }); } catch {}
