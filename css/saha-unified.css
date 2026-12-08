@@ -4108,3 +4108,35 @@ body[data-workspace-mode="admin_home"] #themeRailBtn { display: none !important;
 body.bcg-status-moon[data-workspace-mode="status"] .appbar { filter: invert(0.92) hue-rotate(180deg); }
 body.bcg-status-moon[data-workspace-mode="status"] .appbar :is(img, canvas) { filter: invert(1) hue-rotate(180deg); }
 body.bcg-status-moon[data-workspace-mode="status"] .appbar .top-actions { filter: invert(1) hue-rotate(180deg); } /* menyu öz tünd rəngində qalsın */
+
+/* v189: bazaya qoşulmayan (lokal) hesab xəbərdarlığı — aşağı ortada, heç nəyin üstünə düşmür (kiçik zolaq) */
+.bcg-nodb-bar { position: fixed; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 2500; display: flex; align-items: center; gap: 7px; padding: 6px 12px; border-radius: 999px; background: #7f1d1d; color: #fff; font: 700 12px/1.2 Inter, system-ui, sans-serif; box-shadow: 0 6px 18px rgba(0,0,0,.35); pointer-events: auto; max-width: calc(100vw - 140px); }
+.bcg-nodb-bar i { color: #fca5a5; }
+
+/* v190: ardıcıl nöqtə qoyma — YUXARI pəncərə: rejim (İcra / N.Təyini) · 📁 qovluq ▾ · növ ▾ (ortada, heç nəyin üstünə düşmür) */
+.mm-place-head[hidden] { display: none !important; }
+.mm-place-head { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); z-index: 660; display: flex; align-items: center; gap: 6px; max-width: min(620px, calc(100% - 260px)); padding: 5px 6px; border-radius: 12px; background: #0f172a; border: 1px solid rgba(148, 163, 184, 0.3); box-shadow: 0 8px 22px rgba(2, 6, 23, 0.45); font: 700 12.5px/1.2 Inter, system-ui, sans-serif; color: #e2e8f0; }
+.mm-place-head button { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border-radius: 9px; border: 1px solid rgba(148, 163, 184, 0.28); background: #1e293b; color: #e2e8f0; font: inherit; cursor: pointer; white-space: nowrap; min-width: 0; }
+.mm-place-head button:disabled { cursor: default; opacity: 0.85; }
+.mm-place-head .mph-mode { background: #0e7490; border-color: #22d3ee; color: #fff; }
+.mm-place-head .mph-mode.sv { background: #7c3aed; border-color: #c4b5fd; }
+.mm-place-head .mph-mode i { font-size: 10px; opacity: 0.85; }
+.mm-place-head .mph-folder { flex: 1 1 auto; justify-content: center; background: #111827; }
+.mm-place-head .mph-folder > i:first-child { color: #fbbf24; }
+.mm-place-head .mph-fn { overflow: hidden; text-overflow: ellipsis; max-width: 240px; }
+.mm-place-head .mph-car { font-size: 10px; color: #94a3b8; }
+.mm-place-head .mph-dot { width: 11px; height: 11px; border-radius: 50%; border: 1.5px solid rgba(255, 255, 255, 0.8); flex: none; }
+.mm-place-head .mph-tl { overflow: hidden; text-overflow: ellipsis; max-width: 150px; }
+.mm-place-fmenu { position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%); min-width: 240px; max-height: 50vh; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; padding: 6px; border-radius: 12px; background: #0f172a; border: 1px solid rgba(148, 163, 184, 0.3); box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45); }
+.mm-place-fmenu button { justify-content: flex-start; height: 34px !important; background: transparent !important; border-color: transparent !important; }
+.mm-place-fmenu button:hover, .mm-place-fmenu button.on { background: #1e3a5f !important; }
+.mm-place-fmenu button i { color: #fbbf24; }
+.mm-place-fmenu .mph-new { color: #67e8f9 !important; border-top: 1px solid rgba(148, 163, 184, 0.2) !important; border-radius: 0 0 8px 8px; }
+body.saha-sun-mode .mm-place-head, body.saha-sun-mode .mm-place-fmenu { background: #ffffff; color: #0f172a; border-color: #cbd5e1; }
+body.saha-sun-mode .mm-place-head button { background: #f1f5f9; color: #0f172a; border-color: #cbd5e1; }
+body.saha-sun-mode .mm-place-head .mph-mode { background: #0e7490; color: #fff; }
+body.saha-sun-mode .mm-place-head .mph-mode.sv { background: #7c3aed; color: #fff; }
+@media (max-width: 900px) { .mm-place-head { top: 64px !important; max-width: calc(100% - 16px) !important; } }
+@media (max-width: 760px) { .mm-place-head { gap: 4px; padding: 4px; font-size: 11.5px; } .mm-place-head .mph-fn { max-width: 110px; } .mm-place-head .mph-tl { max-width: 80px; } .mm-place-head button { padding: 0 7px; } }
+/* Sol panel bağlı olanda ☰ yanında ▸ üçbucaq — paneli aç / bağla */
+.saha-map-float-left .side-caret i { font-size: 16px; }
