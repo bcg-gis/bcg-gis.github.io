@@ -3547,7 +3547,32 @@
         } catch (_) {}
     }
 
-    function showLiveOfficeAlert(kind, title, subtitle, targetTab, focusId) {
+    /* v191: bildirişə toxunanda xəritə HƏMİN nöqtəyə yaxınlaşır — link-ə ?at=lng,lat&lbl=ad əlavə olunur */
+    function focusUrl(base, coords, label) {
+        const lng = Number(coords?.[0]), lat = Number(coords?.[1]);
+        if (!Number.isFinite(lng) || !Number.isFinite(lat)) return base;
+        const sep = base.includes("?") ? (base.endsWith("?") ? "" : "&") : "?";
+        return `${base}${sep}at=${lng.toFixed(6)},${lat.toFixed(6)}${label ? `&lbl=${encodeURIComponent(String(label).slice(0, 60))}` : ""}`;
+    }
+    function applyFocusFromUrl(urlStr) {
+        try {
+            const u = new URL(urlStr || location.href, location.origin);
+            const at = (u.searchParams.get("at") || "").split(",").map(Number);
+            if (at.length !== 2 || !at.every(Number.isFinite)) return false;
+            const lbl = u.searchParams.get("lbl") || "";
+            const go = () => {
+                if (!window.map) return setTimeout(go, 400);
+                if (rt.mode === "admin_home") collapseHomeDrawer();
+                if (rt.mode === "field") setSahaSideClosed(true);
+                window.map.flyTo({ center: at, zoom: 18, duration: 900 });
+                setTimeout(() => showSearchFocus({ type: "point", coords: at }, lbl, "#ef4444"), 250);
+            };
+            setTimeout(go, 350);
+            if (!urlStr) { try { u.searchParams.delete("at"); u.searchParams.delete("lbl"); history.replaceState(null, "", u.pathname + (u.search || "")); } catch (_) {} }
+            return true;
+        } catch (_) { return false; }
+    }
+    function showLiveOfficeAlert(kind, title, subtitle, targetTab, focusId, focusAt) {
         if (!rbac().can("viewHome")) return;
         playAlertSound(kind);
         // OS / Brauzer ekran bildirişi (Service Worker üzərindən daha etibarlıdır!)
@@ -3559,7 +3584,7 @@
                         icon: "./favicon.svg",
                         tag: `bcg_${kind}_${Date.now()}`,
                         requireInteraction: kind === "fault",
-                        data: { url: `./?homeTab=${targetTab}`, kind }
+                        data: { url: focusUrl(`./?homeTab=${targetTab}`, focusAt, subtitle.split(" · ")[0]), kind }
                     }).catch(() => {});
                 }).catch(() => {});
             } else {
@@ -3586,6 +3611,7 @@
             document.getElementById("adminHomeDrawer")?.classList.remove("collapsed");
             renderAdminHome();
             if (focusId) setTimeout(() => { try { window.BCG_SAHA_BRIDGE?.openItem?.(focusId); } catch (_) {} }, 250); // vurulan muftaya uç + pəncərəsini aç
+            else if (focusAt) applyFocusFromUrl(focusUrl("./?", focusAt, subtitle.split(" · ")[0])); // qəza → nöqtəyə yaxınlaş
             if (kind === "mufta") setTimeout(() => openRecentMuftasWin(true), 300); // + 🕒 son vurulanlar pəncərəsi
         };
         document.body.appendChild(el);
@@ -3670,7 +3696,7 @@
                 if (alertSeeded && rbac().can("viewHome")) {
                     const newF = faultRows.find(f => f && f.id && !knownFaultIds.has(f.id));
                     if (newF) {
-                        showLiveOfficeAlert("fault", "YENİ QƏZA BİLDİRİLDİ!", `${newF.tsh_no || "Ünvan"} · ${newF.reported_by_name || "Optikçi"} — ${newF.needed_material || ""}`, "daily");
+                        showLiveOfficeAlert("fault", "YENİ QƏZA BİLDİRİLDİ!", `${newF.tsh_no || "Ünvan"} · ${newF.reported_by_name || "Optikçi"} — ${newF.needed_material || ""}`, "daily", null, [newF.lng, newF.lat]);
                     }
                 }
                 faultRows.forEach(f => { if (f?.id) knownFaultIds.add(f.id); });
@@ -3892,7 +3918,7 @@
                                 kind: "pending",
                                 title: `⏳ Yeni Mufta Yeri · ${projTitle}`,
                                 body: `${rbac().getUserName()}: ${mftRows.length} mufta (İcrada olanlar bölməsinə düşdü)`,
-                                url: "./",
+                                url: focusUrl("./?", mftRows[0]?.coords, mftRows[0]?.label),
                                 roles: ["optic"]
                             });
                         }
@@ -4779,7 +4805,7 @@
                             kind: "pending",
                             title: `⏳ Yeni Mufta Yeri · ${projTitle}`,
                             body: `${rbac().getUserName()}: ${label} (${mftType})${fedPoints ? " · " + fedPoints : ""}`,
-                            url: "./?homeTab=projects",
+                            url: focusUrl("./?homeTab=projects", coords, label),
                             roles: ["admin", "optic"]
                         });
                     } catch (e) { console.error("Waiting mufta DB err:", e); }
@@ -4958,7 +4984,7 @@
                             kind: "fault",
                             title: `🚨 YENİ QƏZA · ${payload.tsh_no || "Ünvan"}`,
                             body: `${payload.reported_by_name || "Optikçi"}: ${payload.needed_material || "Material qeyd olunmayıb"}`,
-                            url: "./?homeTab=daily",
+                            url: focusUrl("./?homeTab=daily", [payload.lng, payload.lat], payload.tsh_no || "Qəza"),
                             roles: ["admin", "pmo", "view"]
                         });
                     }
@@ -4976,6 +5002,88 @@
         });
     }
 
+    /* v191: QƏZA — briqada üçün HAZIR MƏTN (kopyala / paylaş): yer, rayon, RM, koordinat + xəritə linki, material, foto, vaxt */
+    async function lookupRayon(lat, lng) {
+        const key = `${Number(lat).toFixed(4)},${Number(lng).toFixed(4)}`;
+        let cache = {};
+        try { cache = JSON.parse(localStorage.getItem("bcg_rayon_cache") || "{}"); } catch (_) {}
+        if (cache[key]) return cache[key];
+        try {
+            const ctl = new AbortController();
+            const t = setTimeout(() => ctl.abort(), 4500);
+            const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=12&accept-language=az&lat=${lat}&lon=${lng}`, { signal: ctl.signal });
+            clearTimeout(t);
+            const j = await r.json();
+            const a = j?.address || {};
+            const rayon = a.county || a.state_district || a.municipality || a.city || a.town || a.state || "";
+            const place = a.village || a.town || a.city || a.suburb || a.hamlet || "";
+            const val = [rayon, place && place !== rayon ? place : ""].filter(Boolean).join(", ");
+            if (val) { cache[key] = val; try { localStorage.setItem("bcg_rayon_cache", JSON.stringify(cache)); } catch (_) {} }
+            return val;
+        } catch (_) { return ""; }
+    }
+    async function buildFaultBrief(flt) {
+        const lat = Number(flt.lat), lng = Number(flt.lng);
+        const has = Number.isFinite(lat) && Number.isFinite(lng);
+        const rm = has ? (window.BCG_AZ_BORDER?.findRm?.(lng, lat) || "") : "";
+        const rayon = has ? await lookupRayon(lat, lng) : "";
+        const { text: note, route } = unpackFaultNote(flt.note);
+        const stg = getFaultStage(flt);
+        const prjName = (() => {
+            const id = String(flt.project_id || "");
+            return getLiveExcelProjects().find(p => String(p.id) === id)?.name || store.projects.find(p => p.id === id || String(p.pmoId) === id)?.name || "";
+        })();
+        const media = normalizePhotoUrls(flt.before_photos);
+        const links = media.filter(u => /^https?:/i.test(u));
+        const local = media.length - links.length;
+        const lines = [
+            `🚨 QƏZA${flt.tsh_no ? " — " + flt.tsh_no : ""}`,
+            `Mərhələ: ${stg === "fo_pulled" ? "🟠 FO çəkilib — mufta vurulmalıdır" : stg === "resolved" ? "🟢 Bərpa olunub" : "🔴 FO çəkilməlidir"}`,
+            prjName ? `📁 Layihə: ${prjName}` : "",
+            (rayon || rm) ? `🗺️ Rayon: ${rayon || "—"}${rm ? ` (${rm})` : ""}` : "",
+            has ? `📍 Koordinat: ${lat.toFixed(6)}, ${lng.toFixed(6)}` : "",
+            has ? `🔗 Xəritə: https://www.google.com/maps?q=${lat.toFixed(6)},${lng.toFixed(6)}` : "",
+            `🧰 Lazım olan material: ${flt.needed_material || "—"}`,
+            route ? `📏 Kabel trayektoriyası: ${Math.round(lineMeters(route))} m` : "",
+            note ? `📝 Qeyd: ${note}` : "",
+            `🕒 Vaxt: ${fmtTs(flt.reported_at)}`,
+            `👤 Bildirən: ${flt.reported_by_name || flt.reported_by || "—"}`,
+            links.length ? `📷 Foto / video:\n${links.map((u, i) => `  ${i + 1}) ${u}`).join("\n")}` : "",
+            local ? `📷 ${local} foto saytda (bcg-gis.github.io)` : ""
+        ];
+        return lines.filter(Boolean).join("\n");
+    }
+    async function copyText(txt) {
+        try { await navigator.clipboard.writeText(txt); return true; } catch (_) {}
+        try {
+            const ta = document.createElement("textarea");
+            ta.value = txt; ta.setAttribute("readonly", ""); ta.style.position = "fixed"; ta.style.opacity = "0";
+            document.body.appendChild(ta); ta.select(); const ok = document.execCommand("copy"); ta.remove(); return ok;
+        } catch (_) { return false; }
+    }
+    function bindFaultBrief(body, flt) {
+        const pre = body.querySelector("#frBriefTxt");
+        if (!pre) return;
+        let txt = "";
+        buildFaultBrief(flt).then(t => { txt = t; pre.textContent = t; });
+        body.querySelector("#frBriefCopy")?.addEventListener("click", async () => {
+            if (!txt) txt = await buildFaultBrief(flt);
+            notify(await copyText(txt) ? "📋 Qəza məlumatı kopyalandı — WhatsApp / Telegram-a yapışdırın" : "Kopyalamaq alınmadı — mətni əllə seçin", "success");
+        });
+        body.querySelector("#frBriefShare")?.addEventListener("click", async () => {
+            if (!txt) txt = await buildFaultBrief(flt);
+            try { await navigator.share({ title: `Qəza ${flt.tsh_no || ""}`.trim(), text: txt }); } catch (_) {}
+        });
+    }
+    function faultBriefHtml() {
+        return `<div class="flt-brief">
+            <div style="display:flex;gap:6px">
+                <button class="saha-foot-btn primary" id="frBriefCopy" style="flex:1;height:40px"><i class="fa-regular fa-copy"></i> 📋 Briqada üçün kopyala</button>
+                ${navigator.share ? `<button class="saha-foot-btn" id="frBriefShare" style="flex:0 0 auto;height:40px" title="WhatsApp / Telegram ilə göndər"><i class="fa-solid fa-share-nodes"></i></button>` : ""}
+            </div>
+            <details style="margin-top:5px"><summary style="cursor:pointer;font-size:11.5px;color:#94a3b8">Mətnə bax</summary><pre id="frBriefTxt" class="flt-brief-pre">Hazırlanır…</pre></details>
+        </div>`;
+    }
     function openFaultDetailModal(faultId) {
         const flt = (store.faults || []).find(f => f.id === faultId);
         if (!flt) return;
@@ -5001,6 +5109,7 @@
                 ${isFoPulled ? `<div style="margin-top:4px;color:#fde68a"><b>FO çəkən:</b> ${esc(stageMeta.foBy || "İcraçı")} · ${fmtTs(stageMeta.foAt)}${foNoteTxt ? `<br><b>FO qeydi:</b> ${esc(foNoteTxt)}` : ""}</div>` : ""}
                 ${beforeStrip ? `<b>Qəza fotoları:</b>${beforeStrip}` : ""}
             </div>
+            ${faultBriefHtml()}
             <a class="saha-foot-btn" href="${gmapsUrl}" target="_blank" rel="noopener" style="width:100%;text-decoration:none"><i class="fa-solid fa-diamond-turn-right" style="color:#38bdf8"></i> Google Maps-də yol göstər</a>
             ${canMarkFo ? `
                 <hr style="border-color:rgba(255,255,255,0.12);margin:4px 0">
@@ -5037,6 +5146,7 @@
                 <button class="saha-foot-btn danger-btn" id="frDeleteFaultBtn" style="width:100%;margin-top:4px"><i class="fa-solid fa-trash"></i> Qəzanı Sil (Səhvən göndərilib)</button>
             ` : ""}`, body => {
             bindPhotoClicks(body);
+            bindFaultBrief(body, flt);
             body.querySelector("#frDeleteFaultBtn")?.addEventListener("click", async () => {
                 if (!confirm(`"${flt.tsh_no || "Qəza"}" bildirişi tam silinsin?`)) return;
                 const db = getDbApi();
@@ -5070,7 +5180,7 @@
                             kind: "fault",
                             title: `🟠 FO ÇƏKİLDİ · ${flt.tsh_no || "Qəza"}`,
                             body: `${rbac().getUserName()}: Optik kabel çəkildi, mufta vurulmağa hazırdır — iş səndədir!`,
-                            url: "./",
+                            url: focusUrl("./?", [flt.lng, flt.lat], flt.tsh_no || "Qəza"),
                             roles: ["optic"]
                         });
                     } catch (_) {}
@@ -5150,7 +5260,7 @@
                     kind: "pending",
                     title: `🟢 QƏZA TAMAMLANDI · ${flt.tsh_no || "Ünvan"}`,
                     body: `${rbac().getUserName()}: Mufta vuruldu və bərpa olundu ✓`,
-                    url: "./?homeTab=daily",
+                    url: focusUrl("./?homeTab=daily", [flt.lng, flt.lat], flt.tsh_no || "Qəza"),
                     roles: ["admin", "pmo"]
                 });
 
@@ -7449,7 +7559,8 @@
                     setWorkspaceMode("admin_home");
                     document.getElementById("adminHomeDrawer")?.classList.remove("collapsed");
                     pullSupabaseFieldData().then(renderAdminHome);
-                }
+                    applyFocusFromUrl(ev.data.url);
+                } else if (ev.data?.type === "BCG_OPEN_HOME_TAB") applyFocusFromUrl(ev.data.url); // optikçi / mühəndis: nöqtəyə yaxınlaş
             });
         }
 
@@ -8980,6 +9091,7 @@
                 document.getElementById("adminHomeDrawer")?.classList.remove("collapsed");
                 renderAdminHome();
             }
+            applyFocusFromUrl(); // bildirişdən açıldısa → nöqtəyə yaxınlaş
         }, 1200);
         // Aktiv qəza işarəsinin yüngül yanıb-sönən animasiyası — yalnız qəza ekranda görünəndə və xəritə hərəkət etməyəndə!
         let pulseOn = false;

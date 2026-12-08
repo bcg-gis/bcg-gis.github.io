@@ -4140,3 +4140,8 @@ body.saha-sun-mode .mm-place-head .mph-mode.sv { background: #7c3aed; color: #ff
 @media (max-width: 760px) { .mm-place-head { gap: 4px; padding: 4px; font-size: 11.5px; } .mm-place-head .mph-fn { max-width: 110px; } .mm-place-head .mph-tl { max-width: 80px; } .mm-place-head button { padding: 0 7px; } }
 /* Sol panel bağlı olanda ☰ yanında ▸ üçbucaq — paneli aç / bağla */
 .saha-map-float-left .side-caret i { font-size: 16px; }
+
+/* v191: qəza — briqada üçün hazır mətn */
+.flt-brief { margin: 4px 0 2px; }
+.flt-brief-pre { margin: 6px 0 0; max-height: 220px; overflow: auto; white-space: pre-wrap; word-break: break-word; padding: 8px 10px; border-radius: 8px; background: rgba(2, 6, 23, 0.55); border: 1px solid rgba(148, 163, 184, 0.25); color: #e2e8f0; font: 500 11.5px/1.5 ui-monospace, Consolas, monospace; -webkit-user-select: text; user-select: text; }
+body.saha-sun-mode .flt-brief-pre { background: #f8fafc; color: #0f172a; border-color: #cbd5e1; }
