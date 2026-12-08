@@ -2745,7 +2745,11 @@
             <div style="padding:6px 8px;border-radius:7px;background:rgba(34,197,94,0.12);border:1px solid rgba(34,197,94,0.35);color:#4ade80;font-size:11.5px">
                 <div id="edMeas">${meas}</div>
                 <small style="color:#cbd5e1">✋ ${isPt ? "Tutacağı xəritədə tutub sürüşdürün" : "Təpəyə toxun — seç (qırmızı) · tutub sürüşdür · <b>Sol klik</b> — seçilmişdən sonra yeni təpə · <b>Sağ klik</b> — seçilmişi sil"}</small>
-                ${!isPt ? `<div style="margin-top:5px"><button class="saha-node-kmz" id="edPopVert">− Seçilmiş təpəni sil</button></div>` : ""}
+                ${!isPt ? `<div class="ed-vtx-row">
+                    <button type="button" class="ed-vtx-btn minus" id="edPopVert" title="Seçilmiş (qırmızı) təpəni sil">−</button>
+                    <span class="ed-vtx-info">Təpə <b>${rt.editVertIdx + 1}</b> / ${it.coords.length}<br><small>+ = mərkəzdəki nişana</small></span>
+                    <button type="button" class="ed-vtx-btn plus" id="edAddVert" title="Xəritənin mərkəzinə (nişana) yeni təpə — seçilmişdən sonra">+</button>
+                </div>` : ""}
             </div>
             <div class="saha-btn-row">
                 <button class="saha-foot-btn" id="edCancel">Bağla</button>
@@ -2753,6 +2757,11 @@
             </div>`;
 
         body.querySelector("#edPopVert")?.addEventListener("click", () => { sahaVertexDelete(it, rt.editVertIdx); });
+        body.querySelector("#edAddVert")?.addEventListener("click", () => {
+            const c = window.map?.getCenter();
+            if (c) sahaVertexAdd(it, snapPoint([Number(c.lng.toFixed(6)), Number(c.lat.toFixed(6))]));
+        });
+        document.body.classList.toggle("saha-vtx-edit", !isPt && rt.editingId === it.id);
         body.querySelector("#edCancel").onclick = closeEditWin;
         body.querySelector("#edSave").onclick = () => {
             let newName = body.querySelector("#edName").value.trim() || it.name;
@@ -2804,6 +2813,7 @@
 
     function closeEditWin() {
         document.getElementById("sahaEditWin").hidden = true;
+        document.body.classList.remove("saha-vtx-edit");
         rt.editingId = null;
         rt.editVertIdx = -1;
         refreshMap();
@@ -2886,9 +2896,8 @@
         if (!assertInsideAzerbaijan("point", rawPt).ok) return;
         const sp = rt.stickyPt;
         if (sp.sub === "survey") {
-            const activeSubNow = getSubPoints(store.config.activePmoProjId, store.config.activeRayonId).find(x => String(x.id) === String(store.config.activeSubId));
             const n = getActiveEditList().filter(x => x.name && String(x.name).startsWith(sp.pick.shortName)).length + 1;
-            addSurveyPointItem(rawPt, getActiveEditList(), rbac().getUserEmail(), activeSubNow?.label || "", { ...sp.pick, shortName: n > 1 ? `${sp.pick.shortName} ${n}` : sp.pick.shortName });
+            addSurveyPointItem(rawPt, getActiveEditList(), rbac().getUserEmail(), curPtLabel(), { ...sp.pick, shortName: n > 1 ? `${sp.pick.shortName} ${n}` : sp.pick.shortName });
         } else {
             rt.placeObjType = sp.objType;
             rt.placeOwner = sp.owner;
@@ -2896,13 +2905,20 @@
         }
         if (rt.placing) { updatePlacementUI(); showPlaceHead(); }
     }
+    // v192: aktiv alt qovluq (TŞ / nöqtə qrupu) — yuxarı pəncərədən seçilə bilir
+    function ptSig() { return `${store.config.activePmoProjId || ""}|${store.config.activeRayonId || ""}|${store.config.activeSubId || ""}`; }
+    function curPtLabel() {
+        const o = store.config.activePtLabel;
+        if (typeof o === "string" && store.config.activePtFor === ptSig()) return o;
+        return getSubPoints(store.config.activePmoProjId, store.config.activeRayonId).find(x => String(x.id) === String(store.config.activeSubId))?.label || "";
+    }
+    function setPtLabel(lbl) { store.config.activePtLabel = String(lbl || ""); store.config.activePtFor = ptSig(); }
     function activeFolderInfo() {
         const v = String(store.config.activePmoProjId || "");
         let name = "";
         if (v.startsWith("custom:")) name = store.projects.find(p => p.id === v.slice(7))?.name || "";
         else if (v) name = getLiveExcelProjects().find(p => String(p.id) === v)?.name || store.projects.find(p => String(p.pmoId) === v)?.name || "";
-        const sub = getSubPoints(store.config.activePmoProjId, store.config.activeRayonId).find(x => String(x.id) === String(store.config.activeSubId));
-        return { name: name || "Ümumi Sahə", sub: sub?.label || "" };
+        return { name: name || "Ümumi Sahə", sub: curPtLabel() };
     }
     function showPlaceHead() {
         if (!rt.placing || !(rt.mode === "field" || (rt.mode === "admin_home" && (rt.editingSurveyId || rt.editingInventoryProjId))) || rbac().getRole() === "optic") return;
@@ -2933,7 +2949,7 @@
             updatePlacementUI(); showPlaceHead(); refreshMap();
             if (keepTool === "marker" && !stickyValid()) openRightPointPicker();
         };
-        h.querySelector(".mph-type").onclick = () => { if (rt.placeTool === "marker") openRightPointPicker(); };
+        h.querySelector(".mph-type").onclick = () => { if (rt.placeTool === "marker") openRightPointPicker({ changeOnly: true }); };
         h.querySelector(".mph-folder").onclick = e => { e.stopPropagation(); togglePlaceFolderMenu(h); };
         // yuxarı zolaqlarla / sağ relslə üst-üstə düşməsin
         try {
@@ -2953,18 +2969,37 @@
         if (old) { old.remove(); return; }
         const list = store.projects.filter(p => p.pmoId !== "optic_mufta" && p.name !== "Optik Muftalar");
         const cur = String(store.config.activePmoProjId || "");
+        const curPt = curPtLabel();
         const m = document.createElement("div");
         m.id = "mmPlaceFolderMenu";
         m.className = "mm-place-fmenu";
+        // v192: hər qovluğun altında onun alt qovluqları (sol paneldəki TŞ / nöqtə qrupları) da görünür
         m.innerHTML = list.map(p => {
             const val = p.pmoId ? String(p.pmoId) : `custom:${p.id}`;
-            return `<button type="button" data-fv="${esc(val)}" class="${val === cur ? "on" : ""}"><i class="fa-solid fa-folder"></i> ${esc(p.name)}</button>`;
-        }).join("") + `<button type="button" data-fnew="1" class="mph-new"><i class="fa-solid fa-folder-plus"></i> Yeni qovluq…</button>`;
+            const subs = Array.from(new Set(store.items.filter(it => it.projectId === p.id).map(it => (it.pointLabel || "").trim())));
+            if (val === cur && curPt && !subs.includes(curPt)) subs.push(curPt);
+            const showSubs = subs.length > 1 || (subs.length === 1 && subs[0] !== "");
+            const subHtml = showSubs ? subs.sort((a, b) => (a === "") - (b === "") || a.localeCompare(b, "az")).map(sl =>
+                `<button type="button" class="mph-sub ${val === cur && sl === curPt ? "on" : ""}" data-fv="${esc(val)}" data-fpt="${esc(sl)}"><i class="fa-regular fa-folder"></i> ${esc(sl || "Ümumi nöqtə")}</button>`).join("") : "";
+            return `<button type="button" data-fv="${esc(val)}" class="${val === cur && (!showSubs || !curPt) ? "on" : ""}"><i class="fa-solid fa-folder"></i> ${esc(p.name)}</button>${subHtml}`;
+        }).join("") + (cur ? `<button type="button" data-fsubnew="1" class="mph-new"><i class="fa-solid fa-folder-tree"></i> Yeni alt qovluq…</button>` : "")
+          + `<button type="button" data-fnew="1" class="mph-new"><i class="fa-solid fa-folder-plus"></i> Yeni qovluq…</button>`;
         head.appendChild(m);
         m.querySelectorAll("[data-fv]").forEach(b => b.onclick = e => {
             e.stopPropagation();
-            if (b.dataset.fv !== cur) { store.config.activePmoProjId = b.dataset.fv; store.config.activeRayonId = ""; store.config.activeSubId = ""; saveStore(); renderPickerDropdowns(); renderLeftTree(); }
+            if (b.dataset.fv !== cur) { store.config.activePmoProjId = b.dataset.fv; store.config.activeRayonId = ""; store.config.activeSubId = ""; }
+            if (b.hasAttribute("data-fpt")) setPtLabel(b.dataset.fpt);
+            else { store.config.activePtLabel = null; store.config.activePtFor = ""; }
+            saveStore(); renderPickerDropdowns(); renderLeftTree();
             m.remove(); showPlaceHead();
+        });
+        m.querySelector("[data-fsubnew]")?.addEventListener("click", e => {
+            e.stopPropagation();
+            const nm = prompt("Yeni alt qovluğun adı (məs. TŞ-15, Dirəklər 2-ci hissə):", "");
+            if (!nm || !nm.trim()) return;
+            setPtLabel(nm.trim()); saveStore();
+            m.remove(); showPlaceHead();
+            notify(`📁 Alt qovluq: ${nm.trim()} — yeni obyektlər bura yazılacaq`, "success");
         });
         m.querySelector("[data-fnew]").onclick = e => {
             e.stopPropagation();
@@ -3025,8 +3060,7 @@
             const c = window.map.getCenter();
             const rawPt = [Number(c.lng.toFixed(6)), Number(c.lat.toFixed(6))];
             if (!assertInsideAzerbaijan("point", rawPt).ok) return;
-            const activeSubNow = getSubPoints(store.config.activePmoProjId, store.config.activeRayonId).find(s => String(s.id) === String(store.config.activeSubId));
-            addSurveyPointItem(rawPt, getActiveEditList(), rbac().getUserEmail(), activeSubNow?.label || "", rt.lastSurveyPointPick);
+            addSurveyPointItem(rawPt, getActiveEditList(), rbac().getUserEmail(), curPtLabel(), rt.lastSurveyPointPick);
             exitPlacement();
         });
     }
@@ -3076,6 +3110,7 @@
         // Nöqtə əlavə edəndə HEÇ VAXT başqa nöqtəyə yapışmasın (üst-üstə düşməsin)! Snap yalnız xətt üçündür.
         const rawPt = Array.isArray(atPt) ? atPt : [Number(c.lng.toFixed(6)), Number(c.lat.toFixed(6))];
         // v190: yadda qalan nöqtə növü varsa — OK / toxunuş birbaşa həmin növü əlavə edir, pəncərə açıq qalır
+        if (rt.placeTool === "marker" && !atPt && pickerDockOpen()) return notify("Sağdan nöqtə növünü seçin", "info");
         if (rt.placeTool === "marker" && !atPt && stickyValid()) { addStickyPointAt(rawPt); return; }
 
         // QIZIL QAYDA: Azərbaycan sərhədindən (rm_F.json) kənarda nöqtə/xətt/poliqon yaddaşa düşmür!
@@ -3123,8 +3158,7 @@
             if (!prj) prj = ensureFieldProject("", "Ümumi Sahə");
         }
 
-        const activeSubNow = getSubPoints(store.config.activePmoProjId, store.config.activeRayonId).find(s => String(s.id) === String(store.config.activeSubId));
-        const ptLbl = activeSubNow?.label || "";
+        const ptLbl = curPtLabel();
         const author = rbac().getUserEmail();
         const targetList = getActiveEditList();
         const nextDraftName = (ot, own) => {
@@ -4038,7 +4072,23 @@
         notify(`✓ Nöqtə əlavə edildi: ${item.name}`, "success");
     }
 
-    function openRightPointPicker() {
+    function pickerDockOpen() {
+        const mdl = document.getElementById("sahaKmzModal");
+        return Boolean(mdl && !mdl.hidden && mdl.classList.contains("dock-right"));
+    }
+    // v192: növ seçicisi açıq ikən xəritəyə toxunuş KÖHNƏ növü əlavə etmir — sadəcə hədəfi (mərkəzi) ora aparır
+    function tapWhilePicking(pt) {
+        if (!pickerDockOpen()) return false;
+        window.map?.easeTo({ center: pt, duration: 250 });
+        return true;
+    }
+    function stickyChanged() {
+        hidePickerDock();
+        if (rt.placing) { updatePlacementUI(); showPlaceHead(); }
+        notify(`Növ: ${rt.stickyPt?.label || ""} — indi xəritəyə toxunun və ya OK basın`, "success");
+    }
+    function openRightPointPicker(opts = {}) {
+        const changeOnly = Boolean(opts.changeOnly);
         const isSurveyMode = (rt.mode === "field" && rt.sahaSubmode === "survey") || (rt.mode === "admin_home" && Boolean(rt.editingSurveyId));
         let chosenOwner = rt.placeOwner || "bcg";
 
@@ -4088,6 +4138,7 @@
                     // v190: seçilən növ YADDA QALIR — sonrakı hər toxunuş / OK eyni növü əlavə edir (növ dəyişənə qədər)
                     const ex = (pick.excelKeys || []).length ? cat.BY_KEY.get(pick.excelKeys[0]) : null;
                     rt.stickyPt = { sub: "survey", pick, label: pick.shortName, color: ex?.color || "#94a3b8" };
+                    if (changeOnly) return stickyChanged();
                     hidePickerDock();
                     const c = window.map.getCenter();
                     addStickyPointAt([Number(c.lng.toFixed(6)), Number(c.lat.toFixed(6))]);
@@ -4147,7 +4198,10 @@
                 rt.placeOwner = chosenOwner;
                 const row = execPts.find(r => r[0] === btn.dataset.exptKey);
                 // v190: seçilən növ YADDA QALIR (mufta istisna — onun öz təhvil pəncərəsi var)
-                if (!/^mufta(12|24|48)$/i.test(rt.placeObjType)) rt.stickyPt = { sub: "exec", objType: rt.placeObjType, owner: chosenOwner, label: row?.[1] || rt.placeObjType, color: row?.[2] || "#38bdf8" };
+                const isMft = /^mufta(12|24|48)$/i.test(rt.placeObjType);
+                if (!isMft) rt.stickyPt = { sub: "exec", objType: rt.placeObjType, owner: chosenOwner, label: row?.[1] || rt.placeObjType, color: row?.[2] || "#38bdf8" };
+                else rt.stickyPt = null; // mufta öz təhvil pəncərəsi ilə gedir — köhnə növ yadda qalmasın
+                if (changeOnly && !isMft) return stickyChanged();
                 hidePickerDock();
                 const cc = window.map?.getCenter();
                 if (cc) commitPlacement(true, [Number(cc.lng.toFixed(6)), Number(cc.lat.toFixed(6))]);
@@ -4155,7 +4209,7 @@
             });
             body.querySelector("#exPtAddCustomBtn")?.addEventListener("click", () => {
                 promptCreateCustomType("point");
-                openRightPointPicker();
+                openRightPointPicker(opts);
             });
         }, { dock: "right" });
     }
@@ -7253,6 +7307,7 @@
                     return true;
                 }
                 if (rt.placing && rt.placeTool === "marker") {
+                    if (tapWhilePicking(pt)) return true;
                     if (stickyValid()) addStickyPointAt(pt); else openRightPointPicker();
                     return true;
                 }
@@ -7304,6 +7359,7 @@
             return true;
         }
         if (rt.placing && rt.placeTool === "marker") { // v190: toxunulan yerə yadda qalan növdə nöqtə
+            if (tapWhilePicking(pt)) return true;
             if (stickyValid()) addStickyPointAt(pt); else openRightPointPicker();
             return true;
         }

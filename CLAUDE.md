@@ -185,3 +185,8 @@ Rəsmi rollar ([js/app.js](js/app.js) `window.BCG_RBAC` + [index.html](index.htm
 - **v191 (2026-12-08):**
   - **Qəza → briqada üçün hazır mətn**: qəza pəncərəsində "📋 Briqada üçün kopyala" (+ telefonda 📤 Paylaş): TŞ, mərhələ, layihə, **rayon** (OpenStreetMap Nominatim, `bcg_rayon_cache`) + RM (`BCG_AZ_BORDER.findRm`), koordinat + Google Maps linki, material, trayektoriya, qeyd, vaxt, bildirən, foto linkləri (`buildFaultBrief`).
   - **Bildirişə toxunanda nöqtəyə yaxınlaşır**: push linkləri `?at=lng,lat&lbl=ad` daşıyır (`focusUrl`) — yeni qəza, FO çəkildi, qəza bərpa, yeni mufta yeri; tətbiq açıqdırsa SW mesajı, bağlıdırsa açılışda `applyFocusFromUrl()` → xəritə yaxınlaşır + yanıb-sönən işarə. Sayt daxilindəki canlı qəza banneri də eyni.
+- **v192 (2026-12-08):**
+  - Sahədə sol panel bağlı olanda **▸ dil** sol kənarın şaquli mərkəzində, narıncı, yanıb-sönən kölgə ilə (`#sahaSideCaret`, `position: fixed`).
+  - Yuxarı pəncərənin **📁 qovluq ▾** menyusunda hər qovluğun altında onun **alt qovluqları** (sol paneldəki TŞ / nöqtə qrupları, `pointLabel`) + "Yeni alt qovluq…". Seçim `store.config.activePtLabel` (+ `activePtFor` imza; Layihə/Rayon/Nöqtə dəyişəndə öz-özünə sıfırlanır) — `curPtLabel()`.
+  - **Növ ▾** yuxarıdan dəyişəndə nöqtə ATILMIR, yalnız növ dəyişir (`openRightPointPicker({changeOnly:true})`). Növ seçicisi açıq ikən xəritəyə toxunuş köhnə növü əlavə etmir — hədəfi ora aparır (`tapWhilePicking`); OK da gözləyir.
+  - Çəkilmiş xətt/poliqon redaktəsində (Sahə + HOME N.Təyini) **− / +** düymələri: − seçilmiş qırmızı təpəni silir, + mərkəz nişanına seçilmişdən sonra yeni təpə qoyur; redaktə zamanı mərkəz nişanı görünür (`body.saha-vtx-edit`).
