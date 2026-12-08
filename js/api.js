@@ -1256,6 +1256,9 @@ const api = (() => {
                 const tmp = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
                 const { data, error } = await tmp.auth.signInWithPassword({ email: String(email).trim(), password });
                 if (error || !data?.user) return false;
+                // v204: bazada admin (profiles.role) — reyestr boş olsa da tanısın
+                try { const r = await tmp.rpc("is_admin"); if (!r.error && r.data === true) return true; } catch {}
+                try { await pullCloudRegistry(true); } catch {}
                 const reg = getAdminUsersList().find(u => String(u.email || "").trim().toLowerCase() === String(email).trim().toLowerCase());
                 // signOut ÇAĞIRILMIR: qlobal signOut adminin bütün cihazlardakı sessiyasını bağlayardı; bu sessiya onsuz da yaddaşa yazılmır
                 return String(reg?.role || "").toLowerCase() === "admin";

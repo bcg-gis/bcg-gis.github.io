@@ -688,7 +688,7 @@
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" crossorigin="anonymous"></script>
     <script src="js/config.js?v=20261202h"></script>
-    <script src="js/api.js?v=20261208b"></script>
+    <script src="js/api.js?v=20261208c"></script>
     <script>
         const USERS_KEY = "bcg.admin.users.v1";
         const DELETED_USERS_KEY = "bcg.deleted.users.v1";
@@ -1257,7 +1257,9 @@
                 let sessEmail = "";
                 try { sessEmail = JSON.parse(localStorage.getItem("bcg.local.session.v1") || "null")?.email || ""; } catch {}
                 const admins = getUsers().filter(u => String(u.role || "").toLowerCase() === "admin").map(u => u.email);
-                const candidates = [...new Set([sessEmail, ...admins].filter(Boolean))];
+                let authEmail = ""; // v204: Supabase sessiyasının emaili də (lokal reyestr boş ola bilər)
+                try { authEmail = (await api.getUser())?.email || ""; } catch {}
+                const candidates = [...new Set([sessEmail, authEmail, ...admins].map(x => String(x || "").trim().toLowerCase()).filter(Boolean))];
                 for (const em of candidates) {
                     if (await api.verifyAdminPassword(em, entered)) { isMatch = true; break; }
                 }
