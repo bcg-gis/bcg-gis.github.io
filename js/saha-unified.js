@@ -7063,7 +7063,34 @@
         }
     };
 
+    /* v205: Nöqtə Təyini qaralaması İSTİFADƏÇİYƏ AİDDİR — eyni brauzerdə başqa hesabla girəndə
+       əvvəlkinin çəkdikləri görünmür (hər hesabın öz qaralaması ayrıca saxlanır, geri girəndə qayıdır) */
+    function ensureDraftOwner() {
+        if (isRolePreview()) return;
+        const me = String(rbac().getUserEmail() || "").trim().toLowerCase();
+        if (!me) return;
+        const owner = String(store.draftOwner || (store.surveyDraftItems || []).find(x => x && x.createdBy)?.createdBy || "").trim().toLowerCase();
+        if (owner === me) return;
+        store.draftsByUser = store.draftsByUser || {};
+        if (owner || (store.surveyDraftItems || []).length) {
+            store.draftsByUser[owner || "__unknown__"] = {
+                survey: store.surveyDraftItems || [],
+                byLink: store.surveyDraftsByLink || {},
+                svLink: store.config?.svLink || null
+            };
+        }
+        const mine = store.draftsByUser[me] || {};
+        store.surveyDraftItems = mine.survey || [];
+        store.surveyDraftsByLink = mine.byLink || {};
+        store.config.svLink = mine.svLink || null;
+        delete store.draftsByUser[me];
+        store.draftOwner = me;
+        const pjInp = document.getElementById("sahaSurveyProjInp"), ptInp = document.getElementById("sahaSurveyPtInp");
+        if (pjInp) pjInp.value = ""; if (ptInp) ptInp.value = "";
+        saveStore();
+    }
     function applySahaRoleUI() {
+        ensureDraftOwner();
         const r = rbac().getRole();
         const isSvMode = rt.sahaSubmode === "survey" && rbac().can("viewSurvey");
         const sendBtn = document.getElementById("sahaSendFieldBtn");
