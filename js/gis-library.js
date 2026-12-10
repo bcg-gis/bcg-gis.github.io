@@ -157,24 +157,25 @@
     }
 
     /* ---------------------------------------------------------------- persistence */
+    // v208: BCG_KV (IndexedDB + localStorage) — böyük kitabxana 5 MB limitinə ilişmir
+    const kvGet = k => { try { return window.BCG_KV ? window.BCG_KV.getItem(k) : localStorage.getItem(k); } catch (_) { return null; } };
+    const kvSet = (k, v) => { try { if (window.BCG_KV) window.BCG_KV.setItem(k, v); else localStorage.setItem(k, v); } catch (_) {} };
     function saveCache() {
-        try {
-            localStorage.setItem(CACHE_KEY, JSON.stringify(items.filter(it => scopeOf(it) === "mine")));
-            localStorage.setItem(TEMP_KEY, JSON.stringify(items.filter(it => scopeOf(it) === "temp")));
-        } catch (_) {}
+        kvSet(CACHE_KEY, JSON.stringify(items.filter(it => scopeOf(it) === "mine")));
+        kvSet(TEMP_KEY, JSON.stringify(items.filter(it => scopeOf(it) === "temp")));
     }
-    const readTemp = () => { try { const v = JSON.parse(localStorage.getItem(TEMP_KEY) || "[]"); return Array.isArray(v) ? v.map(t => ({ ...t, scope: "temp" })) : []; } catch (_) { return []; } };
+    const readTemp = () => { try { const v = JSON.parse(kvGet(TEMP_KEY) || "[]"); return Array.isArray(v) ? v.map(t => ({ ...t, scope: "temp" })) : []; } catch (_) { return []; } };
     function loadCache() {
         let mine = [];
-        try { const v = JSON.parse(localStorage.getItem(CACHE_KEY) || "[]"); if (Array.isArray(v)) mine = v.filter(x => x.scope !== "temp"); } catch (_) {}
+        try { const v = JSON.parse(kvGet(CACHE_KEY) || "[]"); if (Array.isArray(v)) mine = v.filter(x => x.scope !== "temp"); } catch (_) {}
         items = [...mine, ...readTemp()];
         rebuildIndex();
         resetSnap();
     }
     function getDirty() {
-        try { const d = JSON.parse(localStorage.getItem(DIRTY_KEY) || "null"); return d && typeof d === "object" ? { up: d.up || [], del: d.del || [] } : { up: [], del: [] }; } catch (_) { return { up: [], del: [] }; }
+        try { const d = JSON.parse(kvGet(DIRTY_KEY) || "null"); return d && typeof d === "object" ? { up: d.up || [], del: d.del || [] } : { up: [], del: [] }; } catch (_) { return { up: [], del: [] }; }
     }
-    function setDirty(d) { try { localStorage.setItem(DIRTY_KEY, JSON.stringify(d)); } catch (_) {} }
+    function setDirty(d) { kvSet(DIRTY_KEY, JSON.stringify(d)); }
     const toRow = it => ({ // scope bazaya yazılmır (Müvəqqəti Yerlər heç vaxt bazaya getmir)
         id: it.id, parent_id: it.parent_id || null, kind: it.kind, name: it.name || "", description: it.description || "",
         style: it.style || {}, coords: it.coords ?? null, visible: it.visible !== false, open: Boolean(it.open),
@@ -2946,7 +2947,12 @@
         mount(el) {
             hostEl = el;
             try { document.fonts?.load('900 24px "Font Awesome 6 Free"'); } catch (_) {}
-            if (!pulled) { pulled = true; loadCache(); pull(); startRealtime(); }
+            if (!pulled) {
+                pulled = true;
+                // v208: IndexedDB-dəki böyük keş gəlsin, sonra yüklə (adətən millisaniyələr)
+                const go = () => { loadCache(); pull(); startRealtime(); renderTree(); };
+                if (window.BCG_KV?.ready) window.BCG_KV.ready.then(go, go); else go();
+            }
             ensureLinks();   // yeni təsdiqlənən sahə layihələri avtomatik Mənim Xəritəmə düşür
             renderTree();
             syncLinkVis();

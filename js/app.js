@@ -3762,6 +3762,7 @@ function mapStyle() {
         layers: [
             { id: "bg", type: "background", paint: { "background-color": "#1c2a30" } },
             rasterLayer("googleSat"), rasterLayer("googleHybrid"), rasterLayer("esri"), rasterLayer("esri-transport"), rasterLayer("esri-places"), rasterLayer("osm"), rasterLayer("osmNoLbl"), rasterLayer("carto"),
+            ...BORDER_LAYERS,
             ...VLBL_LAYERS,
             /* ALT QAT (Underlay): Poliqon sahələri (məs: Xəzər dənizi), poliqon sərhədləri (rayon sərhədləri) və Digər qovluğunun xətləri — bütün magistral xətlər və nöqtələr bunların üzərinə düşür */
             { id: "routes-poly-fill", type: "fill", source: "routes", filter: ["all", ["==", ["geometry-type"], "Polygon"], ["==", ["get", "polyFilled"], true]],
@@ -4137,6 +4138,20 @@ const VLBL_LAYERS = [
             "text-size": ["match", ["get", "class"], "country", 16, "state", 13, "city", 15, "town", 13, "village", 11.5, 11], "text-max-width": 8, "text-padding": 3 },
         paint: { "text-color": "#ffffff", "text-halo-color": "rgba(0,0,0,0.85)", "text-halo-width": 1.6 } }
 ];
+/* v206: Google Earth kimi SARI ölkə sərhədləri — Peyk / Hibrid altlığında (vektor, iti, fırlananda da düz) */
+const BORDER_FILTER = ["all", ["==", ["get", "admin_level"], 2], ["!=", ["get", "maritime"], 1]];
+const BORDER_LAYERS = [
+    { id: "vl-border-casing", type: "line", source: "vlbl", "source-layer": "boundary", filter: BORDER_FILTER,
+        layout: { visibility: "none", "line-join": "round", "line-cap": "round" },
+        paint: { "line-color": "rgba(0,0,0,0.45)", "line-width": ["interpolate", ["linear"], ["zoom"], 4, 2.4, 8, 3.6, 14, 5] } },
+    { id: "vl-border", type: "line", source: "vlbl", "source-layer": "boundary", filter: BORDER_FILTER,
+        layout: { visibility: "none", "line-join": "round", "line-cap": "round" },
+        paint: { "line-color": "#ffe14d", "line-width": ["interpolate", ["linear"], ["zoom"], 4, 1.1, 8, 1.8, 14, 2.8] } }
+];
+function applyBorders() {
+    const on = currentBase === "satellite" || currentBase === "esri";
+    BORDER_LAYERS.forEach(l => { if (map?.getLayer?.(l.id)) map.setLayoutProperty(l.id, "visibility", on ? "visible" : "none"); });
+}
 let vlblOn = null;
 function applyUprightLabels(force = false) {
     if (!map?.getLayer?.("vl-place")) return;
@@ -4175,6 +4190,7 @@ function applyNames() {
         NAME_LAYERS.forEach(id => { if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", visible ? "visible" : "none"); });
     }
     $("namesBtn")?.classList.toggle("active", namesOn);
+    applyBorders();
     applyUprightLabels(true);
 }
 

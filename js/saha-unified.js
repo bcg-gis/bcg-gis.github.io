@@ -294,22 +294,42 @@
         if (side) side.classList.toggle("collapsed", Boolean(closed));
         document.body.classList.toggle("saha-side-closed", Boolean(closed));
     }
-    try {
-        const raw = localStorage.getItem(STORE_KEY);
-        if (raw) {
+    /* v208: Sahə yaddaşı BCG_KV ilə (IndexedDB + localStorage) — 5 MB limiti yoxdur.
+       localStorage-ə sığmayıbsa ("spilled") store IndexedDB-dən asinxron gəlir; o gələnə qədər yazma dayandırılır ki, boş store köhnəni silməsin. */
+    const KV = window.BCG_KV || null;
+    function applyLoadedStore(raw) {
+        if (!raw) return false;
+        try {
             const p = JSON.parse(raw);
             if (p && Array.isArray(p.projects) && Array.isArray(p.items)) {
                 store = { ...defaultStore(), ...p, config: { ...defaultStore().config, ...(p.config || {}) } };
+                return true;
             }
-        }
-    } catch (_) {}
+        } catch (_) {}
+        return false;
+    }
+    let storeLoaded = true;
+    let sahaDomReady = false;
+    applyLoadedStore(KV ? KV.getItem(STORE_KEY) : (() => { try { return localStorage.getItem(STORE_KEY); } catch (_) { return null; } })());
+    if (KV?.isSpilled?.(STORE_KEY)) {
+        storeLoaded = false;
+        KV.ready.then(() => {
+            applyLoadedStore(KV.getItem(STORE_KEY));
+            storeLoaded = true;
+            if (!sahaDomReady) return;
+            try { applySahaRoleUI(); renderPickerDropdowns(); renderLeftTree(); refreshMap(); } catch (e) { console.warn("saha IDB render:", e); }
+        });
+    }
 
     let _saveTimer = null;
     const isRolePreview = () => Boolean(window.BCG_RBAC?.isPreview?.());
     function flushSaveStore() {
         clearTimeout(_saveTimer); _saveTimer = null;
         if (isRolePreview()) return; // Admin rol önizləməsi: Sahə yaddaşı dəyişmir
-        try { localStorage.setItem(STORE_KEY, JSON.stringify(store)); } catch (_) {}
+        if (!storeLoaded) return;    // v208: IndexedDB-dəki böyük store hələ gəlməyib — üstünə boş yazılmasın
+        const json = JSON.stringify(store);
+        if (KV) KV.setItem(STORE_KEY, json);
+        else { try { localStorage.setItem(STORE_KEY, json); } catch (_) {} }
     }
     window.__bcgFlushSahaStore = flushSaveStore;
     function saveStore() {
@@ -9335,6 +9355,7 @@
         buildDOM();
         bindEvents();
         bindPremiumToolsUI();
+        sahaDomReady = true;
         attachMapListeners();
         renderPickerDropdowns();
         renderLeftTree();
