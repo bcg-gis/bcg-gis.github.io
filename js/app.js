@@ -3762,6 +3762,7 @@ function mapStyle() {
         layers: [
             { id: "bg", type: "background", paint: { "background-color": "#1c2a30" } },
             rasterLayer("googleSat"), rasterLayer("googleHybrid"), rasterLayer("esri"), rasterLayer("esri-transport"), rasterLayer("esri-places"), rasterLayer("osm"), rasterLayer("osmNoLbl"), rasterLayer("carto"),
+            ...EARTH_LAYERS,
             ...BORDER_LAYERS,
             ...VLBL_LAYERS,
             /* ALT QAT (Underlay): Poliqon sahələri (məs: Xəzər dənizi), poliqon sərhədləri (rayon sərhədləri) və Digər qovluğunun xətləri — bütün magistral xətlər və nöqtələr bunların üzərinə düşür */
@@ -4148,9 +4149,40 @@ const BORDER_LAYERS = [
         layout: { visibility: "none", "line-join": "round", "line-cap": "round" },
         paint: { "line-color": "#ffe14d", "line-width": ["interpolate", ["linear"], ["zoom"], 4, 1.1, 8, 1.8, 14, 2.8] } }
 ];
+/* v209: Google Earth görünüşü — Peyk + Adlar ON olanda: sarı magistral yollar (+ E60/M2 nişanı), mavi çaylar və göllərin konturu,
+   rayon sərhədləri. Yaxından (z≥12.5) Google-un öz yolları başlayır, ona görə vektor yollar orada sönür. */
+const NOT_SEA = ["!=", ["get", "maritime"], 1];
+const EARTH_LAYERS = [
+    { id: "ve-water-line", type: "line", source: "vlbl", "source-layer": "water", minzoom: 7, maxzoom: 14,
+        filter: ["!=", ["get", "class"], "ocean"],
+        layout: { visibility: "none", "line-join": "round" },
+        paint: { "line-color": "#3fa9ff", "line-width": ["interpolate", ["linear"], ["zoom"], 7, 0.8, 12, 1.6], "line-opacity": 0.9 } },
+    { id: "ve-river", type: "line", source: "vlbl", "source-layer": "waterway", minzoom: 7, maxzoom: 14,
+        filter: ["in", ["get", "class"], ["literal", ["river", "canal"]]],
+        layout: { visibility: "none", "line-join": "round", "line-cap": "round" },
+        paint: { "line-color": "#3fa9ff", "line-width": ["interpolate", ["linear"], ["zoom"], 7, 0.9, 12, 2.2], "line-opacity": 0.9 } },
+    { id: "ve-district", type: "line", source: "vlbl", "source-layer": "boundary", minzoom: 7,
+        filter: ["all", ["in", ["get", "admin_level"], ["literal", [4, 5, 6]]], NOT_SEA],
+        layout: { visibility: "none", "line-join": "round" },
+        paint: { "line-color": "#ffe14d", "line-width": ["interpolate", ["linear"], ["zoom"], 7, 0.7, 12, 1.4], "line-opacity": 0.75 } },
+    { id: "ve-road-casing", type: "line", source: "vlbl", "source-layer": "transportation", minzoom: 6, maxzoom: 12.5,
+        filter: ["in", ["get", "class"], ["literal", ["motorway", "trunk", "primary", "secondary"]]],
+        layout: { visibility: "none", "line-join": "round", "line-cap": "round" },
+        paint: { "line-color": "rgba(0,0,0,0.35)", "line-width": ["interpolate", ["linear"], ["zoom"], 6, 1.8, 12, 4] } },
+    { id: "ve-road", type: "line", source: "vlbl", "source-layer": "transportation", minzoom: 6, maxzoom: 12.5,
+        filter: ["in", ["get", "class"], ["literal", ["motorway", "trunk", "primary", "secondary"]]],
+        layout: { visibility: "none", "line-join": "round", "line-cap": "round" },
+        paint: { "line-color": "#f7d84a", "line-width": ["interpolate", ["linear"], ["zoom"], 6, ["match", ["get", "class"], "secondary", 0.6, 1.1], 12, ["match", ["get", "class"], "secondary", 1.4, 2.6]] } },
+    { id: "ve-road-ref", type: "symbol", source: "vlbl", "source-layer": "transportation_name", minzoom: 7, maxzoom: 12.5,
+        filter: ["all", ["has", "ref"], ["in", ["get", "class"], ["literal", ["motorway", "trunk", "primary"]]]],
+        layout: { visibility: "none", "symbol-placement": "line", "symbol-spacing": 420, "text-field": ["get", "ref"], "text-font": ["Noto Sans Bold"], "text-size": 10.5, "text-rotation-alignment": "viewport", "text-padding": 6 },
+        paint: { "text-color": "#ffffff", "text-halo-color": "#1d7a3e", "text-halo-width": 3 } }
+];
 function applyBorders() {
-    const on = currentBase === "satellite" || currentBase === "esri";
-    BORDER_LAYERS.forEach(l => { if (map?.getLayer?.(l.id)) map.setLayoutProperty(l.id, "visibility", on ? "visible" : "none"); });
+    const sat = currentBase === "satellite" || currentBase === "esri";
+    BORDER_LAYERS.forEach(l => { if (map?.getLayer?.(l.id)) map.setLayoutProperty(l.id, "visibility", sat ? "visible" : "none"); });
+    const earth = sat && namesOn;
+    EARTH_LAYERS.forEach(l => { if (map?.getLayer?.(l.id)) map.setLayoutProperty(l.id, "visibility", earth ? "visible" : "none"); });
 }
 let vlblOn = null;
 function applyUprightLabels(force = false) {
