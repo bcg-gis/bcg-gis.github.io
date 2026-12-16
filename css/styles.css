@@ -2311,3 +2311,6 @@ body.shared .user, body.shared #logoutBtn, body.shared .bar-sep, body.shared .ta
 
 
 
+
+/* v213: giriş yoxlanana qədər saytın içi görünmür (login z-index 3000 bunun üstündədir) */
+#authGate { position: fixed; inset: 0; z-index: 2990; background: #0b1220; }

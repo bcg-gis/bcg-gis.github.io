@@ -701,6 +701,13 @@ const api = (() => {
             }
         },
 
+        /* v213: yalnız BU brauzerdəki girişi sil (scope: local → telefon/digər kompüterlər çıxmır) */
+        async clearLocalSession() {
+            try { this.stopLiveSync?.(); } catch {}
+            try { localStorage.removeItem(LOCAL_SESSION_KEY); } catch {}
+            try { await client?.auth.signOut({ scope: "local" }); } catch {}
+        },
+
         async signOut() {
             this.stopLiveSync();
             try { localStorage.removeItem(LOCAL_SESSION_KEY); } catch {}

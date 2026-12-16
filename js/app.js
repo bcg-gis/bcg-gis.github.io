@@ -673,7 +673,7 @@ function showLogin(message = "") {
 }
 
 async function handleLogout() {
-    try { sessionStorage.removeItem(RBAC_PREVIEW_KEY); } catch {}
+    try { sessionStorage.removeItem(RBAC_PREVIEW_KEY); sessionStorage.removeItem("bcg.auth.alive.v1"); } catch {}
     await api.signOut().catch(() => {});
     resetState();
     tools.setUser(null);
@@ -1852,7 +1852,9 @@ async function syncUnsavedLocalProjectsToCloud(rawDbProjects = []) {
 
 async function enterApp(user) {
     state.user = user;
+    markSessionAlive(); // v213
     $("login").hidden = true;
+    document.getElementById("authGate")?.remove();
     purgeStalePmoLocalPollution();
 
     // 1. YALNIZ TƏZƏ MƏLUMAT: köhnə keş ekrana çıxmır; yükləmə ekranı göstərilir, bulud və Google Sheets paralel yüklənir
@@ -2894,6 +2896,7 @@ const shareUrl = token => `${location.origin}${location.pathname}?share=${token}
 
 async function enterSharedView(token) {
     document.body.classList.add("shared");
+    document.getElementById("authGate")?.remove();
     let projects = [];
     try {
         projects = await api.loadShared(token);
@@ -8523,6 +8526,8 @@ async function init() {
         return;
     }
 
+    // v213: brauzer bağlanıbsa (bu tabda və açıq başqa tabda giriş yoxdursa) → köhnə girişi sil, parol istə
+    if (api.configured && !(await isSessionAliveInBrowser())) await api.clearLocalSession?.();
     let user = api.configured ? await api.getUser() : null;
     if (!user && api.configured) user = await tryAvicomSso(); // v199: Avicom-dan açılıbsa parolsuz giriş
     if (user) await enterApp(user);
@@ -8530,6 +8535,29 @@ async function init() {
         $("login").hidden = false;
         if (api.configured) api.prefetch();
     }
+}
+
+/* v213: Giriş yalnız brauzer pəncərəsi açıq olana qədər qalır.
+   sessionStorage tab bağlananda silinir; eyni brauzerdə açıq olan digər BCG tabı varsa (BroadcastChannel) yeni tab da girişli açılır. */
+const SESSION_ALIVE_KEY = "bcg.auth.alive.v1";
+let authChannel = null;
+try {
+    authChannel = new BroadcastChannel("bcg-auth-v1");
+    authChannel.onmessage = e => {
+        if (e.data === "ping" && state.user && sessionStorage.getItem(SESSION_ALIVE_KEY)) authChannel.postMessage("alive");
+    };
+} catch (_) {}
+function markSessionAlive() { try { sessionStorage.setItem(SESSION_ALIVE_KEY, "1"); } catch (_) {} }
+function isSessionAliveInBrowser() {
+    try { if (sessionStorage.getItem(SESSION_ALIVE_KEY)) return Promise.resolve(true); } catch (_) {}
+    if (!authChannel) return Promise.resolve(false);
+    return new Promise(resolve => {
+        const prev = authChannel.onmessage;
+        const done = v => { authChannel.onmessage = prev; clearTimeout(t); resolve(v); };
+        const t = setTimeout(() => done(false), 350);
+        authChannel.onmessage = e => { if (e.data === "alive") done(true); };
+        authChannel.postMessage("ping");
+    });
 }
 
 /* v199: Avicom proqramından ("📍 BCG xəritəsində işlə") açılan pəncərə — Avicom səhifəsindən istifadəçinin
