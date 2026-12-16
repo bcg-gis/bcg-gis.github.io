@@ -508,8 +508,28 @@ const isFieldRole = () => getUserRole() === "field";
 const isOpticRole = () => getUserRole() === "optic";
 const isViewer = () => getUserRole() === "view";
 
+/* v216: İstifadəçinin BÖLMƏSİ (rol-dan ayrı): "both" (Status + HOME), "status" (yalnız Status), "home" (yalnız HOME).
+   İstifadəçi reyestrində (bcg.admin.users.v1 → buludla sinxron) `area` sahəsi kimi saxlanır. Yalnız admin / pmo / view rollarına təsir edir. */
+let _areaCache = { at: 0, email: "", area: "both" };
+function normalizeArea(a) { a = String(a || "").trim().toLowerCase(); return a === "status" || a === "home" ? a : "both"; }
+function getUserArea() {
+    if (getRolePreview()) return "both";
+    const email = String(state.user?.email || "").trim().toLowerCase();
+    if (!email) return "both";
+    if (_areaCache.email === email && Date.now() - _areaCache.at < 2000) return _areaCache.area;
+    let area = "both";
+    try {
+        const reg = JSON.parse(localStorage.getItem("bcg.admin.users.v1") || "[]");
+        const m = Array.isArray(reg) ? reg.find(u => String(u?.email || "").trim().toLowerCase() === email) : null;
+        area = normalizeArea(m?.area);
+    } catch {}
+    _areaCache = { at: Date.now(), email, area };
+    return area;
+}
+
 window.BCG_RBAC = {
     normalize: normalizeUserRole,
+    getArea: getUserArea,
     getRole: getUserRole,
     getRealRole,
     // v195: yalnız Nöqtə Təyini (regional rəhbərlər) — İcra, Status, HOME, optikçi bağlı
@@ -525,8 +545,8 @@ window.BCG_RBAC = {
         const r = getUserRole();
         const matrix = {
             adminPanel:     r === "admin",
-            viewStatus:     r === "admin" || r === "pmo" || r === "view",
-            viewHome:       r === "admin" || r === "pmo" || r === "view",
+            viewStatus:     (r === "admin" || r === "pmo" || r === "view") && getUserArea() !== "home",   // v216: bölmə
+            viewHome:       (r === "admin" || r === "pmo" || r === "view") && getUserArea() !== "status",
             viewField:      r === "field" || r === "optic",
             editStatus:     r === "pmo",
             writeExcel:     r === "pmo",
@@ -11128,7 +11148,12 @@ document.addEventListener("DOMContentLoaded", init);
                 <td><b>${esc(u.name)}</b>${rmTag}</td>
                 <td class="mono">${esc(u.email)}</td>
                 <td><span class="invoice-pill">${esc(u.authMode)}</span></td>
-                <td>${roleLabels[u.role] || roleLabels[normR] || esc(u.role)}</td>
+                <td>${roleLabels[u.role] || roleLabels[normR] || esc(u.role)}${["admin", "pmo", "view"].includes(normR) ? `
+                    <select class="input" data-area-user="${u.id}" title="Bölmə: hansı link/rejim açılsın" style="height:26px;font-size:11.5px;margin-top:4px;width:auto">
+                        <option value="both" ${normalizeArea(u.area) === "both" ? "selected" : ""}>📊+🏠 Status və HOME</option>
+                        <option value="status" ${normalizeArea(u.area) === "status" ? "selected" : ""}>📊 Yalnız Status</option>
+                        <option value="home" ${normalizeArea(u.area) === "home" ? "selected" : ""}>🏠 Yalnız HOME</option>
+                    </select>` : ""}</td>
                 <td class="num">
                     <button class="icon-btn small" data-del-user="${u.id}" title="Sil"><i class="fa-solid fa-trash"></i></button>
                 </td>
@@ -11286,6 +11311,7 @@ document.addEventListener("DOMContentLoaded", init);
             const email = ($("uEmail") || $("newUserEmail"))?.value.trim();
             const pass = ($("uPass") || $("newUserPass"))?.value.trim();
             const rawRole = ($("uRole") || $("newUserPerm"))?.value || "viewer";
+            const area = normalizeArea($("newUserArea")?.value); // v216
             const role = rawRole === "view" ? "viewer" : (rawRole === "edit" ? "editor" : rawRole);
             if (!name || !email) return;
             // Parolsuz (OTP) istifadəçi sistemdə OTP axını olmadığı üçün açıla bilmir — parol məcburidir (Supabase min. 6 simvol)
@@ -11307,6 +11333,7 @@ document.addEventListener("DOMContentLoaded", init);
                 passMask: "••••••••",
                 lastLogin: "Hələ daxil olmayıb",
                 lastAction: "Admin tərəfindən yaradıldı",
+                area,
                 customAdded: true
             };
             list.unshift(newUserObj);
@@ -11324,6 +11351,20 @@ document.addEventListener("DOMContentLoaded", init);
             renderUsersModal();
             populateNoteRecipients();
             toast(`✅ İstifadəçi əlavə olundu və bulud bazasına sinxronlaşdırıldı: ${email}`);
+        });
+        $("usersTableBody")?.addEventListener("change", e => { // v216: Bölmə (Status / HOME / hər ikisi)
+            const sel = e.target.closest("[data-area-user]");
+            if (!sel) return;
+            const id = Number(sel.dataset.areaUser);
+            const list = loadUsersRegistry();
+            const u = list.find(x => x.id === id);
+            if (!u) return;
+            u.area = normalizeArea(sel.value);
+            u.customAdded = true;
+            writeStore(USERS_STORE_KEY, list);
+            _areaCache.at = 0;
+            if (typeof api !== "undefined" && api.syncCloudRegistry) api.syncCloudRegistry().catch(() => {});
+            toast(`🔄 ${u.name}: ${{ both: "Status və HOME", status: "Yalnız Status", home: "Yalnız HOME" }[u.area]}`);
         });
         $("usersTableBody")?.addEventListener("click", e => {
             const del = e.target.closest("[data-del-user]");

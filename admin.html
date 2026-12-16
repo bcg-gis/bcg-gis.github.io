@@ -606,6 +606,14 @@
                                 <option value="admin">👑 GIS Admin (Xəritə tam idarə, KMZ, Təsdiq, Admin Panel)</option>
                             </select>
                         </label>
+                        <label>
+                            <span>Bölmə (Admin / PMO / Baxış üçün)</span>
+                            <select id="uArea">
+                                <option value="both">📊+🏠 Status və HOME</option>
+                                <option value="status">📊 Yalnız Status</option>
+                                <option value="home">🏠 Yalnız HOME</option>
+                            </select>
+                        </label>
                         <div style="display:flex;gap:6px">
                             <button class="btn btn-primary" type="submit"><i class="fa-solid fa-user-plus"></i> Əlavə et</button>
                             <button class="btn" type="button" id="uCopyBtn" title="Giriş məlumatını kopyala">📋 Kopyala</button>
@@ -852,6 +860,7 @@
             return `<span class="${cls}">${label}</span>`;
         };
 
+        const normArea = a => { a = String(a || "").trim().toLowerCase(); return a === "status" || a === "home" ? a : "both"; }; // v216
         const normAdminRole = r => {
             const v = String(r || "").toLowerCase();
             if (v === "admin") return "admin";
@@ -994,6 +1003,12 @@
                             <option value="pmo" ${normAdminRole(u.role) === "pmo" ? "selected" : ""}>📊 PMO Excel</option>
                             <option value="admin" ${normAdminRole(u.role) === "admin" ? "selected" : ""}>👑 GIS Admin</option>
                         </select>
+                        ${["admin", "pmo", "view"].includes(normAdminRole(u.role)) ? `
+                        <select data-area-id="${u.id}" title="Bölmə" style="height:28px;font-size:11.5px;margin-top:4px">
+                            <option value="both" ${normArea(u.area) === "both" ? "selected" : ""}>📊+🏠 Status və HOME</option>
+                            <option value="status" ${normArea(u.area) === "status" ? "selected" : ""}>📊 Yalnız Status</option>
+                            <option value="home" ${normArea(u.area) === "home" ? "selected" : ""}>🏠 Yalnız HOME</option>
+                        </select>` : ""}
                     </td>
                     <td class="mono">${esc(u.lastLogin || "Yeni əlavə edilib")}</td>
                     <td style="color:var(--ink-2)">${esc(u.lastAction || "Hələ əməliyyat etməyib")}</td>
@@ -1095,6 +1110,7 @@
             const email = $("uEmail").value.trim();
             const pass = $("uPass").value.trim();
             const role = $("uRole").value;
+            const area = normArea($("uArea")?.value); // v216
             if (!name || !email) return;
             // Parol məcburidir (OTP axını yoxdur; Supabase Auth min. 6 simvol)
             if (!pass || pass.length < 6) {
@@ -1117,6 +1133,7 @@
                 authMode: "🔑 Şifrə",
                 lastLogin: "Hələ daxil olmayıb",
                 lastAction: "Admin tərəfindən yaradıldı",
+                area,
                 customAdded: true
             };
             users.unshift(newUserObj);
@@ -1149,6 +1166,17 @@
         });
 
         $("adminUsersBody").addEventListener("change", e => {
+            const asel = e.target.closest("[data-area-id]"); // v216: Bölmə
+            if (asel) {
+                const users = getUsers();
+                const u = users.find(x => x.id === Number(asel.dataset.areaId));
+                if (!u) return;
+                u.area = normArea(asel.value);
+                u.customAdded = true;
+                saveUsers(users);
+                toast(`🔄 ${u.name}: ${{ both: "Status və HOME", status: "Yalnız Status", home: "Yalnız HOME" }[u.area]}`);
+                return;
+            }
             const sel = e.target.closest("[data-role-id]");
             if (!sel) return;
             const id = Number(sel.dataset.roleId);

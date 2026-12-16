@@ -7492,6 +7492,10 @@
         const lock = window.BCG_APP_LOCK || "";
         if (lock === "status" && rbac().can("viewStatus")) return "status";
         if (lock === "home" && rbac().can("viewHome")) return "admin_home";
+        // v216: istifadəçinin bölməsi (Admin panel → "Yalnız Status" / "Yalnız HOME") — tək rejim qalırsa ora kilidlənir
+        const vs = rbac().can("viewStatus"), vh = rbac().can("viewHome"), vf = rbac().can("viewField");
+        if (vs && !vh && !vf) return "status";
+        if (vh && !vs && !vf) return "admin_home";
         return "";
     }
     function enforceAppLock() {
