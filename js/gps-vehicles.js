@@ -94,6 +94,9 @@
 
     function getCurrentRole() {
         try {
+            if (window.BCG_RBAC && typeof window.BCG_RBAC.getRole === "function") {
+                return String(window.BCG_RBAC.getRole() || "").toLowerCase();
+            }
             if (window.bcgRbac && typeof window.bcgRbac.getRole === "function") {
                 return String(window.bcgRbac.getRole() || "").toLowerCase();
             }
@@ -107,8 +110,14 @@
         return String(document.body.dataset.workspaceMode || "") === "admin_home";
     }
 
+    // v210: HOME (admin + pmo) və Status (hələlik yalnız admin) — qızıl qaydaya istisna, CLAUDE.md-də qeyd olunub
+    const STATUS_ROLES = new Set(["admin"]);
+    function isStatusMode() {
+        return String(document.body.dataset.workspaceMode || "") === "status";
+    }
     function canSeeVehicles() {
-        return ALLOWED_ROLES.has(getCurrentRole()) && isHomeMode();
+        const r = getCurrentRole();
+        return (isHomeMode() && ALLOWED_ROLES.has(r)) || (isStatusMode() && STATUS_ROLES.has(r));
     }
 
     function formatBakuTime(raw) {
@@ -131,28 +140,35 @@
         }
     }
 
+    // HOME düyməsi (#ahGpsVehiclesBtn) və Status zolağındakı düymə (#stGpsVehiclesBtn) birlikdə idarə olunur
+    const BTN_SETS = [
+        { btn: "ahGpsVehiclesBtn", cnt: "gpsVehiclesCount", mode: isHomeMode },
+        { btn: "stGpsVehiclesBtn", cnt: "stGpsVehiclesCount", mode: isStatusMode }
+    ];
     function updateButtonUI(count = null, loading = false) {
-        const btn = document.getElementById("ahGpsVehiclesBtn");
-        const cntEl = document.getElementById("gpsVehiclesCount");
-        if (!btn) return;
         const allowed = canSeeVehicles();
-        btn.hidden = !allowed;
         if (!allowed && state.active) {
             stopTracking(true);
             return;
         }
-        btn.classList.toggle("active", state.active);
-        btn.setAttribute("aria-pressed", state.active ? "true" : "false");
-        const ico = btn.querySelector("i");
-        if (ico) ico.className = loading ? "fa-solid fa-spinner fa-spin" : "fa-solid fa-car-side";
-        if (cntEl) {
-            if (state.active && Number.isFinite(count)) {
-                cntEl.hidden = false;
-                cntEl.textContent = String(count);
-            } else if (!state.active) {
-                cntEl.hidden = true;
+        BTN_SETS.forEach(set => {
+            const btn = document.getElementById(set.btn);
+            if (!btn) return;
+            btn.hidden = !(allowed && set.mode());
+            btn.classList.toggle("active", state.active);
+            btn.setAttribute("aria-pressed", state.active ? "true" : "false");
+            const ico = btn.querySelector("i");
+            if (ico) ico.className = loading ? "fa-solid fa-spinner fa-spin" : "fa-solid fa-car-side";
+            const cntEl = document.getElementById(set.cnt);
+            if (cntEl) {
+                if (state.active && Number.isFinite(count)) {
+                    cntEl.hidden = false;
+                    cntEl.textContent = String(count);
+                } else if (!state.active) {
+                    cntEl.hidden = true;
+                }
             }
-        }
+        });
     }
 
     function clearAllMarkers() {
@@ -459,7 +475,7 @@
 
     function init() {
         document.addEventListener("click", e => {
-            if (e.target && e.target.closest && e.target.closest("#ahGpsVehiclesBtn")) {
+            if (e.target && e.target.closest && e.target.closest("#ahGpsVehiclesBtn, #stGpsVehiclesBtn")) {
                 toggleTracking();
             }
         });

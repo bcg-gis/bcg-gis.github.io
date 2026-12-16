@@ -7129,6 +7129,7 @@
         if (openHomeSvBtn) openHomeSvBtn.hidden = !(r === "field" && rbac().can("viewSurvey")) || surveyOnly();
         if (backFieldBtn) backFieldBtn.hidden = r !== "field" || surveyOnly();
         document.body.classList.toggle("bcg-survey-only", surveyOnly());
+        try { placeStatusTools(rt.mode); } catch (_) {} // v210: ilk açılışda da Status zolağı (🚗 Maşınlar və s.) qurulsun
         { // v196: Avicom link rejimi səhifə yenilənəndə də qalır
             const lk = store.config?.svLink;
             document.body.classList.toggle("saha-sv-link", Boolean(lk));
@@ -7357,7 +7358,23 @@
             host = document.createElement("div");
             host.id = "stBarTools";
             host.className = "st-bar-tools";
-            (document.getElementById("modeRail") || bar.querySelector(".brand"))?.after(host);
+        }
+        { // v210: həmişə yuxarı zolaqda, rejim düymələrinin (və ya loqonun) dərhal yanında
+            const rail = document.getElementById("modeRail");
+            const anchor = (rail && rail.closest(".appbar")) ? rail : bar.querySelector(".brand");
+            if (anchor && host.previousElementSibling !== anchor) anchor.after(host);
+        }
+        // v210: 🚗 Maşınlar — Status zolağında (hələlik yalnız admin; görünməni gps-vehicles.js idarə edir)
+        if (!document.getElementById("stGpsVehiclesBtn")) {
+            const vb = document.createElement("button");
+            vb.type = "button";
+            vb.id = "stGpsVehiclesBtn";
+            vb.className = "bar-item st-gps-btn";
+            vb.hidden = true;
+            vb.title = "Maşınların canlı GPS mövqeyini xəritədə göstər / gizlət";
+            vb.innerHTML = `<i class="fa-solid fa-car-side"></i><span>Maşınlar</span><span class="count" id="stGpsVehiclesCount" hidden>0</span>`;
+            host.appendChild(vb);
+            setTimeout(() => window.BCG_GPS_VEHICLES?.refreshRoleVisibility?.(), 0);
         }
         const wide = window.innerWidth > 860;
         ST_BAR_IDS.forEach(id => {

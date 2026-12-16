@@ -4217,3 +4217,11 @@ body.saha-sv-link[data-saha-submode="survey"] #sahaSurveyManual::before { conten
 
 /* v197: Nöqtə Təyini rolunda köhnə İcra qovluq seçiciləri (Layihə / Rayon / Nöqtə) yoxdur */
 body.bcg-survey-only .saha-picker-box .saha-sel-row { display: none !important; }
+
+/* v210: Status zolağında 🚗 Maşınlar (yalnız admin) */
+body[data-workspace-mode="status"] .st-bar-tools #stGpsVehiclesBtn[hidden] { display: none !important; }
+body[data-workspace-mode="status"] .st-bar-tools #stGpsVehiclesBtn i { color: #059669; }
+body[data-workspace-mode="status"] .st-bar-tools #stGpsVehiclesBtn.active { background: #ecfdf5 !important; border-color: #34d399 !important; color: #047857 !important; }
+body[data-workspace-mode="status"] .st-bar-tools #stGpsVehiclesBtn .count { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #059669; color: #fff; font-size: 11px; display: inline-flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; }
+body[data-workspace-mode="status"] .st-bar-tools #stGpsVehiclesBtn .count[hidden] { display: none; }
+@media (max-width: 1180px) { body[data-workspace-mode="status"] .st-bar-tools #stGpsVehiclesBtn span:not(.count) { display: none; } }
