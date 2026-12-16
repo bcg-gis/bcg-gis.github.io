@@ -3784,6 +3784,7 @@
     }
     function showLiveOfficeAlert(kind, title, subtitle, targetTab, focusId, focusAt) {
         if (!rbac().can("viewHome")) return;
+        if (rt.mode !== "admin_home") return; // v214: HOME bildirişləri (qəza / təsdiq / mufta) YALNIZ HOME rejimində — Status-a qarışmır
         playAlertSound(kind);
         // OS / Brauzer ekran bildirişi (Service Worker üzərindən daha etibarlıdır!)
         if (typeof Notification !== "undefined" && Notification.permission === "granted") {
@@ -7188,8 +7189,8 @@
         }
         const optPushBtn = document.getElementById("sahaOpticPushBtn");
         if (optPushBtn) optPushBtn.hidden = r !== "optic" && r !== "field";
-        if ((rbac().can("viewHome") || r === "optic" || r === "field") && typeof Notification !== "undefined" && Notification.permission === "granted") {
-            subscribeOfficePush(true);
+        if ((rbac().can("viewHome") || r === "optic" || r === "field") && window.BCG_APP_LOCK !== "status" && typeof Notification !== "undefined" && Notification.permission === "granted") {
+            subscribeOfficePush(true); // v214: ayrıca Status linki HOME push-una abunə olmur
         }
         // Sahə / Optikçi: hava xəbərdarlığı DÜZGÜN yerə gəlsin — sayt açıq olduqca hər 30 dəq telefonun yeri yenilənir
         if ((r === "optic" || r === "field") && !window.__bcgLocTimer && typeof Notification !== "undefined") {
@@ -7873,6 +7874,7 @@
         // Push bildirişinə kliklənəndə birbaşa HOME Qəza/Təsdiq tabını aç
         if ("serviceWorker" in navigator) {
             navigator.serviceWorker.addEventListener("message", ev => {
+                if (ev.data?.type === "BCG_OPEN_HOME_TAB" && window.BCG_APP_LOCK === "status") return; // v214
                 if (ev.data?.type === "BCG_OPEN_HOME_TAB" && rbac().can("viewHome")) {
                     const u = new URL(ev.data.url || location.href, location.origin);
                     const tab = u.searchParams.get("homeTab");
@@ -9404,7 +9406,7 @@
         pullSupabaseFieldData();
         setTimeout(warnIfNotDbAccount, 3500);
         setTimeout(() => {
-            if (rbac().can("viewHome") && typeof Notification !== "undefined" && Notification.permission === "granted") {
+            if (rbac().can("viewHome") && window.BCG_APP_LOCK !== "status" && typeof Notification !== "undefined" && Notification.permission === "granted") {
                 subscribeOfficePush(true);
             }
             const urlTab = new URLSearchParams(location.search).get("homeTab");

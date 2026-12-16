@@ -1,5 +1,5 @@
 ﻿/* BCG GIS — PWA Service Worker (v140) + Background Web Push */
-const CACHE_NAME = "bcg-gis-pwa-v213";
+const CACHE_NAME = "bcg-gis-pwa-v214";
 
 self.addEventListener("install", event => {
     self.skipWaiting();
@@ -63,6 +63,8 @@ self.addEventListener("notificationclick", event => {
     event.waitUntil(
         clients.matchAll({ type: "window", includeUncontrolled: true }).then(list => {
             for (const client of list) {
+                // v214: ayrıca Status linki (/status) HOME bildirişini qəbul etmir → HOME tabı və ya yeni pəncərə
+                if (/\/status\/?(\?|#|$)/.test(new URL(client.url).pathname + "?")) continue;
                 if (client.url.startsWith(self.location.origin) && "focus" in client) {
                     client.postMessage({ type: "BCG_OPEN_HOME_TAB", url: targetUrl });
                     return client.focus();
