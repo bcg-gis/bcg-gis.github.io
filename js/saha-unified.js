@@ -7135,6 +7135,9 @@
             document.body.classList.toggle("bcg-app-locked", Boolean(locked));
             if (locked) enforceAppLock();
         }
+        // v215: sayt Status-da açılanda (rejim dəyişmir → setWorkspaceMode erkən qayıdır) ⋮⋮⋮ Alətlər + istifadəçi düyməsi də yaransın
+        const syncChipSoon = () => { if (!sahaDomReady) return setTimeout(syncChipSoon, 150); if (rt.mode === "status" || rt.mode === "admin_home") { try { syncHomeUserChip(); } catch (_) {} } };
+        syncChipSoon(); setTimeout(syncChipSoon, 1500);
         try { placeStatusTools(rt.mode); } catch (_) {} // v210: ilk açılışda da Status zolağı (🚗 Maşınlar və s.) qurulsun
         { // v196: Avicom link rejimi səhifə yenilənəndə də qalır
             const lk = store.config?.svLink;
