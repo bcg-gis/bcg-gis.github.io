@@ -485,7 +485,15 @@ window.BCG_APP_LOCK = (() => { try { return sessionStorage.getItem(APP_LOCK_KEY)
 if (window.BCG_APP_LOCK) {
     try {
         document.title = window.BCG_APP_LOCK === "home" ? "BCG — HOME" : "BCG — Status";
-        const u = new URL(location.href); u.searchParams.delete("app"); history.replaceState(null, "", u.pathname + u.search + u.hash);
+        const u = new URL(location.href); u.searchParams.delete("app");
+        // v212: ünvan sətrində /status və ya /home görünsün. Nisbi yollar (./js, ./sw.js…) saytın kökündən oxunsun deyə <base> qoyulur.
+        let path = u.pathname;
+        if (/\/(index\.html)?$/.test(path)) {
+            const dir = path.replace(/index\.html$/, "");
+            if (!document.querySelector("base")) { const bs = document.createElement("base"); bs.href = location.origin + dir; document.head.prepend(bs); }
+            path = dir + window.BCG_APP_LOCK;
+        }
+        history.replaceState(null, "", path + u.search + u.hash);
     } catch {}
 }
 const LINK_WIN_KEY = "bcg.link.window.v1";
