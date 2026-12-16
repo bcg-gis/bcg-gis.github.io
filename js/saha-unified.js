@@ -2837,7 +2837,7 @@
     }
 
     function closeEditWin() {
-        document.getElementById("sahaEditWin").hidden = true;
+        const ew = document.getElementById("sahaEditWin"); if (ew) ew.hidden = true;
         document.body.classList.remove("saha-vtx-edit");
         rt.editingId = null;
         rt.editVertIdx = -1;
@@ -7129,6 +7129,11 @@
         if (openHomeSvBtn) openHomeSvBtn.hidden = !(r === "field" && rbac().can("viewSurvey")) || surveyOnly();
         if (backFieldBtn) backFieldBtn.hidden = r !== "field" || surveyOnly();
         document.body.classList.toggle("bcg-survey-only", surveyOnly());
+        { // v211: ayrı Status / HOME linki
+            const locked = appLockMode();
+            document.body.classList.toggle("bcg-app-locked", Boolean(locked));
+            if (locked) enforceAppLock();
+        }
         try { placeStatusTools(rt.mode); } catch (_) {} // v210: ilk açılışda da Status zolağı (🚗 Maşınlar və s.) qurulsun
         { // v196: Avicom link rejimi səhifə yenilənəndə də qalır
             const lk = store.config?.svLink;
@@ -7478,8 +7483,26 @@
         document.addEventListener("click", () => setTimeout(hookTree, 0), { once: true });
     } catch (_) {}
 
+    /* v211: ayrı link (status.html / home.html) — rol icazə verirsə rejim kilidlənir, keçid düymələri gizlənir */
+    function appLockMode() {
+        const lock = window.BCG_APP_LOCK || "";
+        if (lock === "status" && rbac().can("viewStatus")) return "status";
+        if (lock === "home" && rbac().can("viewHome")) return "admin_home";
+        return "";
+    }
+    function enforceAppLock() {
+        const locked = appLockMode();
+        if (!locked) return;
+        if (!sahaDomReady) { setTimeout(enforceAppLock, 150); return; }
+        const cur = document.body.dataset.workspaceMode;
+        if (rt.mode === locked && cur === locked) return;
+        if (cur && cur !== locked) rt.mode = cur; // init() DOM-u "status" ilə başladır → tam keçid etsin
+        try { setWorkspaceMode(locked); } catch (_) {}
+    }
     function setWorkspaceMode(mode) {
         if (mode !== "status" && mode !== "field" && mode !== "admin_home") mode = "status";
+        const locked = appLockMode();
+        if (locked) mode = locked;
         if (mode === "admin_home" && !rbac().can("viewHome") && !rbac().can("viewSurvey")) mode = "field";
         if (mode === "field" && !rbac().can("viewField")) mode = "admin_home";
         if (mode === "status" && !rbac().can("viewStatus")) mode = "field";

@@ -394,7 +394,7 @@ function totals(items) {
 function applyLanguage(lang) {
     state.lang = lang;
     document.documentElement.lang = lang;
-    document.title = t("pageTitle");
+    document.title = window.BCG_APP_LOCK === "home" ? "BCG — HOME" : (window.BCG_APP_LOCK === "status" ? "BCG — Status" : t("pageTitle")); // v211
     document.querySelectorAll("[data-i18n]").forEach(el => { el.textContent = t(el.dataset.i18n); });
     document.querySelectorAll("[data-i18n-placeholder]").forEach(el => { el.placeholder = t(el.dataset.i18nPlaceholder); });
     document.querySelectorAll("[data-i18n-aria]").forEach(el => el.setAttribute("aria-label", t(el.dataset.i18nAria)));
@@ -475,6 +475,19 @@ const getRealRole = () => normalizeUserRole(state.role);
 const getRolePreview = () => (getRealRole() === "admin" ? readRolePreview() : null);
 /* v200: Avicom linki ilə açılan pəncərə (noqte-teyini.html → ?survey=1) — admin də olsa YALNIZ Nöqtə Təyini görünür.
    Bayraq yalnız bu tabda (sessionStorage) qalır; "✕ linkdən çıx" ilə silinir. */
+/* v211: Ayrı linklər — status.html → ?app=status, home.html → ?app=home. Bu tabda rejim kilidlənir (sessionStorage). */
+const APP_LOCK_KEY = "bcg.app.lock.v1";
+try {
+    const appQ = new URLSearchParams(location.search).get("app");
+    if (appQ === "status" || appQ === "home") sessionStorage.setItem(APP_LOCK_KEY, appQ);
+} catch {}
+window.BCG_APP_LOCK = (() => { try { return sessionStorage.getItem(APP_LOCK_KEY) || ""; } catch { return ""; } })();
+if (window.BCG_APP_LOCK) {
+    try {
+        document.title = window.BCG_APP_LOCK === "home" ? "BCG — HOME" : "BCG — Status";
+        const u = new URL(location.href); u.searchParams.delete("app"); history.replaceState(null, "", u.pathname + u.search + u.hash);
+    } catch {}
+}
 const LINK_WIN_KEY = "bcg.link.window.v1";
 // v202: yalnız Avicom düyməsinin açdığı ayrıca pəncərədə (window.opener / ad) — linki əsas taba yapışdıranda admin rejimi itməsin
 try { if (new URLSearchParams(location.search).get("survey") === "1" && (window.opener || window.name === "bcgNoqteTeyini")) sessionStorage.setItem(LINK_WIN_KEY, "1"); } catch {}

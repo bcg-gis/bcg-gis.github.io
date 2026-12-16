@@ -4225,3 +4225,8 @@ body[data-workspace-mode="status"] .st-bar-tools #stGpsVehiclesBtn.active { back
 body[data-workspace-mode="status"] .st-bar-tools #stGpsVehiclesBtn .count { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #059669; color: #fff; font-size: 11px; display: inline-flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; }
 body[data-workspace-mode="status"] .st-bar-tools #stGpsVehiclesBtn .count[hidden] { display: none; }
 @media (max-width: 1180px) { body[data-workspace-mode="status"] .st-bar-tools #stGpsVehiclesBtn span:not(.count) { display: none; } }
+
+/* v211: ayrı Status / HOME linki — rejim keçid düymələri gizli */
+body.bcg-app-locked #modeRail,
+body.bcg-app-locked #ahBackFieldBtn,
+body.bcg-app-locked #sahaOpenHomeSurveysBtn { display: none !important; }
