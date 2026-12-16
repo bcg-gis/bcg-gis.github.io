@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="az">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BCG — HOME</title>
+<style>body{margin:0;display:grid;place-items:center;height:100vh;background:#0b1220;color:#e2e8f0;font:14px Inter,system-ui,sans-serif}</style>
+</head>
+<body>
+<p>🏠 BCG HOME açılır…</p>
+<script>
+  // v211b: qısa link /home → rejim kilidli sayt (bcg-gis.github.io/home)
+  (function () {
+    var root = location.pathname.replace(/\/home(\/(index\.html)?)?$/, "/");
+    var q = location.search.replace(/^\?/, "");
+    location.replace(root + "?app=home" + (q ? "&" + q : ""));
+  })();
+</script>
+</body>
+</html>
