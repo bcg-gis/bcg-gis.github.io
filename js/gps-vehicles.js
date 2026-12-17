@@ -11,8 +11,10 @@
     "use strict";
 
     const POLL_MS = 8000;
-    const CLUSTER_PX = 54;
-    const UNCLUSTER_ZOOM = 15.2;
+    // v224: GPS.az kimi — bütün parklar BİRGƏ qruplaşır, yaxınlaşdıqca açılır; adlar yalnız yaxında və üst-üstə düşmürsə
+    const CLUSTER_PX = 62;
+    const UNCLUSTER_ZOOM = 14.6;
+    const LABEL_ZOOM = 12.5;
     const ALLOWED_ROLES = new Set(["admin", "pmo"]);
 
     const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c]));
@@ -179,36 +181,16 @@
             });
         }
 
-        function clearAllMarkers() {
-            state.markers.forEach(m => {
-                try { m.popup?.remove?.(); } catch (_) {}
-                try { m.marker?.remove?.(); } catch (_) {}
-            });
-            state.markers = [];
-        }
-
-        function buildSingleHtml(v) {
+        function buildSingleHtml(v, showLabel = true) {
             const speedNum = Number(v.speed) || 0;
             const isMoving = Boolean(v.moving) && speedNum > 2;
             const kind = detectVehicleKind(v.name);
             const cls = isMoving ? "moving" : "stopped";
             const spdBadge = isMoving ? `<span class="gps-veh-spd-chip">${Math.round(speedNum)} km/s</span>` : "";
             return `
-                <div class="gps-veh-pin ${cls} fleet-${cfg.id}" title="${esc(cfg.label)} · ${esc(v.name)}">
-                    <div class="gps-veh-label"><b class="gps-veh-tag">${esc(cfg.tag)}</b>${esc(v.name)}${spdBadge}</div>
+                <div class="gps-veh-pin ${cls} fleet-${cfg.id}" title="${esc(cfg.label)} · ${esc(v.name)}${isMoving ? ` · ${Math.round(speedNum)} km/s` : ""}">
+                    ${showLabel ? `<div class="gps-veh-label"><b class="gps-veh-tag">${esc(cfg.tag)}</b>${esc(v.name)}${spdBadge}</div>` : (isMoving ? `<div class="gps-veh-label gps-veh-label-mini">${Math.round(speedNum)} km/s</div>` : "")}
                     <div class="gps-veh-circle">${getVehicleSvg(kind)}</div>
-                </div>`;
-        }
-
-        function buildClusterHtml(items) {
-            const cnt = items.length;
-            const movingCnt = items.filter(v => v.moving && v.speed > 2).length;
-            const tier = cnt >= 10 ? "large" : "medium";
-            return `
-                <div class="gps-veh-cluster ${tier} fleet-${cfg.id}" title="${esc(cfg.label)}: ${cnt} maşın (${movingCnt} hərəkətdə) — açmaq üçün klikləyin">
-                    <span class="gps-veh-cl-badge">${cnt}</span>
-                    <div class="gps-veh-cl-ico">${getClusterCarSvg()}</div>
-                    <span class="gps-veh-cl-tag">${esc(cfg.tag)}</span>
                 </div>`;
         }
 
@@ -233,126 +215,6 @@
                         <i class="fa-solid fa-diamond-turn-right"></i> Google Maps-də aç
                     </a>
                 </div>`;
-        }
-
-        function buildScreenClusters(m, vehicles) {
-            const zoom = m.getZoom();
-            if (zoom >= UNCLUSTER_ZOOM || vehicles.length <= 1) {
-                return vehicles.map(v => ({ items: [v], lng: v.lng, lat: v.lat }));
-            }
-            const clusters = [];
-            const r2 = CLUSTER_PX * CLUSTER_PX;
-            for (const v of vehicles) {
-                const pt = m.project([v.lng, v.lat]);
-                let best = null;
-                let bestD2 = r2;
-                for (const cl of clusters) {
-                    const dx = pt.x - cl.px;
-                    const dy = pt.y - cl.py;
-                    const d2 = dx * dx + dy * dy;
-                    if (d2 <= bestD2) {
-                        bestD2 = d2;
-                        best = cl;
-                    }
-                }
-                if (best) {
-                    best.items.push(v);
-                    const n = best.items.length;
-                    best.lng += (v.lng - best.lng) / n;
-                    best.lat += (v.lat - best.lat) / n;
-                    const np = m.project([best.lng, best.lat]);
-                    best.px = np.x;
-                    best.py = np.y;
-                } else {
-                    clusters.push({ items: [v], lng: v.lng, lat: v.lat, px: pt.x, py: pt.y });
-                }
-            }
-            return clusters;
-        }
-
-        function renderClustersNow(animate = false) {
-            const m = window.map;
-            if (!m || typeof maplibregl === "undefined" || !state.active) return;
-
-            state.anims.forEach(id => cancelAnimationFrame(id));
-            state.anims = [];
-            clearAllMarkers();
-            const clusters = buildScreenClusters(m, state.vehicles);
-
-            for (const cl of clusters) {
-                if (cl.items.length === 1) {
-                    const v = cl.items[0];
-                    const el = document.createElement("div");
-                    el.className = "gps-veh-marker-wrap";
-                    el.innerHTML = buildSingleHtml(v);
-                    const popup = new maplibregl.Popup({
-                        offset: 18,
-                        closeButton: true,
-                        closeOnClick: true,
-                        className: "gps-veh-ml-popup"
-                    }).setHTML(buildPopupHtml(v));
-                    popup.on("open", () => { state.openPopupVehId = v.vehicleId; });
-                    popup.on("close", () => { if (state.openPopupVehId === v.vehicleId) state.openPopupVehId = null; });
-                    // v221: yeni sorğuda maşın yerini dəyişibsə, köhnə yerdən yeniyə 1.5 san. ərzində hamar sürüşür
-                    const prev = state.prevPos.get(v.vehicleId);
-                    const startAt = (animate && prev && (prev[0] !== v.lng || prev[1] !== v.lat) && Math.abs(prev[0] - v.lng) < 0.2 && Math.abs(prev[1] - v.lat) < 0.2) ? prev : null;
-                    const marker = new maplibregl.Marker({ element: el, anchor: "bottom" })
-                        .setLngLat(startAt || [v.lng, v.lat])
-                        .setPopup(popup)
-                        .addTo(m);
-                    if (startAt) {
-                        const t0 = performance.now(), DUR = 1500;
-                        const step = now => {
-                            const k = Math.min(1, (now - t0) / DUR), e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
-                            try { marker.setLngLat([startAt[0] + (v.lng - startAt[0]) * e, startAt[1] + (v.lat - startAt[1]) * e]); m.triggerRepaint(); } catch (_) { return; }
-                            if (k < 1) state.anims.push(requestAnimationFrame(step));
-                        };
-                        state.anims.push(requestAnimationFrame(step));
-                    }
-                    if (state.openPopupVehId === v.vehicleId) {
-                        try { marker.togglePopup(); } catch (_) {}
-                    }
-                    state.markers.push({ marker, popup, el });
-                } else {
-                    const el = document.createElement("div");
-                    el.className = "gps-veh-marker-wrap gps-veh-cluster-wrap";
-                    el.innerHTML = buildClusterHtml(cl.items);
-                    el.addEventListener("click", e => {
-                        e.stopPropagation();
-                        const b = new maplibregl.LngLatBounds();
-                        cl.items.forEach(v => b.extend([v.lng, v.lat]));
-                        const curZ = m.getZoom();
-                        if (b.getNorthEast().lng - b.getSouthWest().lng < 0.0005 && b.getNorthEast().lat - b.getSouthWest().lat < 0.0005) {
-                            m.flyTo({ center: [cl.lng, cl.lat], zoom: Math.max(curZ + 2.5, UNCLUSTER_ZOOM + 0.5), duration: 550 });
-                        } else {
-                            m.fitBounds(b, { padding: 80, maxZoom: Math.max(curZ + 2.8, 15.5), duration: 600 });
-                        }
-                    });
-                    const marker = new maplibregl.Marker({ element: el, anchor: "center" })
-                        .setLngLat([cl.lng, cl.lat])
-                        .addTo(m);
-                    state.markers.push({ marker, popup: null, el });
-                }
-            }
-            state.vehicles.forEach(v => state.prevPos.set(v.vehicleId, [v.lng, v.lat]));
-            // v221: xəritə "boşda" olanda marker yerləri növbəti çəkilişə qədər gözləməsin (klik etmədən yenilənsin)
-            try { m.triggerRepaint(); } catch (_) {}
-        }
-
-        function ensureMapListeners() {
-            const m = window.map;
-            if (!m || state.mapBound) return;
-            state.mapBound = true;
-            let rafId = null;
-            const onViewportChange = () => {
-                if (!state.active || !state.vehicles.length) return;
-                if (rafId) cancelAnimationFrame(rafId);
-                rafId = requestAnimationFrame(() => {
-                    rafId = null;
-                    renderClustersNow();
-                });
-            };
-            m.on("zoomend", onViewportChange);
         }
 
         function normalizeVehicles(list) {
@@ -440,7 +302,7 @@
                 state.lastUpdatedAt = resp.updatedAt || new Date().toISOString();
                 state.vehicles = normalizeVehicles(rawList);
                 ensureMapListeners();
-                renderClustersNow(!isManualFirst);
+                scheduleRender(!isManualFirst);
                 updateButtonUI(state.vehicles.length, false);
                 if (isManualFirst) {
                     if (state.vehicles.length > 0 && window.map) {
@@ -487,8 +349,8 @@
                 clearInterval(state.timer);
                 state.timer = null;
             }
-            clearAllMarkers();
             state.vehicles = [];
+            scheduleRender(false);
             updateButtonUI(null, false);
             if (!silent) toast(`${cfg.emoji} ${cfg.label} maşın qatı söndürüldü`, "info");
         }
@@ -506,8 +368,174 @@
             stop: silent => stopTracking(silent),
             refresh: () => updateButtonUI(state.active ? state.vehicles.length : null),
             refetchIfActive: () => { if (state.active) fetchAndUpdate(false); },
-            isActive: () => state.active
+            isActive: () => state.active,
+            vehicles: () => (state.active ? state.vehicles : []),
+            pinHtml: buildSingleHtml,
+            popupHtml: buildPopupHtml,
+            lastUpdatedAt: () => state.lastUpdatedAt
         };
+    }
+
+    /* ===================== v224: ORTAQ RENDER (BCG + Avicom birgə) ===================== */
+    const R = { markers: [], anims: [], prevPos: new Map(), openKey: null, mapBound: false, raf: 0, pendingAnimate: false };
+    const FLEET_RING = { bcg: "#2b3035", avicom: "#0a5cff" };
+
+    function clearAllMarkers() {
+        R.anims.forEach(id => cancelAnimationFrame(id));
+        R.anims = [];
+        R.markers.forEach(x => {
+            try { x.popup?.remove?.(); } catch (_) {}
+            try { x.marker?.remove?.(); } catch (_) {}
+        });
+        R.markers = [];
+    }
+
+    function ensureMapListeners() {
+        const m = window.map;
+        if (!m || R.mapBound) return;
+        R.mapBound = true;
+        m.on("zoomend", () => scheduleRender(false));
+        m.on("moveend", () => scheduleRender(false));
+    }
+
+    function scheduleRender(animate) {
+        R.pendingAnimate = R.pendingAnimate || Boolean(animate);
+        if (R.raf) cancelAnimationFrame(R.raf);
+        R.raf = requestAnimationFrame(() => {
+            R.raf = 0;
+            const a = R.pendingAnimate;
+            R.pendingAnimate = false;
+            renderNow(a);
+        });
+    }
+
+    const vKey = it => `${it.f.cfg.id}:${it.v.vehicleId}`;
+    const isMovingV = v => Boolean(v.moving) && (Number(v.speed) || 0) > 2;
+
+    function buildScreenClusters(m, items) {
+        const zoom = m.getZoom();
+        if (zoom >= UNCLUSTER_ZOOM || items.length <= 1) return items.map(it => ({ items: [it], lng: it.v.lng, lat: it.v.lat }));
+        const clusters = [];
+        const r2 = CLUSTER_PX * CLUSTER_PX;
+        for (const it of items) {
+            const pt = m.project([it.v.lng, it.v.lat]);
+            let best = null, bestD2 = r2;
+            for (const cl of clusters) {
+                const dx = pt.x - cl.px, dy = pt.y - cl.py, d2 = dx * dx + dy * dy;
+                if (d2 <= bestD2) { bestD2 = d2; best = cl; }
+            }
+            if (best) {
+                best.items.push(it);
+                const n = best.items.length;
+                best.lng += (it.v.lng - best.lng) / n;
+                best.lat += (it.v.lat - best.lat) / n;
+                const np = m.project([best.lng, best.lat]);
+                best.px = np.x; best.py = np.y;
+            } else {
+                clusters.push({ items: [it], lng: it.v.lng, lat: it.v.lat, px: pt.x, py: pt.y });
+            }
+        }
+        return clusters;
+    }
+
+    function buildClusterHtml(items) {
+        const cnt = items.length;
+        const byFleet = {};
+        items.forEach(it => { byFleet[it.f.cfg.id] = (byFleet[it.f.cfg.id] || 0) + 1; });
+        const moving = items.filter(it => isMovingV(it.v)).length;
+        // Halqa: hər park öz payı qədər (BCG qrafit, Avicom göy)
+        let acc = 0;
+        const stops = Object.entries(byFleet).map(([id, n]) => {
+            const from = acc / cnt * 360; acc += n; const to = acc / cnt * 360;
+            return `${FLEET_RING[id] || "#64748b"} ${from}deg ${to}deg`;
+        }).join(", ");
+        const size = cnt >= 50 ? 46 : cnt >= 10 ? 40 : 34;
+        const tip = Object.entries(byFleet).map(([id, n]) => `${FLEETS.find(f => f.cfg.id === id)?.cfg.label || id}: ${n}`).join(" · ");
+        return `
+            <div class="gpsx-cl" style="--sz:${size}px;--ring:conic-gradient(${stops})" title="${esc(tip)}${moving ? ` · ${moving} hərəkətdə` : ""} — açmaq üçün klikləyin">
+                <span class="gpsx-cl-n">${cnt}</span>
+                ${moving ? `<span class="gpsx-cl-mv" title="${moving} hərəkətdə"></span>` : ""}
+            </div>`;
+    }
+
+    function renderNow(animate) {
+        const m = window.map;
+        if (!m || typeof maplibregl === "undefined") return;
+        clearAllMarkers();
+        const items = [];
+        FLEETS.forEach(f => f.vehicles().forEach(v => items.push({ v, f })));
+        if (!items.length) return;
+
+        const clusters = buildScreenClusters(m, items);
+        const zoom = m.getZoom();
+        // Adlar: yalnız yaxın miqyasda və bir-birinin üstünə düşmürsə (hərəkətdə olanlar üstünlüklü)
+        const placed = [];
+        const hit = b => placed.some(p => b.x1 < p.x2 && b.x2 > p.x1 && b.y1 < p.y2 && b.y2 > p.y1);
+        const singles = clusters.filter(c => c.items.length === 1).map(c => c.items[0]);
+        clusters.filter(c => c.items.length > 1).forEach(c => {
+            const p = m.project([c.lng, c.lat]);
+            placed.push({ x1: p.x - 24, x2: p.x + 24, y1: p.y - 24, y2: p.y + 24 });
+        });
+        singles.forEach(it => {
+            const p = m.project([it.v.lng, it.v.lat]);
+            placed.push({ x1: p.x - 16, x2: p.x + 16, y1: p.y - 32, y2: p.y });
+        });
+        const labelOn = new Set();
+        if (zoom >= LABEL_ZOOM) {
+            [...singles].sort((a, b) => isMovingV(b.v) - isMovingV(a.v)).forEach(it => {
+                const p = m.project([it.v.lng, it.v.lat]);
+                const w = Math.min(260, 46 + String(it.v.name || "").length * 6.6 + (isMovingV(it.v) ? 52 : 0));
+                const box = { x1: p.x - w / 2, x2: p.x + w / 2, y1: p.y - 56, y2: p.y - 34 };
+                if (!hit(box)) { placed.push(box); labelOn.add(vKey(it)); }
+            });
+        }
+
+        for (const cl of clusters) {
+            if (cl.items.length === 1) {
+                const it = cl.items[0], v = it.v, key = vKey(it);
+                const el = document.createElement("div");
+                el.className = "gps-veh-marker-wrap";
+                el.style.zIndex = isMovingV(v) ? "432" : "421";
+                el.innerHTML = it.f.pinHtml(v, labelOn.has(key));
+                const popup = new maplibregl.Popup({ offset: 22, closeButton: true, closeOnClick: true, className: "gps-veh-ml-popup" }).setHTML(it.f.popupHtml(v));
+                popup.on("open", () => { R.openKey = key; });
+                popup.on("close", () => { if (R.openKey === key) R.openKey = null; });
+                const prev = R.prevPos.get(key);
+                const startAt = (animate && prev && (prev[0] !== v.lng || prev[1] !== v.lat) && Math.abs(prev[0] - v.lng) < 0.2 && Math.abs(prev[1] - v.lat) < 0.2) ? prev : null;
+                const marker = new maplibregl.Marker({ element: el, anchor: "bottom" }).setLngLat(startAt || [v.lng, v.lat]).setPopup(popup).addTo(m);
+                if (startAt) {
+                    const t0 = performance.now(), DUR = 1500;
+                    const step = now => {
+                        const k = Math.min(1, (now - t0) / DUR), e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+                        try { marker.setLngLat([startAt[0] + (v.lng - startAt[0]) * e, startAt[1] + (v.lat - startAt[1]) * e]); m.triggerRepaint(); } catch (_) { return; }
+                        if (k < 1) R.anims.push(requestAnimationFrame(step));
+                    };
+                    R.anims.push(requestAnimationFrame(step));
+                }
+                if (R.openKey === key) { try { marker.togglePopup(); } catch (_) {} }
+                R.markers.push({ marker, popup });
+            } else {
+                const el = document.createElement("div");
+                el.className = "gps-veh-marker-wrap gps-veh-cluster-wrap";
+                el.style.zIndex = "440";
+                el.innerHTML = buildClusterHtml(cl.items);
+                el.addEventListener("click", e => {
+                    e.stopPropagation();
+                    const b = new maplibregl.LngLatBounds();
+                    cl.items.forEach(it => b.extend([it.v.lng, it.v.lat]));
+                    const curZ = m.getZoom();
+                    if (b.getNorthEast().lng - b.getSouthWest().lng < 0.0005 && b.getNorthEast().lat - b.getSouthWest().lat < 0.0005) {
+                        m.flyTo({ center: [cl.lng, cl.lat], zoom: Math.max(curZ + 2.5, UNCLUSTER_ZOOM + 0.5), duration: 550 });
+                    } else {
+                        m.fitBounds(b, { padding: 90, maxZoom: Math.max(curZ + 2.8, 15.5), duration: 600 });
+                    }
+                });
+                const marker = new maplibregl.Marker({ element: el, anchor: "center" }).setLngLat([cl.lng, cl.lat]).addTo(m);
+                R.markers.push({ marker, popup: null });
+            }
+        }
+        items.forEach(it => R.prevPos.set(vKey(it), [it.v.lng, it.v.lat]));
+        try { m.triggerRepaint(); } catch (_) {}
     }
 
     const FLEETS = [

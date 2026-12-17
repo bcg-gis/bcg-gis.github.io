@@ -4294,3 +4294,31 @@ body.bcg-app-locked #sahaOpenHomeSurveysBtn { display: none !important; }
 .gps-veh-fleet.fleet-bcg { background: #2b3035; color: #ffffff; }
 .gps-veh-fleet.fleet-avicom { background: #0057ff; color: #ffffff; }
 .gps-avicom-btn.active i, .st-gps-avicom.active i { color: #0ea5e9; }
+
+/* v223: Avicom düyməsi də aktiv olanda rənglənsin (BCG → yaşıl, Avicom → göy) — HOME və Status */
+body[data-workspace-mode="admin_home"] .ah-bar-tools #ahGpsVehiclesBtn.active { background: linear-gradient(135deg, #16a34a, #15803d) !important; border-color: rgba(134, 239, 172, 0.85) !important; color: #ffffff !important; }
+body[data-workspace-mode="admin_home"] .ah-bar-tools #ahGpsAvicomBtn.active { background: linear-gradient(135deg, #0040c8, #0ea5e9) !important; border-color: rgba(125, 211, 252, 0.85) !important; color: #ffffff !important; box-shadow: 0 0 14px rgba(14, 165, 233, 0.45) !important; }
+body[data-workspace-mode="admin_home"] .ah-bar-tools #ahGpsAvicomBtn i { color: #38bdf8 !important; }
+body[data-workspace-mode="admin_home"] .ah-bar-tools #ahGpsAvicomBtn.active i, body[data-workspace-mode="admin_home"] .ah-bar-tools #ahGpsVehiclesBtn.active i { color: #ffffff !important; }
+body[data-workspace-mode="admin_home"] .ah-bar-tools #ahGpsAvicomBtn[hidden] { display: none !important; }
+body[data-workspace-mode="status"] .st-bar-tools #stGpsAvicomBtn[hidden] { display: none !important; }
+body[data-workspace-mode="status"] .st-bar-tools #stGpsAvicomBtn i { color: #0284c7; }
+body[data-workspace-mode="status"] .st-bar-tools #stGpsAvicomBtn.active { background: #e0f2fe !important; border-color: #38bdf8 !important; color: #0369a1 !important; }
+body[data-workspace-mode="status"] .st-bar-tools #stGpsAvicomBtn .count { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #0284c7; color: #fff; font-size: 11px; display: inline-flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; }
+body[data-workspace-mode="status"] .st-bar-tools #stGpsAvicomBtn .count[hidden] { display: none; }
+@media (max-width: 1180px) { body[data-workspace-mode="status"] .st-bar-tools #stGpsAvicomBtn span:not(.count) { display: none; } }
+
+/* ===== v224: Maşınlar — GPS.az kimi sadə və səliqəli =====
+   Qrup: ağ dairə + say, halqa parkların payı ilə (BCG qrafit / Avicom göy), yaşıl nöqtə = içində hərəkətdə olan var.
+   Tək maşın: kiçik ikon; ad yalnız yaxın miqyasda və başqasının üstünə düşmürsə. */
+.gpsx-cl { position: relative; width: var(--sz); height: var(--sz); border-radius: 50%; background: var(--ring); display: grid; place-items: center; box-shadow: 0 2px 8px rgba(2, 6, 23, 0.45); cursor: pointer; transition: transform 0.15s ease; }
+.gpsx-cl::before { content: ""; position: absolute; inset: 4px; border-radius: 50%; background: #ffffff; }
+.gpsx-cl:hover { transform: scale(1.08); }
+.gpsx-cl-n { position: relative; font: 800 13px/1 Inter, "Segoe UI", system-ui, sans-serif; color: #0f172a; font-variant-numeric: tabular-nums; }
+.gpsx-cl-mv { position: absolute; top: 0; right: 0; width: 10px; height: 10px; border-radius: 50%; background: #22c55e; border: 2px solid #ffffff; box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.3); }
+.gps-veh-circle { width: 30px; height: 30px; }
+.gps-veh-circle svg { width: 16px; height: 16px; }
+.gps-veh-pin { gap: 2px; }
+.gps-veh-label { font-size: 10.5px; padding: 1px 5px; background: rgba(15, 23, 42, 0.86); }
+.gps-veh-label.gps-veh-label-mini { padding: 0 5px; border-radius: 999px; background: #16a34a; border-color: rgba(255, 255, 255, 0.7); font-size: 9.5px; }
+.gps-veh-pin .gps-veh-tag { font-size: 8.5px; padding: 0 4px; }
