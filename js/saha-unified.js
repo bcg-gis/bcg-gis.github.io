@@ -1356,7 +1356,7 @@
                     <button class="ah-tab" id="ahOpenTasksBtn" data-ahtab="tasks" title="Sahə və Optikçi iş tapşırıqları"><i class="fa-solid fa-list-check" style="color:#c084fc"></i> <span class="ah-lbl ah-lbl2">Tapşırıq</span> <span class="ah-cnt" id="ahTasksDot" hidden>0</span></button>
                     <button class="ah-tab" id="ahOpenPermitsBtn" data-ahtab="permits" title="Qazıntı / Bələdiyyə / Azərişıq icazələri"><i class="fa-solid fa-road-barrier" style="color:#fbbf24"></i> <span class="ah-lbl ah-lbl2">İcazə</span> <span class="ah-cnt" id="ahPermitsDot" hidden>0</span></button>
                     <button class="ah-tab" id="ahOpenRepairsBtn" data-ahtab="repairs" title="Təmir-Bərpa gündəlik nöqtələr (Optik / Enerji)"><i class="fa-solid fa-screwdriver-wrench" style="color:#d946ef"></i> <span class="ah-lbl ah-lbl2">Təmir-Bərpa</span> <span class="ah-cnt" id="ahRepairsDot" hidden>0</span></button>
-                    <button class="ah-tab gps-vehicles-btn" id="ahGpsVehiclesBtn" hidden title="Maşınların canlı GPS mövqeyini xəritədə göstər/gizlət"><i class="fa-solid fa-car-side"></i> <span class="ah-lbl ah-lbl2">Maşınlar</span> <span class="ah-cnt" id="gpsVehiclesCount" hidden>0</span></button>
+                    <button class="ah-tab gps-vehicles-btn" id="ahGpsVehiclesBtn" hidden title="BCG maşınlarının canlı GPS mövqeyi (göstər / gizlət)"><i class="fa-solid fa-car-side"></i> <span class="ah-lbl ah-lbl2">BCG</span> <span class="ah-cnt" id="gpsVehiclesCount" hidden>0</span></button>
                     <button class="ah-tab gps-vehicles-btn gps-avicom-btn" id="ahGpsAvicomBtn" hidden title="Avicom maşınlarının canlı GPS mövqeyi (göstər / gizlət)"><i class="fa-solid fa-truck"></i> <span class="ah-lbl ah-lbl2">Avicom</span> <span class="ah-cnt" id="gpsAvicomCount" hidden>0</span></button>
                     <span class="ah-sep" aria-hidden="true"></span>
                     <button class="ah-tab" id="ahSearchBtn" title="Qlobal axtarış (Ctrl+K)"><i class="fa-solid fa-magnifying-glass"></i></button>
@@ -7382,7 +7382,8 @@
             vb.className = "bar-item st-gps-btn";
             vb.hidden = true;
             vb.title = "Maşınların canlı GPS mövqeyini xəritədə göstər / gizlət";
-            vb.innerHTML = `<i class="fa-solid fa-car-side"></i><span>Maşınlar</span><span class="count" id="stGpsVehiclesCount" hidden>0</span>`;
+            vb.innerHTML = `<i class="fa-solid fa-car-side"></i><span>BCG</span><span class="count" id="stGpsVehiclesCount" hidden>0</span>`;
+            vb.title = "BCG maşınlarının canlı GPS mövqeyi (göstər / gizlət)";
             host.appendChild(vb);
             setTimeout(() => window.BCG_GPS_VEHICLES?.refreshRoleVisibility?.(), 0);
         }
