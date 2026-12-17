@@ -2316,15 +2316,6 @@ body.shared .user, body.shared #logoutBtn, body.shared .bar-sep, body.shared .ta
 #authGate { position: fixed; inset: 0; z-index: 2990; background: #0b1220; }
 
 /* ===== v218: Status UX ===== */
-/* Qrup dairəsi popup-u */
-.st-cl-pop .maplibregl-popup-content { padding: 8px 10px; border-radius: 10px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); box-shadow: 0 8px 22px rgba(2, 6, 23, 0.35); }
-.st-cl-pop .maplibregl-popup-tip { display: none; }
-.st-cl-tip { display: grid; gap: 3px; font-size: 12px; font-variant-numeric: tabular-nums; min-width: 120px; }
-.st-cl-tip strong { font-size: 12.5px; margin-bottom: 2px; }
-.st-cl-tip span { display: flex; align-items: center; gap: 6px; color: var(--ink-2); }
-.st-cl-tip span b { margin-left: auto; color: var(--ink); }
-.st-cl-tip i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: none; }
-.st-cl-tip small { color: var(--ink-3); font-size: 10.5px; margin-top: 2px; }
 /* Kartda status bölgüsü */
 .proj-st-mix { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-top: 4px; font-size: 10.5px; line-height: 1.2; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .pst-chip { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }

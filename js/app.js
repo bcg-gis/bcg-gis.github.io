@@ -4,8 +4,6 @@ const AZERBAIJAN_BOUNDS = [[38.39, 44.77], [41.91, 50.63]];
 
 const STATUS_COLORS = { bitmis: "#22C55E", icrada: "#F59E0B", tehvil: "#3B82F6", layihe: "#EF4444", lif_goturulen: "#94A3B8" };
 const ENDPOINT_MIN_ZOOM = 0;
-/* v218: Status nöqtələri uzaq miqyasda qruplaşdırılır (rəqəmli dairə). Bu zoom-dan yaxında ayrı-ayrı nöqtələr görünür. */
-const ST_CLUSTER_Z = 8;
 const STATUSES = Object.keys(STATUS_COLORS);
 const isLifGoturulen = (r, project) => Boolean(r?.status === "lif_goturulen" || project?.status === "lif_goturulen");
 
@@ -3821,17 +3819,6 @@ function mapStyle() {
             carto: raster(esriTiles("Canvas/World_Dark_Gray_Base"), 256, 18, "Xəritə &copy; Esri"),
             routes: empty,
             "route-labels": empty,
-            // v218: Status nöqtə qrupları (GPS.az tipli) — dairənin rəngi üstünlük təşkil edən status, içində say
-            "status-clusters": {
-                type: "geojson", data: { type: "FeatureCollection", features: [] },
-                cluster: true, clusterMaxZoom: ST_CLUSTER_Z - 1, clusterRadius: 46,
-                clusterProperties: {
-                    c_ic: ["+", ["case", ["==", ["get", "st"], "icrada"], 1, 0]],
-                    c_ly: ["+", ["case", ["==", ["get", "st"], "layihe"], 1, 0]],
-                    c_th: ["+", ["case", ["==", ["get", "st"], "tehvil"], 1, 0]],
-                    c_bt: ["+", ["case", ["==", ["get", "st"], "bitmis"], 1, 0]]
-                }
-            },
             draw: empty
         },
         layers: [
@@ -3950,7 +3937,7 @@ function mapStyle() {
                     "icon-opacity": ["case", ["get", "dim"], 0.28, 1]
                 } },
             /* İcrada olan layihə nöqtələri üçün yanıb-sönən işıq / radar mayakı (bütün miqyaslarda fərqlənir) */
-            { id: "routes-point-pulse", type: "symbol", source: "routes", minzoom: ST_CLUSTER_Z, maxzoom: 10.2, filter: ["all", ["==", ["geometry-type"], "Point"], ["has", "isRayonPoint"], ["==", ["get", "isIcrada"], true], ["!", ["has", "splitOnly"]]],
+            { id: "routes-point-pulse", type: "symbol", source: "routes", minzoom: 3, maxzoom: 10.2, filter: ["all", ["==", ["geometry-type"], "Point"], ["has", "isRayonPoint"], ["==", ["get", "isIcrada"], true], ["!", ["has", "splitOnly"]]],
                 layout: {
                     "icon-image": "pulsing-beacon-icrada",
                     "icon-size": ["interpolate", ["linear"], ["zoom"], 4, 0.45, 8, 0.70, 10, 0.90],
@@ -3971,7 +3958,7 @@ function mapStyle() {
                     "icon-opacity": ["case", ["get", "dim"], 0.28, 1]
                 } },
             /* Layihə nöqtələri: əvvəlki vəziyyət, bir az yığcam ölçüdə */
-            { id: "routes-point-halo", type: "circle", source: "routes", minzoom: ST_CLUSTER_Z, maxzoom: 10.2, filter: ["all", ["==", ["geometry-type"], "Point"], ["has", "isRayonPoint"], ["!", ["has", "splitOnly"]]],
+            { id: "routes-point-halo", type: "circle", source: "routes", minzoom: 3, maxzoom: 10.2, filter: ["all", ["==", ["geometry-type"], "Point"], ["has", "isRayonPoint"], ["!", ["has", "splitOnly"]]],
                 paint: {
                     "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, ["case", ["get", "sel"], 7.5, 5.5], 8, ["case", ["get", "sel"], 11, 8]],
                     "circle-color": ["get", "color"],
@@ -3980,7 +3967,7 @@ function mapStyle() {
                     "circle-stroke-width": ["case", ["get", "sel"], 2.0, 1.2],
                     "circle-stroke-opacity": ["case", ["get", "dim"], 0.25, 0.85]
                 } },
-            { id: "routes-point-shape", type: "symbol", source: "routes", minzoom: ST_CLUSTER_Z, maxzoom: 10.2, filter: ["all", ["==", ["geometry-type"], "Point"], ["has", "isRayonPoint"], ["!", ["has", "splitOnly"]]],
+            { id: "routes-point-shape", type: "symbol", source: "routes", minzoom: 3, maxzoom: 10.2, filter: ["all", ["==", ["geometry-type"], "Point"], ["has", "isRayonPoint"], ["!", ["has", "splitOnly"]]],
                 layout: {
                     "icon-image": ["get", "shapeIcon"],
                     "icon-size": ["interpolate", ["linear"], ["zoom"], 4, ["case", ["get", "sel"], 0.65, 0.50], 8, ["case", ["get", "sel"], 0.86, 0.70]],
@@ -4010,73 +3997,6 @@ function mapStyle() {
                 paint: {
                     "icon-opacity": ["case", ["get", "dim"], 0.28, 1]
                 } },
-            /* v218: UZAQ MİQYAS (zoom < 8) — seçilmiş və sönük (başqa layihə seçiləndə) nöqtələr qrupa düşmür, ayrıca görünür */
-            { id: "routes-point-halo-lowz", type: "circle", source: "routes", minzoom: 3, maxzoom: ST_CLUSTER_Z, filter: ["all", ["==", ["geometry-type"], "Point"], ["has", "isRayonPoint"], ["!", ["has", "splitOnly"]], ["any", ["==", ["get", "sel"], true], ["==", ["get", "dim"], true]]],
-                paint: {
-                    "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, ["case", ["get", "sel"], 7.5, 5.5], 8, ["case", ["get", "sel"], 11, 8]],
-                    "circle-color": ["get", "color"],
-                    "circle-opacity": ["case", ["get", "dim"], 0.12, 0.38],
-                    "circle-stroke-color": ["case", ["get", "sel"], "#ffffff", ["get", "color"]],
-                    "circle-stroke-width": ["case", ["get", "sel"], 2.0, 1.2],
-                    "circle-stroke-opacity": ["case", ["get", "dim"], 0.25, 0.85]
-                } },
-            { id: "routes-point-shape-lowz", type: "symbol", source: "routes", minzoom: 3, maxzoom: ST_CLUSTER_Z, filter: ["all", ["==", ["geometry-type"], "Point"], ["has", "isRayonPoint"], ["!", ["has", "splitOnly"]], ["any", ["==", ["get", "sel"], true], ["==", ["get", "dim"], true]]],
-                layout: {
-                    "icon-image": ["get", "shapeIcon"],
-                    "icon-size": ["interpolate", ["linear"], ["zoom"], 4, ["case", ["get", "sel"], 0.65, 0.50], 8, ["case", ["get", "sel"], 0.86, 0.70]],
-                    "icon-allow-overlap": true,
-                    "icon-ignore-placement": true
-                },
-                paint: { "icon-opacity": ["case", ["get", "dim"], 0.28, 1] } },
-            /* v218: Qrup dairələri (rəqəm = nöqtə sayı) və qrupa düşməyən tək nöqtələr */
-            { id: "st-cl-ring", type: "circle", source: "status-clusters", maxzoom: ST_CLUSTER_Z, filter: ["has", "point_count"],
-                paint: {
-                    "circle-color": ["case",
-                        [">=", ["get", "c_ic"], ["max", ["get", "c_ly"], ["get", "c_th"], ["get", "c_bt"]]], "#F59E0B",
-                        [">=", ["get", "c_ly"], ["max", ["get", "c_th"], ["get", "c_bt"]]], "#EF4444",
-                        [">=", ["get", "c_th"], ["get", "c_bt"]], "#3B82F6",
-                        "#22C55E"],
-                    "circle-radius": ["step", ["get", "point_count"], 21, 10, 25, 50, 30, 200, 35],
-                    "circle-opacity": 0.22,
-                    "circle-blur": 0.15
-                } },
-            { id: "st-cl-circle", type: "circle", source: "status-clusters", maxzoom: ST_CLUSTER_Z, filter: ["has", "point_count"],
-                paint: {
-                    "circle-color": ["case",
-                        [">=", ["get", "c_ic"], ["max", ["get", "c_ly"], ["get", "c_th"], ["get", "c_bt"]]], "#F59E0B",
-                        [">=", ["get", "c_ly"], ["max", ["get", "c_th"], ["get", "c_bt"]]], "#EF4444",
-                        [">=", ["get", "c_th"], ["get", "c_bt"]], "#3B82F6",
-                        "#22C55E"],
-                    "circle-radius": ["step", ["get", "point_count"], 14, 10, 18, 50, 22, 200, 26],
-                    "circle-opacity": 0.92,
-                    "circle-stroke-color": "#ffffff",
-                    "circle-stroke-width": 2,
-                    "circle-stroke-opacity": 0.95
-                } },
-            { id: "st-cl-count", type: "symbol", source: "status-clusters", maxzoom: ST_CLUSTER_Z, filter: ["has", "point_count"],
-                // Rəqəm şəkil kimi çəkilir (styleimagemissing → stcln-N) — şrift serverindən asılı deyil
-                layout: {
-                    "icon-image": ["concat", "stcln-", ["to-string", ["get", "point_count"]]],
-                    "icon-size": 0.5,
-                    "icon-allow-overlap": true,
-                    "icon-ignore-placement": true
-                } },
-            { id: "st-cl-halo", type: "circle", source: "status-clusters", maxzoom: ST_CLUSTER_Z, filter: ["!", ["has", "point_count"]],
-                paint: {
-                    "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 5.5, 8, 8],
-                    "circle-color": ["get", "color"],
-                    "circle-opacity": 0.22,
-                    "circle-stroke-color": ["get", "color"],
-                    "circle-stroke-width": 1.2,
-                    "circle-stroke-opacity": 0.85
-                } },
-            { id: "st-cl-shape", type: "symbol", source: "status-clusters", maxzoom: ST_CLUSTER_Z, filter: ["!", ["has", "point_count"]],
-                layout: {
-                    "icon-image": ["get", "shapeIcon"],
-                    "icon-size": ["interpolate", ["linear"], ["zoom"], 4, 0.50, 8, 0.70],
-                    "icon-allow-overlap": true,
-                    "icon-ignore-placement": true
-                } },
             /* A və B nöqtə adları: sabit 10 km ölçüsü (0.80), icon-allow-overlap: false ilə bir-birinin içinə girmir */
             { id: "routes-ends-label", type: "symbol", source: "route-labels", minzoom: 3.5, filter: ["has", "endLabelImg"],
                 layout: {
@@ -4092,7 +4012,7 @@ function mapStyle() {
                     "icon-opacity": ["case", ["get", "dim"], 0.28, 1]
                 } },
             /* Nöqtə adları brauzer şrifti ilə: sabit 10 km ölçüsü (0.80), üst-üstə düşmür */
-            { id: "routes-point-name", type: "symbol", source: "route-labels", minzoom: ST_CLUSTER_Z, maxzoom: 9.6, filter: ["has", "nameImg"],
+            { id: "routes-point-name", type: "symbol", source: "route-labels", minzoom: 4.5, maxzoom: 9.6, filter: ["has", "nameImg"],
                 layout: {
                     "icon-image": ["get", "nameImg"],
                     "icon-anchor": "top",
@@ -4129,7 +4049,7 @@ function mapStyle() {
                1) Ümumi Azərbaycan görünüşü (zoom < 8.0): heç bir status pəncərəsi yoxdur, yalnız nöqtələr və rayon adları görünür
                2) Yaxınlaşanda (8.0 <= zoom < 10.2): eyni rayondakı layihələr bir pəncərədə açılır
                3) Daha yaxın miqyasda (zoom >= 10.2): ayrı-ayrı rayon pəncərələri açılır */
-            { id: "routes-summary-name", type: "symbol", source: "route-labels", minzoom: ST_CLUSTER_Z, maxzoom: 8.0, filter: ["has", "summaryNameImg"],
+            { id: "routes-summary-name", type: "symbol", source: "route-labels", minzoom: 3.5, maxzoom: 8.0, filter: ["has", "summaryNameImg"],
                 layout: {
                     "icon-image": ["get", "summaryNameImg"],
                     "icon-anchor": ["get", "nameAnchor"],
@@ -4199,7 +4119,7 @@ function initMap() {
     });
     map.on("pitch", () => applyUprightLabels());
 
-    const HOVER_LAYERS = ["routes-poly-fill", "routes-poly-line", "routes-other", "routes-hit", "routes-other-line", "routes-other-points", "routes-fo-points", "routes-ends", "routes-ends-label", "routes-point-pulse", "routes-point-halo", "routes-point-shape", "routes-point-pulse-split", "routes-point-halo-split", "routes-point-shape-split", "routes-point-name", "routes-point-label", "routes-point-label-near", "routes-summary-name", "routes-summary-card-merged", "routes-summary-card", "routes-point-halo-lowz", "routes-point-shape-lowz", "st-cl-circle", "st-cl-halo", "st-cl-shape"];
+    const HOVER_LAYERS = ["routes-poly-fill", "routes-poly-line", "routes-other", "routes-hit", "routes-other-line", "routes-other-points", "routes-fo-points", "routes-ends", "routes-ends-label", "routes-point-pulse", "routes-point-halo", "routes-point-shape", "routes-point-pulse-split", "routes-point-halo-split", "routes-point-shape-split", "routes-point-name", "routes-point-label", "routes-point-label-near", "routes-summary-name", "routes-summary-card-merged", "routes-summary-card"];
     let lastHoverCheck = 0;
     let lastCoordUpdate = 0;
     const cursorCoordsEl = $("cursorCoords");
@@ -4222,65 +4142,7 @@ function initMap() {
         }
     });
 
-    bindStatusClusters();
     initMouseGestures();
-}
-
-/* v218: Qrup dairəsinə klik → həmin qrupun açıldığı miqyasa yaxınlaş; üzərinə gələndə status bölgüsü */
-function bindStatusClusters() {
-    if (!map || bindStatusClusters._done) return;
-    bindStatusClusters._done = true;
-    const pop = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 18, className: "st-cl-pop" });
-    map.on("styleimagemissing", e => {
-        const m = /^stcln-(\d+)$/.exec(e.id || "");
-        if (!m || map.hasImage(e.id)) return;
-        const txt = m[1], fs = txt.length > 3 ? 22 : 26;
-        const c = document.createElement("canvas");
-        const ctx = c.getContext("2d");
-        ctx.font = `800 ${fs}px Inter, "Segoe UI", system-ui, sans-serif`;
-        const w = Math.ceil(ctx.measureText(txt).width) + 8, h = fs + 10;
-        c.width = w; c.height = h;
-        ctx.font = `800 ${fs}px Inter, "Segoe UI", system-ui, sans-serif`;
-        ctx.textAlign = "center"; ctx.textBaseline = "middle";
-        ctx.lineWidth = 4; ctx.strokeStyle = "rgba(2, 6, 23, 0.28)"; ctx.strokeText(txt, w / 2, h / 2 + 1);
-        ctx.fillStyle = "#ffffff"; ctx.fillText(txt, w / 2, h / 2 + 1);
-        try { map.addImage(e.id, ctx.getImageData(0, 0, w, h), { pixelRatio: 1 }); } catch (_) {}
-    });
-    map.on("click", "st-cl-circle", e => {
-        const f = e.features?.[0];
-        if (!f) return;
-        e.preventDefault?.();
-        pop.remove();
-        const src = map.getSource("status-clusters");
-        const go = z => map.easeTo({ center: f.geometry.coordinates, zoom: Math.min(ST_CLUSTER_Z + 0.4, Math.max((Number(z) || 0) + 0.2, map.getZoom() + 1.2)), duration: 520 });
-        try {
-            const r = src.getClusterExpansionZoom(f.properties.cluster_id, (err, z) => go(err ? null : z));
-            if (r && typeof r.then === "function") r.then(go, () => go(null));
-        } catch (_) { go(null); }
-    });
-    map.on("mousemove", "st-cl-circle", e => {
-        const p = e.features?.[0]?.properties;
-        if (!p || map.isMoving()) return;
-        const row = (n, c, l) => n > 0 ? `<span><i style="background:${c}"></i>${l} <b>${n}</b></span>` : "";
-        pop.setLngLat(e.features[0].geometry.coordinates).setHTML(`<div class="st-cl-tip"><strong>${p.point_count} nöqtə</strong>${row(p.c_ic, STATUS_COLORS.icrada, "İcrada")}${row(p.c_ly, STATUS_COLORS.layihe, "Layihə")}${row(p.c_th, STATUS_COLORS.tehvil, "Təhvil")}${row(p.c_bt, STATUS_COLORS.bitmis, "Bitmiş")}<small>Açmaq üçün klikləyin</small></div>`).addTo(map);
-    });
-    map.on("mouseleave", "st-cl-circle", () => pop.remove());
-    map.on("movestart", () => pop.remove());
-}
-
-/* v218: rəng → status açarı (qrup dairəsində say üçün) */
-const COLOR_TO_STATUS = Object.fromEntries(Object.entries(STATUS_COLORS).map(([k, v]) => [v.toLowerCase(), k]));
-function buildStatusClusterFeatures(features) {
-    const out = [];
-    for (const f of features) {
-        const p = f.properties || {};
-        if (f.geometry?.type !== "Point" || !p.isRayonPoint || p.splitOnly || p.dim || p.sel) continue;
-        const props = {};
-        for (const k in p) { const v = p[k]; if (v === null || typeof v !== "object") props[k] = v; }
-        props.st = COLOR_TO_STATUS[String(p.color || "").toLowerCase()] || (p.isIcrada ? "icrada" : "other");
-        out.push({ type: "Feature", geometry: f.geometry, properties: props });
-    }
-    return out;
 }
 
 const MAP_PADDING = { top: 24, left: 24, right: 60, bottom: 24 };
@@ -5277,7 +5139,6 @@ function drawRoutes() {
     if (document.body.dataset.workspaceMode && document.body.dataset.workspaceMode !== "status") {
         source.setData({ type: "FeatureCollection", features: [] });
         if (labelSource) labelSource.setData({ type: "FeatureCollection", features: [] });
-        map.getSource("status-clusters")?.setData({ type: "FeatureCollection", features: [] });
         return;
     }
     const selected = selectedEntry();
@@ -6193,7 +6054,6 @@ function drawRoutes() {
         });
     }
     source.setData({ type: "FeatureCollection", features });
-    map.getSource("status-clusters")?.setData({ type: "FeatureCollection", features: buildStatusClusterFeatures(features) }); // v218
     labelFeatures.forEach(f => {
         const p = f.properties;
         if (p.label) p.labelImg = ensureLabelImage(p.label);
@@ -6378,7 +6238,7 @@ function toggleMergedRayonClusters(allKeysStr, singleKey, project, item) {
     return true;
 }
 
-const MAP_HIT_LAYERS = ["routes-summary-card", "routes-summary-card-merged", "routes-summary-name", "routes-point-halo-split", "routes-point-shape-split", "routes-point-halo", "routes-point-shape", "routes-point-halo-lowz", "routes-point-shape-lowz", "st-cl-halo", "st-cl-shape", "routes-point-label", "routes-point-label-near", "routes-point-name", "routes-ends", "routes-ends-label", "routes-other-points", "routes-other-line", "routes-fo-points", "routes-hit", "routes-other", "routes-poly-line", "routes-poly-fill"];
+const MAP_HIT_LAYERS = ["routes-summary-card", "routes-summary-card-merged", "routes-summary-name", "routes-point-halo-split", "routes-point-shape-split", "routes-point-halo", "routes-point-shape", "routes-point-label", "routes-point-label-near", "routes-point-name", "routes-ends", "routes-ends-label", "routes-other-points", "routes-other-line", "routes-fo-points", "routes-hit", "routes-other", "routes-poly-line", "routes-poly-fill"];
 
 function pickBestMapHit(point, preferCluster = false) {
     if (!map || !point) return null;
