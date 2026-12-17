@@ -1357,6 +1357,7 @@
                     <button class="ah-tab" id="ahOpenPermitsBtn" data-ahtab="permits" title="Qazıntı / Bələdiyyə / Azərişıq icazələri"><i class="fa-solid fa-road-barrier" style="color:#fbbf24"></i> <span class="ah-lbl ah-lbl2">İcazə</span> <span class="ah-cnt" id="ahPermitsDot" hidden>0</span></button>
                     <button class="ah-tab" id="ahOpenRepairsBtn" data-ahtab="repairs" title="Təmir-Bərpa gündəlik nöqtələr (Optik / Enerji)"><i class="fa-solid fa-screwdriver-wrench" style="color:#d946ef"></i> <span class="ah-lbl ah-lbl2">Təmir-Bərpa</span> <span class="ah-cnt" id="ahRepairsDot" hidden>0</span></button>
                     <button class="ah-tab gps-vehicles-btn" id="ahGpsVehiclesBtn" hidden title="Maşınların canlı GPS mövqeyini xəritədə göstər/gizlət"><i class="fa-solid fa-car-side"></i> <span class="ah-lbl ah-lbl2">Maşınlar</span> <span class="ah-cnt" id="gpsVehiclesCount" hidden>0</span></button>
+                    <button class="ah-tab gps-vehicles-btn gps-avicom-btn" id="ahGpsAvicomBtn" hidden title="Avicom maşınlarının canlı GPS mövqeyi (göstər / gizlət)"><i class="fa-solid fa-truck"></i> <span class="ah-lbl ah-lbl2">Avicom</span> <span class="ah-cnt" id="gpsAvicomCount" hidden>0</span></button>
                     <span class="ah-sep" aria-hidden="true"></span>
                     <button class="ah-tab" id="ahSearchBtn" title="Qlobal axtarış (Ctrl+K)"><i class="fa-solid fa-magnifying-glass"></i></button>
                     <button class="ah-tab" id="ahSunModeBtn" title="Günəş / Tünd tema keçidi"><i class="fa-solid fa-sun"></i></button>
@@ -7335,7 +7336,7 @@
     }
     // Köməkçi alətlər (Təsdiq, Qəza, Nöqtə Təyini, Tapşırıq, İcazə, Təmir-Bərpa, Maşınlar, 🔔, 🔄) — geniş ekranda
     // loqo olan YUXARI zolağa daşınır; Baza solda paneldə qalır. Dar ekranda (≤ 860px) əvvəlki yerində qalır.
-    const HOME_TOOL_SEL = '[data-ahtab="pending"], [data-ahtab="daily"], [data-ahtab="surveys"], [data-ahtab="tasks"], [data-ahtab="permits"], #ahOpenRepairsBtn, #ahGpsVehiclesBtn, #ahNotifPermBtn, #ahRefreshBtn';
+    const HOME_TOOL_SEL = '[data-ahtab="pending"], [data-ahtab="daily"], [data-ahtab="surveys"], [data-ahtab="tasks"], [data-ahtab="permits"], #ahOpenRepairsBtn, #ahGpsVehiclesBtn, #ahGpsAvicomBtn, #ahNotifPermBtn, #ahRefreshBtn';
     function placeHomeTools() {
         const bar = document.querySelector(".appbar"), tabs = document.getElementById("ahTabs");
         if (!bar || !tabs) return;
@@ -7383,6 +7384,18 @@
             vb.title = "Maşınların canlı GPS mövqeyini xəritədə göstər / gizlət";
             vb.innerHTML = `<i class="fa-solid fa-car-side"></i><span>Maşınlar</span><span class="count" id="stGpsVehiclesCount" hidden>0</span>`;
             host.appendChild(vb);
+            setTimeout(() => window.BCG_GPS_VEHICLES?.refreshRoleVisibility?.(), 0);
+        }
+        // v217: 🚚 Avicom maşınları — ayrıca düymə (kim görür: Admin Panel → "Maşınlar")
+        if (!document.getElementById("stGpsAvicomBtn")) {
+            const ab = document.createElement("button");
+            ab.type = "button";
+            ab.id = "stGpsAvicomBtn";
+            ab.className = "bar-item st-gps-btn st-gps-avicom";
+            ab.hidden = true;
+            ab.title = "Avicom maşınlarının canlı GPS mövqeyi (göstər / gizlət)";
+            ab.innerHTML = `<i class="fa-solid fa-truck"></i><span>Avicom</span><span class="count" id="stGpsAvicomCount" hidden>0</span>`;
+            document.getElementById("stGpsVehiclesBtn")?.after(ab);
             setTimeout(() => window.BCG_GPS_VEHICLES?.refreshRoleVisibility?.(), 0);
         }
         const wide = window.innerWidth > 860;

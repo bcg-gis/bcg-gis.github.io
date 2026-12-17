@@ -1249,6 +1249,15 @@ const api = (() => {
             if (!client) return false;
             try { const { data, error } = await client.rpc("is_admin"); return !error && data === true; } catch { return false; }
         },
+        /* v217: Maşın parkı icazəsi bazaya da yazılır (gps-vehicles serverdə bunu yoxlayır). SQL: supabase/security/02_masin_parklari.sql */
+        async setStaffFleets(email, fleets) {
+            if (!client || !email) return;
+            try {
+                const { error } = await client.rpc("bcg_set_staff_fleets", { p_email: String(email).trim(), p_fleets: String(fleets || "bcg") });
+                if (error) console.warn("bcg_set_staff_fleets:", error.message);
+            } catch (e) { console.warn("bcg_set_staff_fleets:", e?.message); }
+        },
+
         async setStaffActive(email, active) {
             if (!configured || !email) return;
             try { await client.rpc("bcg_set_staff_active", { p_email: String(email).trim(), p_active: Boolean(active) }); } catch {}

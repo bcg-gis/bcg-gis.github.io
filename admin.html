@@ -614,6 +614,14 @@
                                 <option value="home">🏠 Yalnız HOME</option>
                             </select>
                         </label>
+                        <label>
+                            <span>Maşınlar (GPS) — hansı maşınları görür</span>
+                            <select id="uFleets">
+                                <option value="bcg">🚗 BCG maşınları</option>
+                                <option value="avicom">🚚 Avicom maşınları</option>
+                                <option value="both">🚗+🚚 Hər ikisi (Rəhbərlik)</option>
+                            </select>
+                        </label>
                         <div style="display:flex;gap:6px">
                             <button class="btn btn-primary" type="submit"><i class="fa-solid fa-user-plus"></i> Əlavə et</button>
                             <button class="btn" type="button" id="uCopyBtn" title="Giriş məlumatını kopyala">📋 Kopyala</button>
@@ -696,7 +704,7 @@
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" crossorigin="anonymous"></script>
     <script src="js/config.js?v=20261202h"></script>
-    <script src="js/api.js?v=20261208c"></script>
+    <script src="js/api.js?v=20261216f"></script>
     <script>
         const USERS_KEY = "bcg.admin.users.v1";
         const DELETED_USERS_KEY = "bcg.deleted.users.v1";
@@ -861,6 +869,7 @@
         };
 
         const normArea = a => { a = String(a || "").trim().toLowerCase(); return a === "status" || a === "home" ? a : "both"; }; // v216
+        const normFleets = (f, role) => { f = String(f || "").trim().toLowerCase(); return ["bcg", "avicom", "both"].includes(f) ? f : (normAdminRole(role) === "admin" ? "both" : "bcg"); }; // v217
         const normAdminRole = r => {
             const v = String(r || "").toLowerCase();
             if (v === "admin") return "admin";
@@ -1008,6 +1017,11 @@
                             <option value="both" ${normArea(u.area) === "both" ? "selected" : ""}>📊+🏠 Status və HOME</option>
                             <option value="status" ${normArea(u.area) === "status" ? "selected" : ""}>📊 Yalnız Status</option>
                             <option value="home" ${normArea(u.area) === "home" ? "selected" : ""}>🏠 Yalnız HOME</option>
+                        </select>
+                        <select data-fleet-id="${u.id}" title="Hansı maşınları görür" style="height:28px;font-size:11.5px;margin-top:4px">
+                            <option value="bcg" ${normFleets(u.fleets, u.role) === "bcg" ? "selected" : ""}>🚗 Maşınlar: BCG</option>
+                            <option value="avicom" ${normFleets(u.fleets, u.role) === "avicom" ? "selected" : ""}>🚚 Maşınlar: Avicom</option>
+                            <option value="both" ${normFleets(u.fleets, u.role) === "both" ? "selected" : ""}>🚗+🚚 Maşınlar: hər ikisi</option>
                         </select>` : ""}
                     </td>
                     <td class="mono">${esc(u.lastLogin || "Yeni əlavə edilib")}</td>
@@ -1111,6 +1125,7 @@
             const pass = $("uPass").value.trim();
             const role = $("uRole").value;
             const area = normArea($("uArea")?.value); // v216
+            const fleets = normFleets($("uFleets")?.value, role); // v217
             if (!name || !email) return;
             // Parol məcburidir (OTP axını yoxdur; Supabase Auth min. 6 simvol)
             if (!pass || pass.length < 6) {
@@ -1134,13 +1149,15 @@
                 lastLogin: "Hələ daxil olmayıb",
                 lastAction: "Admin tərəfindən yaradıldı",
                 area,
+                fleets,
                 customAdded: true
             };
             users.unshift(newUserObj);
             saveUsers(users);
             if (typeof api !== "undefined" && api.registerAdminUserInCloud) {
                 // Parol yalnız yaddaşda ötürülür; reyestrə yalnız PBKDF2 hash yazılır
-                api.registerAdminUserInCloud({ ...newUserObj, password: pass }).catch(() => {});
+                api.registerAdminUserInCloud({ ...newUserObj, password: pass })
+                    .then(() => api.setStaffFleets?.(email, fleets)).catch(() => {});
             }
 
             const logs = getLogs();
@@ -1166,6 +1183,18 @@
         });
 
         $("adminUsersBody").addEventListener("change", e => {
+            const fsel = e.target.closest("[data-fleet-id]"); // v217: Maşınlar
+            if (fsel) {
+                const users = getUsers();
+                const u = users.find(x => x.id === Number(fsel.dataset.fleetId));
+                if (!u) return;
+                u.fleets = normFleets(fsel.value, u.role);
+                u.customAdded = true;
+                saveUsers(users);
+                if (typeof api !== "undefined" && api.setStaffFleets) api.setStaffFleets(u.email, u.fleets);
+                toast(`🔄 ${u.name}: ${{ bcg: "🚗 BCG maşınları", avicom: "🚚 Avicom maşınları", both: "🚗+🚚 hər iki park" }[u.fleets]}`);
+                return;
+            }
             const asel = e.target.closest("[data-area-id]"); // v216: Bölmə
             if (asel) {
                 const users = getUsers();

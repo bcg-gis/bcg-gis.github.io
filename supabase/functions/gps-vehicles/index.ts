@@ -1,5 +1,7 @@
 // BCG GIS — Supabase Edge Function: gps-vehicles (Final)
 // GPS.AZ (GLONASSSoft API v3 — https://baku.gps.az) canlı maşın mövqeləri
+// v217: 2 park — body { fleet: "avicom" } → Avicom hesabı (Secrets: GPS_AZ_AVICOM_LOGIN / GPS_AZ_AVICOM_PASSWORD).
+//       Boş body / fleet:"bcg" → BCG hesabı (GPS_AZ_LOGIN / GPS_AZ_PASSWORD). İcazə: bcg_staff.fleets.
 // 1) POST /api/v3/auth/login
 // 2) POST /api/v3/vehicles/find
 // 3) POST /api/v3/vehicles/getlastdata  ({ vehiclesIds: [...] }) — 1 sorğuda bütün maşınlar!
@@ -18,10 +20,22 @@ const BASE_URL = (Deno.env.get("GPS_AZ_BASE_URL") || "https://baku.gps.az").repl
 const CACHE_TTL_MS = 5_000;
 const AUTH_TTL_MS = 20 * 60_000;
 
-let cachedAuthId = "";
-let cachedAuthAt = 0;
-let cachedResponse: { ts: number; payload: Record<string, unknown> } | null = null;
-const lastKnownPos = new Map<string, { lat: number; lng: number; speed: number; deviceTime: string | null }>();
+type Fleet = "bcg" | "avicom";
+type FleetCache = {
+  authId: string;
+  authAt: number;
+  response: { ts: number; payload: Record<string, unknown> } | null;
+  lastKnownPos: Map<string, { lat: number; lng: number; speed: number; deviceTime: string | null }>;
+};
+const CACHES: Record<Fleet, FleetCache> = {
+  bcg: { authId: "", authAt: 0, response: null, lastKnownPos: new Map() },
+  avicom: { authId: "", authAt: 0, response: null, lastKnownPos: new Map() },
+};
+const CREDS: Record<Fleet, { login: string; password: string; base: string }> = {
+  bcg: { login: "GPS_AZ_LOGIN", password: "GPS_AZ_PASSWORD", base: "GPS_AZ_BASE_URL" },
+  avicom: { login: "GPS_AZ_AVICOM_LOGIN", password: "GPS_AZ_AVICOM_PASSWORD", base: "GPS_AZ_AVICOM_BASE_URL" },
+};
+const baseUrl = (fleet: Fleet) => (Deno.env.get(CREDS[fleet].base) || BASE_URL).replace(/\/+$/, "");
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const toIsoSec = (d: Date) => d.toISOString().replace(/\.\d{3}Z$/, "Z");
@@ -93,17 +107,18 @@ function extractArray(raw: unknown): Record<string, unknown>[] {
   return [];
 }
 
-async function gpsLogin(force = false): Promise<string> {
-  if (!force && cachedAuthId && Date.now() - cachedAuthAt < AUTH_TTL_MS) {
-    return cachedAuthId;
+async function gpsLogin(fleet: Fleet, force = false): Promise<string> {
+  const C = CACHES[fleet];
+  if (!force && C.authId && Date.now() - C.authAt < AUTH_TTL_MS) {
+    return C.authId;
   }
-  const login = Deno.env.get("GPS_AZ_LOGIN") || "";
-  const password = Deno.env.get("GPS_AZ_PASSWORD") || "";
+  const login = Deno.env.get(CREDS[fleet].login) || "";
+  const password = Deno.env.get(CREDS[fleet].password) || "";
   if (!login || !password) {
-    throw new Error("Supabase Secrets-də GPS_AZ_LOGIN və GPS_AZ_PASSWORD təyin olunmayıb");
+    throw new Error(`Supabase Secrets-də ${CREDS[fleet].login} və ${CREDS[fleet].password} təyin olunmayıb`);
   }
 
-  const res = await fetch(`${BASE_URL}/api/v3/auth/login`, {
+  const res = await fetch(`${baseUrl(fleet)}/api/v3/auth/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ login, password }),
@@ -115,22 +130,22 @@ async function gpsLogin(force = false): Promise<string> {
   if (!res.ok) throw new Error(`GPS.az login xətası (HTTP ${res.status}): ${txt.slice(0, 220)}`);
   const token = String((json && pickCI(json, ["AuthId", "authId", "token", "sessionId", "id"])) || "").trim();
   if (!token) throw new Error(`GPS.az AuthId qaytarmadı: ${txt.slice(0, 220)}`);
-  cachedAuthId = token;
-  cachedAuthAt = Date.now();
+  C.authId = token;
+  C.authAt = Date.now();
   return token;
 }
 
-async function gpsPost(path: string, body: unknown, retryOn401 = true): Promise<unknown> {
-  const authId = await gpsLogin(false);
-  const res = await fetch(`${BASE_URL}${path}`, {
+async function gpsPost(fleet: Fleet, path: string, body: unknown, retryOn401 = true): Promise<unknown> {
+  const authId = await gpsLogin(fleet, false);
+  const res = await fetch(`${baseUrl(fleet)}${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Auth": authId },
     body: JSON.stringify(body),
   });
   if (res.status === 401 && retryOn401) {
-    cachedAuthId = "";
-    const freshAuth = await gpsLogin(true);
-    const retry = await fetch(`${BASE_URL}${path}`, {
+    CACHES[fleet].authId = "";
+    const freshAuth = await gpsLogin(fleet, true);
+    const retry = await fetch(`${baseUrl(fleet)}${path}`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Auth": freshAuth },
       body: JSON.stringify(body),
@@ -158,13 +173,15 @@ function pickLatestValidMessage(messages: unknown[]) {
   return best ? { lat: best.lat, lng: best.lng, speed: best.speed, deviceTime: best.deviceTime } : null;
 }
 
-async function fetchVehiclesPayload(): Promise<Record<string, unknown>> {
-  if (cachedResponse && Date.now() - cachedResponse.ts < CACHE_TTL_MS) {
-    return cachedResponse.payload;
+async function fetchVehiclesPayload(fleet: Fleet): Promise<Record<string, unknown>> {
+  const C = CACHES[fleet];
+  const lastKnownPos = C.lastKnownPos;
+  if (C.response && Date.now() - C.response.ts < CACHE_TTL_MS) {
+    return C.response.payload;
   }
 
   const debug: Record<string, unknown> = {};
-  const rawVehs = await gpsPost("/api/v3/vehicles/find", {});
+  const rawVehs = await gpsPost(fleet, "/api/v3/vehicles/find", {});
   const vehList = extractArray(rawVehs);
 
   const vehIdsNum: number[] = [];
@@ -186,7 +203,7 @@ async function fetchVehiclesPayload(): Promise<Record<string, unknown>> {
   // 1) Ən sürətli toplu metod: /api/v3/vehicles/getlastdata ({ vehiclesIds })
   if (vehIdsNum.length > 0) {
     try {
-      const batchRaw = await gpsPost("/api/v3/vehicles/getlastdata", { vehiclesIds: vehIdsNum });
+      const batchRaw = await gpsPost(fleet, "/api/v3/vehicles/getlastdata", { vehiclesIds: vehIdsNum });
       const batchArr = extractArray(batchRaw);
       for (const item of batchArr) {
         const g = String(pickCI(item, ["vehicleGuid", "guid"]) ?? "").trim().toLowerCase();
@@ -213,7 +230,7 @@ async function fetchVehiclesPayload(): Promise<Record<string, unknown>> {
       const [key, info] = missingEntries[i];
       if (i > 0) await sleep(200);
       try {
-        const msgRaw = await gpsPost("/api/v3/terminalMessages", {
+        const msgRaw = await gpsPost(fleet, "/api/v3/terminalMessages", {
           vehicleId: Number.isFinite(Number(info.vehicleId)) ? Number(info.vehicleId) : info.vehicleId,
           from: fromIso,
           to: toIso,
@@ -252,12 +269,13 @@ async function fetchVehiclesPayload(): Promise<Record<string, unknown>> {
 
   const payload: Record<string, unknown> = {
     ok: true,
+    fleet,
     updatedAt: new Date().toISOString(),
     totalFound: vehByKey.size,
     vehicles,
   };
   if (vehicles.length === 0) payload.debug = debug;
-  if (vehicles.length > 0) cachedResponse = { ts: Date.now(), payload };
+  if (vehicles.length > 0) C.response = { ts: Date.now(), payload };
   return payload;
 }
 
@@ -265,17 +283,23 @@ async function fetchVehiclesPayload(): Promise<Record<string, unknown>> {
 // ---------------------------------------------------------------- GİRİŞ YOXLAMASI (v184)
 // Yalnız sayta Supabase hesabı ilə girmiş AKTİV işçi (public.bcg_staff) çağıra bilər.
 // bcg_staff hələ yaradılmayıbsa (SQL işə salınmayıb) — istənilən girişli istifadəçiyə icazə verilir.
-async function requireStaff(req: Request): Promise<{ email: string; role: string } | null> {
+async function requireStaff(req: Request): Promise<{ email: string; role: string; fleets: string } | null> {
   const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").trim();
   if (!token || token.split(".").length !== 3) return null; // anon / publishable açar istifadəçi tokeni deyil
   const sb = createClient(Deno.env.get("SUPABASE_URL") || "", Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "", { auth: { persistSession: false } });
   const { data, error } = await sb.auth.getUser(token);
   const email = String(data?.user?.email || "").trim().toLowerCase();
   if (error || !email) return null;
-  const { data: st, error: stErr } = await sb.from("bcg_staff").select("role, active").eq("email", email).maybeSingle();
-  if (stErr) return { email, role: "staff" }; // cədvəl yoxdur → keçid dövrü
+  let { data: st, error: stErr } = await sb.from("bcg_staff").select("role, active, fleets").eq("email", email).maybeSingle();
+  if (stErr) { // v217: fleets sütunu hələ yoxdur (02_masin_parklari.sql işə salınmayıb)
+    const r2 = await sb.from("bcg_staff").select("role, active").eq("email", email).maybeSingle();
+    if (r2.error) return { email, role: "staff", fleets: "bcg" }; // cədvəl yoxdur → keçid dövrü (yalnız BCG)
+    st = r2.data as typeof st;
+  }
   if (!st || st.active === false) return null;
-  return { email, role: String(st.role || "staff") };
+  const role = String(st.role || "staff");
+  const fl = String((st as Record<string, unknown>).fleets || "").toLowerCase();
+  return { email, role, fleets: ["bcg", "avicom", "both"].includes(fl) ? fl : (role === "admin" ? "both" : "bcg") };
 }
 
 Deno.serve(async (req) => {
@@ -287,7 +311,17 @@ Deno.serve(async (req) => {
     if (!who) {
       return new Response(JSON.stringify({ ok: false, error: "Giriş tələb olunur (yalnız BCG işçiləri)", vehicles: [] }), { status: 401, headers: CORS_HEADERS });
     }
-    const payload = await fetchVehiclesPayload();
+    let fleet: Fleet = "bcg";
+    try {
+      const qf = new URL(req.url).searchParams.get("fleet");
+      const body = req.method === "POST" ? await req.json().catch(() => ({})) : {};
+      if (String((body as Record<string, unknown>)?.fleet || qf || "").toLowerCase() === "avicom") fleet = "avicom";
+    } catch { /* boş body */ }
+    const allowed = who.fleets === "both" ? ["bcg", "avicom"] : [who.fleets];
+    if (!allowed.includes(fleet)) {
+      return new Response(JSON.stringify({ ok: false, error: `Bu maşın parkına icazəniz yoxdur (${fleet})`, vehicles: [] }), { status: 403, headers: CORS_HEADERS });
+    }
+    const payload = await fetchVehiclesPayload(fleet);
     return new Response(JSON.stringify(payload), { status: 200, headers: CORS_HEADERS });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
