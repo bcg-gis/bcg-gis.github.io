@@ -4,6 +4,12 @@ const AZERBAIJAN_BOUNDS = [[38.39, 44.77], [41.91, 50.63]];
 
 const STATUS_COLORS = { bitmis: "#22C55E", icrada: "#F59E0B", tehvil: "#3B82F6", layihe: "#EF4444", lif_goturulen: "#94A3B8" };
 const ENDPOINT_MIN_ZOOM = 0;
+/* v220: Xəritə üzərindəki mətn kartları/adlar ekran sıxlığına uyğun çəkilir.
+   Əvvəl həmişə 2x çəkilib 0.58–0.85 dəfə kiçildilirdi → mətn 6–9px və bulanıq görünürdü. */
+function labelPixelRatio() {
+    const dpr = Number(window.devicePixelRatio) || 1;
+    return Math.min(3, Math.max(1, Math.round(dpr * 4) / 4));
+}
 const STATUSES = Object.keys(STATUS_COLORS);
 const isLifGoturulen = (r, project) => Boolean(r?.status === "lif_goturulen" || project?.status === "lif_goturulen");
 
@@ -4003,7 +4009,7 @@ function mapStyle() {
                     "icon-image": ["get", "endLabelImg"],
                     "icon-anchor": "bottom",
                     "icon-offset": ["get", "endOffset"],
-                    "icon-size": 0.80,
+                    "icon-size": 0.92, // v220
                     "icon-padding": 8,
                     "icon-allow-overlap": false,
                     "icon-ignore-placement": false
@@ -4017,7 +4023,7 @@ function mapStyle() {
                     "icon-image": ["get", "nameImg"],
                     "icon-anchor": "top",
                     "icon-offset": [0, 11],
-                    "icon-size": 0.80,
+                    "icon-size": 0.92, // v220
                     "icon-padding": 6,
                     "icon-allow-overlap": false,
                     "icon-ignore-placement": false
@@ -4028,7 +4034,7 @@ function mapStyle() {
                     "icon-image": ["get", "labelImg"],
                     "icon-anchor": ["coalesce", ["get", "lblAnchor"], "top"],
                     "icon-offset": ["coalesce", ["get", "lblOffset"], ["literal", [0, 12]]],
-                    "icon-size": 0.80,
+                    "icon-size": 0.92, // v220
                     "icon-padding": 3,
                     "icon-allow-overlap": false,
                     "icon-ignore-placement": false
@@ -4039,7 +4045,7 @@ function mapStyle() {
                     "icon-image": ["get", "labelImg"],
                     "icon-anchor": ["coalesce", ["get", "lblAnchor"], "top"],
                     "icon-offset": ["coalesce", ["get", "lblOffset"], ["literal", [0, 12]]],
-                    "icon-size": 0.80,
+                    "icon-size": 0.92, // v220
                     "icon-padding": 2,
                     "icon-allow-overlap": true,
                     "icon-ignore-placement": false
@@ -4054,7 +4060,7 @@ function mapStyle() {
                     "icon-image": ["get", "summaryNameImg"],
                     "icon-anchor": ["get", "nameAnchor"],
                     "icon-offset": ["get", "nameOffset"],
-                    "icon-size": ["interpolate", ["linear"], ["zoom"], 5.0, 0.72, 7.0, 0.82, 8.0, (isPhone() ? 0.90 : 0.85)],
+                    "icon-size": ["interpolate", ["linear"], ["zoom"], 5.0, 0.88, 7.0, 0.94, 8.0, 1.0], // v220 (əvvəl 0.72–0.85)
                     "icon-padding": 3,
                     "icon-allow-overlap": false,
                     "icon-ignore-placement": false
@@ -4065,7 +4071,7 @@ function mapStyle() {
                     "icon-image": ["get", "mergedCardImg"],
                     "icon-anchor": ["get", "cardAnchor"],
                     "icon-offset": ["get", "cardOffset"],
-                    "icon-size": ["interpolate", ["linear"], ["zoom"], 8.0, 0.58, 9.2, 0.68, 10.2, (isPhone() ? 0.88 : 0.76)],
+                    "icon-size": ["interpolate", ["linear"], ["zoom"], 8.0, 0.80, 9.2, 0.88, 10.2, (isPhone() ? 0.96 : 0.94)], // v220: oxunaqlı (əvvəl 0.58–0.76)
                     "icon-padding": 2,
                     "icon-allow-overlap": true,
                     "icon-ignore-placement": true
@@ -4076,7 +4082,7 @@ function mapStyle() {
                     "icon-image": ["get", "summaryCardImg"],
                     "icon-anchor": ["get", "cardAnchor"],
                     "icon-offset": ["get", "cardOffset"],
-                    "icon-size": isPhone() ? 0.90 : 0.78,
+                    "icon-size": isPhone() ? 0.96 : 0.94, // v220 (əvvəl 0.78)
                     "icon-padding": 2,
                     "icon-allow-overlap": true,
                     "icon-ignore-placement": true
@@ -4357,7 +4363,7 @@ function ensureLabelImage(text) {
     const sizes = lines.map((_, i) => (i === 0 ? 13.5 : 12));
     const weights = lines.map((_, i) => (i === 0 ? 700 : 600));
     const lineH = s => Math.round(s * 1.32);
-    const ratio = 2;
+    const ratio = labelPixelRatio(); // v220: ekranın sıxlığına uyğun (bulanıqlıq olmasın)
     const pad = 4;
     const measure = document.createElement("canvas").getContext("2d");
     let textW = 0;
@@ -4401,7 +4407,7 @@ function ensureSummaryNameImage(text, color) {
     const light = isLightBaseMap();
     const key = `sumname_v3:${light ? "l" : "d"}:${color}:${displayText}`;
     if (map.hasImage(key)) return key;
-    const ratio = 2;
+    const ratio = labelPixelRatio(); // v220: ekranın sıxlığına uyğun (bulanıqlıq olmasın)
     const fontSize = 12.5;
     const pad = 4;
     const measure = document.createElement("canvas").getContext("2d");
@@ -4436,7 +4442,7 @@ function ensureSummaryCardImage({ name, color, shapeSymbol, folderName, antennas
     const key = `sumcard_v9:${light ? "l" : "d"}:${color}:${sym}:${name}:${folder}:${antLabel}:${doneM}:${totalM}:${pct}:${contractor}`;
     if (map.hasImage(key)) return key;
 
-    const ratio = 2;
+    const ratio = labelPixelRatio(); // v220: ekranın sıxlığına uyğun (bulanıqlıq olmasın)
     const padX = 7;
     const padY = 4;
     const stripe = 3.5;
@@ -4583,7 +4589,7 @@ function ensurePmoRayonCardImage({ name, color, shapeSymbol, folderName, pmoRayo
     const key = `pmorayon_v2:${light ? "l" : "d"}:${color}:${name}:${folderText}:${pct}:${bcgLine}:${aviLine}:${connLine}:${hintLine}`;
     if (map.hasImage(key)) return key;
 
-    const ratio = 2;
+    const ratio = labelPixelRatio(); // v220: ekranın sıxlığına uyğun (bulanıqlıq olmasın)
     const padX = 8;
     const padY = 5;
     const stripe = 3.5;
@@ -4716,7 +4722,7 @@ function ensureMergedSummaryCardImage(rayonName, entries) {
     const key = `summerged_v4:${light ? "l" : "d"}:${rayonName}:${sig}`;
     if (map.hasImage(key)) return key;
 
-    const ratio = 2;
+    const ratio = labelPixelRatio(); // v220: ekranın sıxlığına uyğun (bulanıqlıq olmasın)
     const padX = 8;
     const padY = 5;
     const fHead = `800 11.5px ${LABEL_FONT}`;
@@ -4844,7 +4850,7 @@ function ensureEndLabelImage(text) {
     const key = `endlbl_v2:${light ? "l" : "d"}:${text}`;
     if (map.hasImage(key)) return key;
 
-    const ratio = 2;
+    const ratio = labelPixelRatio(); // v220: ekranın sıxlığına uyğun (bulanıqlıq olmasın)
     const fontSize = 12.5;
     const padX = 5;
     const padY = 3;
@@ -4885,7 +4891,7 @@ function ensureFoBadgeImage(foText) {
     const key = `fo_v2:${light ? "l" : "d"}:${cleanFo}`;
     if (map.hasImage(key)) return key;
 
-    const ratio = 2;
+    const ratio = labelPixelRatio(); // v220: ekranın sıxlığına uyğun (bulanıqlıq olmasın)
     const fontSize = 11.5;
     const padX = 4;
     const padY = 2.5;
@@ -4926,7 +4932,7 @@ function ensureLineTextBadgeImage(rawText) {
     const key = `lntxt_v1:${light ? "l" : "d"}:${text}`;
     if (map.hasImage(key)) return key;
 
-    const ratio = 2;
+    const ratio = labelPixelRatio(); // v220: ekranın sıxlığına uyğun (bulanıqlıq olmasın)
     const fontSize = 11.5;
     const padX = 5;
     const padY = 2.5;
@@ -4965,7 +4971,7 @@ function ensureOtherLineNameImage(text, color = "#38BDF8") {
     const key = `otherln:${light ? "l" : "d"}:${color}:${text}`;
     if (map.hasImage(key)) return key;
 
-    const ratio = 2;
+    const ratio = labelPixelRatio(); // v220: ekranın sıxlığına uyğun (bulanıqlıq olmasın)
     const fontSize = 11.5;
     const padX = 6;
     const padY = 2.5;
@@ -5006,7 +5012,7 @@ function ensureSubtleCenterLabelImage(text, color = "#94A3B8") {
     const key = `subcenter_v2:${light ? "l" : "d"}:${color}:${text}`;
     if (map.hasImage(key)) return key;
 
-    const ratio = 2;
+    const ratio = labelPixelRatio(); // v220: ekranın sıxlığına uyğun (bulanıqlıq olmasın)
     const fontSize = 11.5;
     const padX = 6;
     const padY = 3;
