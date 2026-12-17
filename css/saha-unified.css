@@ -4253,3 +4253,44 @@ body.bcg-app-locked #sahaOpenHomeSurveysBtn { display: none !important; }
 .gps-veh-cluster.fleet-avicom { border-radius: 12px; }
 .gps-veh-cluster.fleet-avicom .gps-veh-cl-badge { background: #ea580c; color: #fff; }
 .gps-veh-cluster.fleet-avicom .gps-veh-cl-tag { background: #ea580c; }
+
+/* ===== v222: Maşınlar şirkətlərin öz rəngində =====
+   BCG   → loqo kimi: ağ fon + tünd qrafit (#2b3035)
+   Avicom → loqo kimi: qara → elektrik göy → mavi (#020617 → #0057ff → #22d3ee)
+   Hərəkətdə olan maşın: yaşıl sürət nişanı + döyünən halqa (rəng şirkətin rəngidir) */
+.gps-veh-pin.fleet-bcg .gps-veh-circle,
+.gps-veh-pin.fleet-bcg.moving .gps-veh-circle,
+.gps-veh-pin.fleet-bcg.stopped .gps-veh-circle {
+    background: #ffffff;
+    color: #2b3035;
+    border: 2.5px solid #2b3035;
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85), 0 4px 12px rgba(2, 6, 23, 0.55);
+}
+.gps-veh-pin.fleet-bcg.moving .gps-veh-circle { animation: gpsBcgMove 1.6s ease-in-out infinite; }
+@keyframes gpsBcgMove { 0%, 100% { box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.9), 0 4px 12px rgba(2, 6, 23, 0.55); } 50% { box-shadow: 0 0 0 8px rgba(255, 255, 255, 0.25), 0 4px 12px rgba(2, 6, 23, 0.55); } }
+.gps-veh-pin.fleet-bcg .gps-veh-tag { background: #2b3035; color: #ffffff; border: 1px solid rgba(255, 255, 255, 0.6); }
+.gps-veh-pin.fleet-bcg .gps-veh-label { border-color: rgba(255, 255, 255, 0.55); }
+
+.gps-veh-pin.fleet-avicom .gps-veh-circle,
+.gps-veh-pin.fleet-avicom.moving .gps-veh-circle,
+.gps-veh-pin.fleet-avicom.stopped .gps-veh-circle {
+    background: linear-gradient(135deg, #020617 0%, #0057ff 58%, #22d3ee 100%);
+    color: #ffffff;
+    border: 2.5px solid #ffffff;
+    box-shadow: 0 0 0 2px rgba(34, 211, 238, 0.35), 0 4px 12px rgba(2, 6, 23, 0.55);
+}
+.gps-veh-pin.fleet-avicom.moving .gps-veh-circle { animation: gpsAvMove2 1.6s ease-in-out infinite; }
+@keyframes gpsAvMove2 { 0%, 100% { box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.55), 0 4px 12px rgba(2, 6, 23, 0.55); } 50% { box-shadow: 0 0 0 8px rgba(34, 211, 238, 0.15), 0 4px 12px rgba(2, 6, 23, 0.55); } }
+.gps-veh-pin.fleet-avicom .gps-veh-tag { background: linear-gradient(90deg, #0040c8, #0ea5e9); color: #ffffff; }
+.gps-veh-pin.fleet-avicom .gps-veh-label { border-color: rgba(34, 211, 238, 0.7); }
+
+/* Qruplar */
+.gps-veh-cluster.fleet-bcg { background: #ffffff; border: 3px solid #2b3035 !important; color: #2b3035 !important; }
+.gps-veh-cluster.fleet-bcg .gps-veh-cl-badge { background: #2b3035; color: #ffffff; }
+.gps-veh-cluster.fleet-bcg .gps-veh-cl-tag { background: #2b3035; }
+.gps-veh-cluster.fleet-avicom { background: linear-gradient(135deg, #020617 0%, #0057ff 58%, #22d3ee 100%); border: 3px solid #ffffff !important; color: #ffffff !important; }
+.gps-veh-cluster.fleet-avicom .gps-veh-cl-badge { background: #0057ff; color: #ffffff; }
+.gps-veh-cluster.fleet-avicom .gps-veh-cl-tag { background: linear-gradient(90deg, #0040c8, #0ea5e9); }
+.gps-veh-fleet.fleet-bcg { background: #2b3035; color: #ffffff; }
+.gps-veh-fleet.fleet-avicom { background: #0057ff; color: #ffffff; }
+.gps-avicom-btn.active i, .st-gps-avicom.active i { color: #0ea5e9; }

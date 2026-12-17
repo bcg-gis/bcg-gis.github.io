@@ -4405,7 +4405,7 @@ function ensureSummaryNameImage(text, color) {
     if (!map || !text) return null;
     const displayText = String(text).trim();
     const light = isLightBaseMap();
-    const key = `sumname_v3:${light ? "l" : "d"}:${color}:${displayText}`;
+    const key = `sumname_v4:${light ? "l" : "d"}:${displayText}`; // v222: rəngdən asılı deyil — ağ (açıq xəritədə tünd)
     if (map.hasImage(key)) return key;
     const ratio = labelPixelRatio(); // v220: ekranın sıxlığına uyğun (bulanıqlıq olmasın)
     const fontSize = 12.5;
@@ -4423,10 +4423,11 @@ function ensureSummaryNameImage(text, color) {
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.lineJoin = "round";
-    ctx.lineWidth = 3.6;
-    ctx.strokeStyle = light ? "rgba(255,255,255,0.98)" : "rgba(3,7,18,0.95)";
+    // v222: Rayon adları AĞ + tünd kontur (peykdə oxunaqlı). Status rəngi nöqtənin özündə qalır.
+    ctx.lineWidth = 4.2;
+    ctx.strokeStyle = light ? "rgba(255,255,255,0.98)" : "rgba(2,6,23,0.92)";
     ctx.strokeText(displayText, W / 2, H / 2 + 0.5);
-    ctx.fillStyle = color;
+    ctx.fillStyle = light ? "#0f172a" : "#ffffff";
     ctx.fillText(displayText, W / 2, H / 2 + 0.5);
     map.addImage(key, ctx.getImageData(0, 0, canvas.width, canvas.height), { pixelRatio: ratio });
     return key;
