@@ -361,7 +361,12 @@ function statusFilterSignature() {
 function isCompletedPmoProject(p) {
     if (!p || !isPmoProjectObj(p)) return false;
     const pct = Number(p.pmoMeta?.overallPct);
-    return Number.isFinite(pct) && pct >= 100;
+    if (!(Number.isFinite(pct) && pct >= 100)) return false;
+    // v234: Layihə 100% olsa da, daxilində hələ icrada/layihədə olan nöqtə və ya hissə (məs: Magistral 16%) varsa — gizlədilmir
+    const mix = p.pmoMeta?.pointMix;
+    if (mix && ((mix.icrada || 0) + (mix.layihe || 0) + (mix.tehvil || 0)) > 0) return false;
+    if ((p.items || []).some(it => !it.noGeo && it.status && it.status !== "bitmis" && it.status !== "lif_goturulen")) return false;
+    return true;
 }
 
 /* Seçilmiş status filtrinə (1 və ya bir neçə status) və axtarışa uyğun seqmentlər (Digər qovluğu status filtrindən təsirlənmir, açıq qalır) */
@@ -6719,9 +6724,13 @@ function renderKpis() {
 /* v218: Nöqtə layihəsinin kartında status bölgüsü (km əvəzinə: neçə nöqtə İcrada / Layihədə / ...) */
 function projectStatusMixHtml(p) {
     const order = [["icrada", "İcrada"], ["layihe", "Layihə"], ["tehvil", "Təhvil"], ["bitmis", "Bitmiş"]];
-    const cnt = {};
-    (p.items || []).forEach(r => { const k = r.status === "lif_goturulen" ? "bitmis" : r.status; cnt[k] = (cnt[k] || 0) + 1; });
-    const parts = order.filter(([k]) => cnt[k] > 0).map(([k, l]) => `<span class="pst-chip" style="--pst:${STATUS_COLORS[k]}" title="${l}: ${cnt[k]} nöqtə"><i></i>${l} <b>${cnt[k]}</b></span>`);
+    let cnt = {};
+    // v234: PMO layihələrində say RAYON deyil, ümumi NÖQTƏ sayıdır (vərəqdəki "Y" sətirləri, A sütununun rənginə görə) — məs: 239 Region: 🟢182 · 🟡53 · 🔴4
+    const mix = p.pmoMeta?.pointMix;
+    const mixTotal = mix ? Object.values(mix).reduce((a, b) => a + (Number(b) || 0), 0) : 0;
+    if (mixTotal > 0) cnt = { ...mix };
+    else (p.items || []).forEach(r => { const k = r.status === "lif_goturulen" ? "bitmis" : r.status; cnt[k] = (cnt[k] || 0) + 1; });
+    const parts = order.filter(([k]) => cnt[k] > 0).map(([k, l]) => `<span class="pst-chip" style="--pst:${STATUS_COLORS[k]}" title="${l}: ${cnt[k]} nöqtə${mixTotal > 0 ? ` (cəmi ${mixTotal} nöqtədən)` : ""}"><i></i>${l} <b>${cnt[k]}</b></span>`);
     return parts.length ? `<div class="proj-st-mix">${parts.join("")}</div>` : "";
 }
 
@@ -13404,6 +13413,9 @@ document.addEventListener("DOMContentLoaded", init);
 
         for (const pData of projectsMap.values()) {
             const detail = parseNumberedPmoSheet(wb, pData.sheetId);
+            // v234: layihə kartı üçün ümumi nöqtə sayı (status üzrə)
+            pData.pointMix = {};
+            if (pData.sheetId !== "15.3") (detail.points || []).forEach(pt => { if (pt.status) pData.pointMix[pt.status] = (pData.pointMix[pt.status] || 0) + 1; });
             pData.cablePlanM = detail.cablePlanM;
             pData.cableDoneM = detail.cableDoneM;
 
@@ -13683,6 +13695,24 @@ document.addEventListener("DOMContentLoaded", init);
             // səpələnibsə, bir "orta" nöqtədə (mənasız yerdə) deyil, öz coğrafi rayonlarında göstər.
             if (pData.sheetId !== "15.3" && pData.sheetId !== "14") {
                 const isGeoName = nm => Boolean(findKnownAzRayonCoord(nm) || findRmPolygonCentroid(nm));
+                // v234: 8 və 12-ci vərəqlərdə (Bakı-Quba, Muğanlı-İsmayıllı) D2 kimi KATEQORİYA üzrə qalır (G=rayon, H=kateqoriya) — coğrafi bölünmə yoxdur
+                const keepCategories = pData.sheetId === "8" || pData.sheetId === "12";
+                // v234: koordinatsız nöqtənin ünvanı rayon adı ilə başlayırsa (məs: "Kürdəmir RPŞ") — o rayona aid edilir
+                const geoFromAddress = (sp) => {
+                    const src = String(sp.address || sp.name || "").trim();
+                    const first = src.split(/[\s,(–-]+/)[0] || "";
+                    const key = first.toLocaleLowerCase("az");
+                    if (!key || key === "rpş" || !AZ_RAYON_COORDS[key]) return "";
+                    return first;
+                };
+                // Kateqoriya kartı ölkənin "orta" nöqtəsinə deyil, nöqtələrin ən çox olduğu rayona düşsün
+                const densestCenter = (pts) => {
+                    const groups = new Map();
+                    pts.forEach(sp => { const g = findNearestAzRayonByCoord(sp.coords) || "_"; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(sp.coords); });
+                    const best = [...groups.values()].sort((a, b) => b.length - a.length)[0] || [];
+                    if (!best.length) return null;
+                    return [Number((best.reduce((s2, c) => s2 + c[0], 0) / best.length).toFixed(6)), Number((best.reduce((s2, c) => s2 + c[1], 0) / best.length).toFixed(6))];
+                };
                 const geoMap = new Map();
                 pData.rayons.forEach(ry => { if (isGeoName(ry.name)) geoMap.set(normMatchName(ry.name), ry); });
                 const outRayons = [];
@@ -13695,9 +13725,14 @@ document.addEventListener("DOMContentLoaded", init);
                         const ln = withC.map(sp => sp.coords[1]);
                         spread = Math.max(Math.max(...la) - Math.min(...la), Math.max(...ln) - Math.min(...ln));
                     }
-                    if (withC.length < 2 || spread < 0.25) { outRayons.push(ry); return; }
-                    withC.forEach(sp => {
-                        const geo = findNearestAzRayonByCoord(sp.coords);
+                    if (keepCategories || withC.length < 2 || spread < 0.25) {
+                        if (withC.length >= 2 && spread >= 0.25) ry._center = densestCenter(withC);
+                        outRayons.push(ry);
+                        return;
+                    }
+                    const addrGeoPts = ry.subPoints.filter(sp => !(Array.isArray(sp.coords) && sp.coords.length === 2) && geoFromAddress(sp));
+                    [...withC, ...addrGeoPts].forEach(sp => {
+                        const geo = Array.isArray(sp.coords) ? findNearestAzRayonByCoord(sp.coords) : geoFromAddress(sp);
                         if (!geo) return;
                         const gk = normMatchName(geo);
                         let g = geoMap.get(gk);
@@ -13714,7 +13749,7 @@ document.addEventListener("DOMContentLoaded", init);
                             g.bcgPct = g.pct; g.avicomPct = g.pct;
                         }
                     });
-                    const rest = ry.subPoints.filter(sp => !(Array.isArray(sp.coords) && sp.coords.length === 2));
+                    const rest = ry.subPoints.filter(sp => !(Array.isArray(sp.coords) && sp.coords.length === 2) && !geoFromAddress(sp));
                     if (rest.length > 0) {
                         // Qalan (koordinatsız) nöqtələr kateqoriya adı ilə siyahıda qalır — saylar da yalnız onların özündən
                         ry.subPoints = rest;
@@ -13741,7 +13776,7 @@ document.addEventListener("DOMContentLoaded", init);
                 const isRmName = /\bRM\s*\d?\s*$/i.test(String(ry.name || "").trim());
                 let centerCoord = (pData.sheetId === "15.3" || isRmName)
                     ? (findRmPolygonCentroid(ry.name) || findKnownAzRayonCoord(ry.name))
-                    : findKnownAzRayonCoord(ry.name);
+                    : (findKnownAzRayonCoord(ry.name) || ry._center || null);
                 let noGeo = false;
                 if (!centerCoord) {
                     if (validSubCoords.length > 0) {
@@ -13868,6 +13903,7 @@ document.addEventListener("DOMContentLoaded", init);
                     cablePlanM: pData.cablePlanM,
                     cableDoneM: pData.cableDoneM,
                     magistralCount: detail.magistrals ? detail.magistrals.length : 0,
+                    pointMix: pData.pointMix || {},
                     sheetName: detail.sheetName || pData.sheetId,
                     materialCols: Array.isArray(detail.materialCols) ? detail.materialCols : []
                 },
