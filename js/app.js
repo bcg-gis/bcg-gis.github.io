@@ -1587,6 +1587,9 @@ function scheduleCloudMetaSync() {
 // v236: keş adı dəyişdi — köhnə versiyaların (və hələ açıq qalan köhnə tabların) yazdığı nəticə (məs: 239 Region "RPŞ 2") oxunmasın
 const PMO_LIVE_CACHE_KEY = "bcg.pmo.live_cache.v3";
 try { localStorage.removeItem("bcg.pmo.live_cache.v2"); } catch (_) {}
+// v240: keş hər buraxılışa bağlıdır — PMO məntiqi dəyişəndə əvvəlki versiyanın yazdığı nəticə (məs: "Lənkəran 1 nöqtə", "Goranboy 1/1") göstərilmir.
+// Hər dəfə PMO parser/qruplaşma məntiqi dəyişəndə bu dəyəri artırın.
+const PMO_CACHE_BUILD = "v240";
 
 function isPmoProjectId(id) {
     return String(id || "").startsWith("pmo_");
@@ -1599,7 +1602,7 @@ function isPmoProjectObj(p) {
 function readPmoLiveCacheSync() {
     try {
         const cached = readStore(PMO_LIVE_CACHE_KEY, null);
-        if (cached && Array.isArray(cached.projects) && cached.projects.length > 0) {
+        if (cached && cached.build === PMO_CACHE_BUILD && Array.isArray(cached.projects) && cached.projects.length > 0) {
             return cached.projects.filter(p => p && p.id && p.isPmo);
         }
     } catch {}
@@ -1609,7 +1612,7 @@ function readPmoLiveCacheSync() {
 function savePmoLiveCache(projects) {
     try {
         if (!Array.isArray(projects) || projects.length === 0) return;
-        const payload = { savedAt: Date.now(), projects };
+        const payload = { savedAt: Date.now(), build: PMO_CACHE_BUILD, projects };
         saveToIndexedDB(PMO_LIVE_CACHE_KEY, payload);
         writeStore(PMO_LIVE_CACHE_KEY, payload);
     } catch {}
@@ -2030,7 +2033,7 @@ async function enterApp(user) {
                     getFromIndexedDB(PMO_LIVE_CACHE_KEY),
                     new Promise(resolve => setTimeout(() => resolve(null), 400))
                 ]);
-                if (idbCached && Array.isArray(idbCached.projects) && idbCached.projects.length > 0) {
+                if (idbCached && idbCached.build === PMO_CACHE_BUILD && Array.isArray(idbCached.projects) && idbCached.projects.length > 0) {
                     cachedPmo = idbCached.projects.filter(p => p && p.id && p.isPmo);
                 }
             } catch {}
