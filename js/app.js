@@ -1586,7 +1586,9 @@ function scheduleCloudMetaSync() {
     }, 800);
 }
 
-const PMO_LIVE_CACHE_KEY = "bcg.pmo.live_cache.v2";
+// v236: keş adı dəyişdi — köhnə versiyaların (və hələ açıq qalan köhnə tabların) yazdığı nəticə (məs: 239 Region "RPŞ 2") oxunmasın
+const PMO_LIVE_CACHE_KEY = "bcg.pmo.live_cache.v3";
+try { localStorage.removeItem("bcg.pmo.live_cache.v2"); } catch (_) {}
 
 function isPmoProjectId(id) {
     return String(id || "").startsWith("pmo_");
@@ -14889,8 +14891,8 @@ document.addEventListener("DOMContentLoaded", init);
         // Hər yeniləmədə bütün nömrəli vərəqləri (10, 11, 12, ...) təzədən oxu ki, magistral adı, lif sayı, məsafə və s. dərhal yenilənsin.
         // __pmoSubSheetCache yalnız hansısa vərəq müvəqqəti timeout olarsa itməsin deyə ehtiyat kimi saxlanır.
         if (!window.__pmoSubSheetCache) window.__pmoSubSheetCache = { hash: "", ts: 0, sheets: {} };
-        for (let i = 0; i < numberedIds.length; i += 4) {
-            const batch = numberedIds.slice(i, i + 4);
+        for (let i = 0; i < numberedIds.length; i += 8) { // v236: 8 paralel — Google hər cavaba 10–20 san sərf edir
+            const batch = numberedIds.slice(i, i + 8);
             await Promise.allSettled(batch.map(async sid => {
                 try {
                     const subRes = await fetchRows(sid, 3);
