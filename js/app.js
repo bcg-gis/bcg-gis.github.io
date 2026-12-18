@@ -1619,7 +1619,7 @@ const PMO_LIVE_CACHE_KEY = "bcg.pmo.live_cache.v3";
 try { localStorage.removeItem("bcg.pmo.live_cache.v2"); } catch (_) {}
 // v240: keş hər buraxılışa bağlıdır — PMO məntiqi dəyişəndə əvvəlki versiyanın yazdığı nəticə (məs: "Lənkəran 1 nöqtə", "Goranboy 1/1") göstərilmir.
 // Hər dəfə PMO parser/qruplaşma məntiqi dəyişəndə bu dəyəri artırın.
-const PMO_CACHE_BUILD = "v242";
+const PMO_CACHE_BUILD = "v247";
 
 function isPmoProjectId(id) {
     return String(id || "").startsWith("pmo_");
@@ -10432,7 +10432,7 @@ document.addEventListener("DOMContentLoaded", init);
             if (selItem && selItem.isMagistral) {
                 const magTone = statusTone(selItem.status);
                 const magStatusText = selItem.status === "bitmis" ? "🟢 Tamamlanıb (100%)" : (selItem.status === "icrada" ? "🟡 İcrada" : "🔴 Layihə (Başlanmayıb)");
-                const pct = selItem.planM > 0 ? Math.round((selItem.doneM / selItem.planM) * 100) : (selItem.status === "bitmis" ? 100 : 0);
+                const pct = selItem.planM > 0 ? Math.min(100, Math.round((selItem.doneM / selItem.planM) * 100)) : (selItem.status === "bitmis" ? 100 : 0); // v247: maks. 100%
                 card.innerHTML = `
                     <div class="info-card-head">
                         <div>
@@ -10606,7 +10606,7 @@ document.addEventListener("DOMContentLoaded", init);
                         ${items.map(r => {
                             if (r.isMagistral) {
                                 const rTone = statusTone(r.status);
-                                const pct = r.planM > 0 ? Math.round((r.doneM / r.planM) * 100) : (r.status === "bitmis" ? 100 : 0);
+                                const pct = r.planM > 0 ? Math.min(100, Math.round((r.doneM / r.planM) * 100)) : (r.status === "bitmis" ? 100 : 0);
                                 return `
                                     <div class="info-sub-item" data-pick-seg="${esc(proj.id)}:${esc(r.id)}" style="border-color:${entry?.item === r ? rTone : "var(--line)"}">
                                         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
@@ -12725,10 +12725,10 @@ document.addEventListener("DOMContentLoaded", init);
         const s = String(val).trim();
         if (!s || s === "-" || s === "—") return 0;
         const pctM = s.match(/(\d+(?:[.,]\d+)?)\s*%/);
-        if (pctM) return Math.round(Number(pctM[1].replace(",", ".")));
+        if (pctM) return Math.min(100, Math.round(Number(pctM[1].replace(",", ".")))); // v247: faiz maks. 100
         const n = Number(s.replace(",", "."));
         if (!Number.isFinite(n)) return 0;
-        if (n > 0 && n <= 1.55) return Math.round(n * 100);
+        if (n > 0 && n <= 1.55) return Math.min(100, Math.round(n * 100));
         return Math.round(n);
     }
 
@@ -13388,7 +13388,7 @@ document.addEventListener("DOMContentLoaded", init);
                     // D2-də olub D1-də olmayan nömrələnmiş layihə (məs: 15.1)
                     const totalPlan = parsePmoNum(r.F);
                     const totalDone = parsePmoNum(r.G);
-                    let overallPct = r.D ? parsePmoPct(r.D) : (totalPlan > 0 ? Math.round((totalDone / totalPlan) * 100) : 0);
+                    let overallPct = r.D ? parsePmoPct(r.D) : (totalPlan > 0 ? Math.min(100, Math.round((totalDone / totalPlan) * 100)) : 0);
                     if (!overallPct && r.C && r.C.includes("%")) overallPct = parsePmoPct(r.C);
                     if (!overallPct && r.E && r.E.includes("%")) overallPct = parsePmoPct(r.E);
                     if (/bitmi|tamam/i.test(String(r.D || "")) || /🟢/.test(String(r.A || "") + String(r.B || "") + String(r.D || ""))) overallPct = 100;
@@ -13433,7 +13433,7 @@ document.addEventListener("DOMContentLoaded", init);
             const avicomPlan = totalPlan || bcgPlan;
             const avicomDone = parsePmoNum(r.O);
             const avicomPct = parsePmoPct(r.Q);
-            let pct = r.D ? parsePmoPct(r.D) : (totalPlan > 0 ? Math.round((totalDone / totalPlan) * 100) : bcgPct);
+            let pct = r.D ? parsePmoPct(r.D) : (totalPlan > 0 ? Math.min(100, Math.round((totalDone / totalPlan) * 100)) : bcgPct);
             if (!pct && r.C && r.C.includes("%")) pct = parsePmoPct(r.C);
             if (!pct && r.E && r.E.includes("%")) pct = parsePmoPct(r.E);
             if (/bitmi|tamam/i.test(String(r.D || "")) || /🟢/.test(String(r.A || "") + String(r.B || "") + String(r.D || ""))) pct = 100;
@@ -13655,9 +13655,9 @@ document.addEventListener("DOMContentLoaded", init);
                     });
                     pData.rayons = [...rMap.values()]
                         .map(ry => {
-                            ry.pct = ry.totalPlan > 0 ? Math.round((ry.totalDone / ry.totalPlan) * 100) : 0;
-                            ry.bcgPct = ry.bcgPlan > 0 ? Math.round((ry.bcgDone / ry.bcgPlan) * 100) : 0;
-                            ry.avicomPct = ry.avicomPlan > 0 ? Math.round((ry.avicomDone / ry.avicomPlan) * 100) : 0;
+                            ry.pct = ry.totalPlan > 0 ? Math.min(100, Math.round((ry.totalDone / ry.totalPlan) * 100)) : 0;
+                            ry.bcgPct = ry.bcgPlan > 0 ? Math.min(100, Math.round((ry.bcgDone / ry.bcgPlan) * 100)) : 0;
+                            ry.avicomPct = ry.avicomPlan > 0 ? Math.min(100, Math.round((ry.avicomDone / ry.avicomPlan) * 100)) : 0;
                             return ry;
                         })
                         .sort((a, b) => b.totalPlan - a.totalPlan);
@@ -13757,9 +13757,9 @@ document.addEventListener("DOMContentLoaded", init);
                     else if (ct.includes("3G")) targetRy.conn.g3 += 1;
                     else if (ct.includes("ANT")) targetRy.conn.ant += 1;
                     else if (ct.includes("GPON")) targetRy.conn.gpon += 1;
-                    targetRy.pct = targetRy.totalPlan > 0 ? Math.round((targetRy.totalDone / targetRy.totalPlan) * 100) : 0;
-                    targetRy.bcgPct = targetRy.bcgPlan > 0 ? Math.round((targetRy.bcgDone / targetRy.bcgPlan) * 100) : 0;
-                    targetRy.avicomPct = targetRy.avicomPlan > 0 ? Math.round((targetRy.avicomDone / targetRy.avicomPlan) * 100) : 0;
+                    targetRy.pct = targetRy.totalPlan > 0 ? Math.min(100, Math.round((targetRy.totalDone / targetRy.totalPlan) * 100)) : 0;
+                    targetRy.bcgPct = targetRy.bcgPlan > 0 ? Math.min(100, Math.round((targetRy.bcgDone / targetRy.bcgPlan) * 100)) : 0;
+                    targetRy.avicomPct = targetRy.avicomPlan > 0 ? Math.min(100, Math.round((targetRy.avicomDone / targetRy.avicomPlan) * 100)) : 0;
                 }
                 if (targetRy) {
                     targetRy.subPoints.push(sp);
@@ -13823,7 +13823,7 @@ document.addEventListener("DOMContentLoaded", init);
                         if (g._catSplit) {
                             g.totalPlan += 1; g.bcgPlan += 1; g.avicomPlan += 1;
                             if (sp.status === "bitmis") { g.totalDone += 1; g.bcgDone += 1; g.avicomDone += 1; }
-                            g.pct = Math.round((g.totalDone / g.totalPlan) * 100);
+                            g.pct = Math.min(100, Math.round((g.totalDone / g.totalPlan) * 100));
                             g.bcgPct = g.pct; g.avicomPct = g.pct;
                         }
                     });
@@ -13833,7 +13833,7 @@ document.addEventListener("DOMContentLoaded", init);
                         ry.subPoints = rest;
                         ry.totalPlan = rest.length;
                         ry.totalDone = rest.filter(sp => sp.status === "bitmis").length;
-                        ry.pct = Math.round((ry.totalDone / ry.totalPlan) * 100);
+                        ry.pct = Math.min(100, Math.round((ry.totalDone / ry.totalPlan) * 100));
                         ry.bcgPlan = ry.avicomPlan = ry.totalPlan;
                         ry.bcgDone = ry.avicomDone = ry.totalDone;
                         ry.bcgPct = ry.avicomPct = ry.pct;
