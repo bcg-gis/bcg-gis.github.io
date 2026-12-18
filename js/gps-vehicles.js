@@ -383,11 +383,13 @@
     function clearAllMarkers() {
         R.anims.forEach(id => cancelAnimationFrame(id));
         R.anims = [];
+        R.clearing = true; // yenidən çəkiləndə açıq pəncərə "bağlandı" sayılmasın
         R.markers.forEach(x => {
             try { x.popup?.remove?.(); } catch (_) {}
             try { x.marker?.remove?.(); } catch (_) {}
         });
         R.markers = [];
+        R.clearing = false;
     }
 
     function ensureMapListeners() {
@@ -399,6 +401,8 @@
     }
 
     function scheduleRender(animate) {
+        try { refreshFindBtns(); } catch (_) {}
+        if (document.getElementById("gpsFindPop")) setTimeout(() => document.getElementById("gpsFindInput")?.dispatchEvent(new Event("input")), 0);
         R.pendingAnimate = R.pendingAnimate || Boolean(animate);
         if (R.raf) cancelAnimationFrame(R.raf);
         R.raf = requestAnimationFrame(() => {
@@ -421,6 +425,7 @@
             const pt = m.project([it.v.lng, it.v.lat]);
             let best = null, bestD2 = r2;
             for (const cl of clusters) {
+                if (cl.fleet !== it.f.cfg.id) continue; // v225: hər şirkət ÖZ qrupunda
                 const dx = pt.x - cl.px, dy = pt.y - cl.py, d2 = dx * dx + dy * dy;
                 if (d2 <= bestD2) { bestD2 = d2; best = cl; }
             }
@@ -432,8 +437,21 @@
                 const np = m.project([best.lng, best.lat]);
                 best.px = np.x; best.py = np.y;
             } else {
-                clusters.push({ items: [it], lng: it.v.lng, lat: it.v.lat, px: pt.x, py: pt.y });
+                clusters.push({ items: [it], lng: it.v.lng, lat: it.v.lat, px: pt.x, py: pt.y, fleet: it.f.cfg.id });
             }
+        }
+        // v225: BCG və Avicom qrupları eyni yerə düşürsə, yan-yana aralanır (biri digərini örtməsin)
+        const multi = clusters; // qruplar və tək maşınlar
+        for (let i = 0; i < multi.length; i++) for (let j = i + 1; j < multi.length; j++) {
+            const a = multi[i], b = multi[j];
+            if (a.fleet === b.fleet) continue;
+            const need = (a.items.length > 1 && b.items.length > 1) ? 46 : 38;
+            const dx = b.px - a.px, dy = b.py - a.py, d = Math.hypot(dx, dy);
+            if (d >= need) continue;
+            const ux = d > 0.5 ? dx / d : 1, uy = d > 0.5 ? dy / d : 0, push = (need - d) / 2;
+            a.px -= ux * push; a.py -= uy * push; b.px += ux * push; b.py += uy * push;
+            const la = m.unproject([a.px, a.py]), lb = m.unproject([b.px, b.py]);
+            a.lng = la.lng; a.lat = la.lat; b.lng = lb.lng; b.lat = lb.lat;
         }
         return clusters;
     }
@@ -450,11 +468,13 @@
             return `${FLEET_RING[id] || "#64748b"} ${from}deg ${to}deg`;
         }).join(", ");
         const size = cnt >= 50 ? 46 : cnt >= 10 ? 40 : 34;
+        const fid = items[0]?.f?.cfg?.id || "bcg";
         const tip = Object.entries(byFleet).map(([id, n]) => `${FLEETS.find(f => f.cfg.id === id)?.cfg.label || id}: ${n}`).join(" · ");
         return `
-            <div class="gpsx-cl" style="--sz:${size}px;--ring:conic-gradient(${stops})" title="${esc(tip)}${moving ? ` · ${moving} hərəkətdə` : ""} — açmaq üçün klikləyin">
+            <div class="gpsx-cl fleet-${fid}" style="--sz:${size}px;--ring:conic-gradient(${stops})" title="${esc(tip)}${moving ? ` · ${moving} hərəkətdə` : ""} — açmaq üçün klikləyin">
                 <span class="gpsx-cl-n">${cnt}</span>
                 ${moving ? `<span class="gpsx-cl-mv" title="${moving} hərəkətdə"></span>` : ""}
+                <span class="gpsx-cl-tag">${esc(items[0]?.f?.cfg?.tag || "")}</span>
             </div>`;
     }
 
@@ -499,15 +519,16 @@
                 el.innerHTML = it.f.pinHtml(v, labelOn.has(key));
                 const popup = new maplibregl.Popup({ offset: 22, closeButton: true, closeOnClick: true, className: "gps-veh-ml-popup" }).setHTML(it.f.popupHtml(v));
                 popup.on("open", () => { R.openKey = key; });
-                popup.on("close", () => { if (R.openKey === key) R.openKey = null; });
+                popup.on("close", () => { if (!R.clearing && R.openKey === key) R.openKey = null; });
                 const prev = R.prevPos.get(key);
                 const startAt = (animate && prev && (prev[0] !== v.lng || prev[1] !== v.lat) && Math.abs(prev[0] - v.lng) < 0.2 && Math.abs(prev[1] - v.lat) < 0.2) ? prev : null;
-                const marker = new maplibregl.Marker({ element: el, anchor: "bottom" }).setLngLat(startAt || [v.lng, v.lat]).setPopup(popup).addTo(m);
+                const tgt = [cl.lng, cl.lat]; // v225: başqa şirkətin maşını ilə üst-üstə düşürsə bir az aralanmış mövqe
+                const marker = new maplibregl.Marker({ element: el, anchor: "bottom" }).setLngLat(startAt || tgt).setPopup(popup).addTo(m);
                 if (startAt) {
                     const t0 = performance.now(), DUR = 1500;
                     const step = now => {
                         const k = Math.min(1, (now - t0) / DUR), e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
-                        try { marker.setLngLat([startAt[0] + (v.lng - startAt[0]) * e, startAt[1] + (v.lat - startAt[1]) * e]); m.triggerRepaint(); } catch (_) { return; }
+                        try { marker.setLngLat([startAt[0] + (tgt[0] - startAt[0]) * e, startAt[1] + (tgt[1] - startAt[1]) * e]); m.triggerRepaint(); } catch (_) { return; }
                         if (k < 1) R.anims.push(requestAnimationFrame(step));
                     };
                     R.anims.push(requestAnimationFrame(step));
@@ -555,12 +576,82 @@
         })
     ];
     const fleetByBtn = id => FLEETS.find(f => f.cfg.buttons.some(b => b.btn === id));
-    const refreshAll = () => FLEETS.forEach(f => f.refresh());
+    const refreshAll = () => { FLEETS.forEach(f => f.refresh()); refreshFindBtns(); };
+
+    /* ===================== v225: 🔍 MAŞIN AXTARIŞI (nömrə / ad) ===================== */
+    const FIND_BTNS = [{ id: "ahGpsFindBtn", mode: isHomeMode }, { id: "stGpsFindBtn", mode: isStatusMode }];
+    function refreshFindBtns() {
+        const anyActive = FLEETS.some(f => f.isActive());
+        FIND_BTNS.forEach(x => {
+            const b = document.getElementById(x.id);
+            if (b) b.hidden = !(anyActive && x.mode());
+        });
+        if (!anyActive) closeFind();
+    }
+    const normQ = s => String(s || "").toLowerCase().replace(/[\s\-_.]/g, "").replace(/ı/g, "i").replace(/ə/g, "e").replace(/ş/g, "s").replace(/ç/g, "c").replace(/ö/g, "o").replace(/ü/g, "u").replace(/ğ/g, "g");
+    function closeFind() { document.getElementById("gpsFindPop")?.remove(); }
+    function openFind(anchor) {
+        if (document.getElementById("gpsFindPop")) { closeFind(); return; }
+        const pop = document.createElement("div");
+        pop.id = "gpsFindPop";
+        pop.className = "gps-find-pop";
+        pop.innerHTML = `
+            <div class="gps-find-head"><i class="fa-solid fa-magnifying-glass"></i><input type="search" id="gpsFindInput" placeholder="Nömrə və ya ad: 77-JF, Niva, Elvin…" autocomplete="off"><button type="button" class="gps-find-x" title="Bağla">✕</button></div>
+            <div class="gps-find-list" id="gpsFindList"></div>`;
+        document.body.appendChild(pop);
+        const r = anchor.getBoundingClientRect();
+        pop.style.top = `${Math.round(r.bottom + 6)}px`;
+        pop.style.left = `${Math.round(Math.max(8, Math.min(window.innerWidth - 328, r.right - 320)))}px`;
+        const inp = pop.querySelector("#gpsFindInput");
+        const render = () => {
+            const q = normQ(inp.value);
+            const all = [];
+            FLEETS.forEach(f => f.vehicles().forEach(v => all.push({ v, f })));
+            const hits = (q ? all.filter(it => normQ(it.v.name).includes(q)) : all)
+                .sort((a, b) => (isMovingV(b.v) - isMovingV(a.v)) || String(a.v.name).localeCompare(String(b.v.name), "az"))
+                .slice(0, 60);
+            pop.querySelector("#gpsFindList").innerHTML = hits.length ? hits.map(it => `
+                <button type="button" class="gps-find-row" data-k="${esc(vKey(it))}">
+                    <b class="gps-find-tag fleet-${it.f.cfg.id}">${esc(it.f.cfg.tag)}</b>
+                    <span class="gps-find-name">${esc(it.v.name)}</span>
+                    ${isMovingV(it.v) ? `<span class="gps-find-spd">${Math.round(Number(it.v.speed) || 0)} km/s</span>` : `<span class="gps-find-stop">dayanıb</span>`}
+                </button>`).join("") : `<div class="gps-find-empty">${all.length ? "Tapılmadı" : "Əvvəlcə BCG və ya Avicom düyməsini yandırın"}</div>`;
+        };
+        render();
+        inp.addEventListener("input", render);
+        inp.addEventListener("keydown", e => {
+            if (e.key === "Escape") closeFind();
+            if (e.key === "Enter") pop.querySelector(".gps-find-row")?.click();
+        });
+        pop.querySelector(".gps-find-x").onclick = closeFind;
+        pop.addEventListener("click", e => {
+            const row = e.target.closest(".gps-find-row");
+            if (!row) return;
+            flyToVehicle(row.dataset.k);
+        });
+        setTimeout(() => inp.focus(), 30);
+        setTimeout(() => document.addEventListener("mousedown", function off(ev) {
+            if (!document.getElementById("gpsFindPop")) { document.removeEventListener("mousedown", off); return; }
+            if (!ev.target.closest("#gpsFindPop, #ahGpsFindBtn, #stGpsFindBtn")) { closeFind(); document.removeEventListener("mousedown", off); }
+        }), 0);
+    }
+    function flyToVehicle(key) {
+        const m = window.map;
+        let found = null;
+        FLEETS.forEach(f => f.vehicles().forEach(v => { if (`${f.cfg.id}:${v.vehicleId}` === key) found = { v, f }; }));
+        if (!m || !found) return;
+        R.openKey = key; // yerinə çatanda pəncərəsi açılsın
+        if (window.innerWidth <= 760) closeFind();
+        m.flyTo({ center: [found.v.lng, found.v.lat], zoom: Math.max(m.getZoom(), 16), duration: 900 });
+        try { window.bcgShowSearchFocus?.({ type: "point", coords: [found.v.lng, found.v.lat] }, "", found.f.cfg.id === "avicom" ? "#0a5cff" : "#facc15"); } catch (_) {}
+    }
 
     function init() {
         document.addEventListener("click", e => {
+            const fb = e.target && e.target.closest && e.target.closest("#ahGpsFindBtn, #stGpsFindBtn");
+            if (fb) { openFind(fb); return; }
             const b = e.target && e.target.closest && e.target.closest("#ahGpsVehiclesBtn, #stGpsVehiclesBtn, #ahGpsAvicomBtn, #stGpsAvicomBtn");
-            if (b) fleetByBtn(b.id)?.toggle();
+            if (b) { fleetByBtn(b.id)?.toggle(); setTimeout(refreshFindBtns, 0); }
         });
         refreshAll();
 
