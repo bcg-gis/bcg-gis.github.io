@@ -2047,6 +2047,11 @@ async function enterApp(user) {
             else state.projects.push(np);
         });
         state.activeFolders.add("project");
+        // v237: keş yoxdursa — D2 gələn kimi (≈5 san) layihələr və rayon kartları göstərilir, nöqtələr sonra dolur
+        window.__pmoBootReady = true;
+        if (!state.projects.some(p => isPmoProjectObj(p)) && window.__pmoPartialWb && typeof window.__applyPmoPartialWorkbook === "function") {
+            window.__applyPmoPartialWorkbook(window.__pmoPartialWb);
+        }
 
         if (liveWb === "__pending__" && typeof window.__applyPmoBootWorkbook === "function") {
             pmoBootPromise.then(wb => {
@@ -13196,6 +13201,8 @@ document.addEventListener("DOMContentLoaded", init);
     }
 
     function applyStructuredPmoWorkbook(wb, silent = false) {
+        const isPartial = Boolean(wb && wb.__partial); // v237: yalnız D1/D2 (nömrəli vərəqlər hələ gəlməyib)
+        if (isPartial) silent = true;
         const d1Name = wb.SheetNames.find(n => /^d\s*1$/i.test(n.trim()));
         const d2Name = wb.SheetNames.find(n => /^d\s*2$/i.test(n.trim()));
         if (!d1Name || !d2Name) return { updated: 0, added: 0 };
@@ -13914,7 +13921,7 @@ document.addEventListener("DOMContentLoaded", init);
         }
 
         // Standarta uyğun gəlməyən layihə xətalarını bildiriş siyahısına əlavə et (təkrarsız, qırmızı sayğacla)
-        if (stdErrorQueue.length > 0) {
+        if (stdErrorQueue.length > 0 && !isPartial) {
             let newErrAdded = 0;
             stdErrorQueue.forEach(errItem => {
                 if (pushPmoNotif(errItem, false)) newErrAdded++;
@@ -13930,12 +13937,13 @@ document.addEventListener("DOMContentLoaded", init);
             const cur = (state.projects || []).find(p => p.id === np.id && p.isPmo);
             return cur && Array.isArray(cur.items) && cur.items.length === np.items.length;
         });
-        if (silent && newHash === pmoLastContentHash && stateAlreadyHasAllLivePmo) {
+        if (!isPartial && silent && newHash === pmoLastContentHash && stateAlreadyHasAllLivePmo) {
             return { updated: 0, added: 0, unchanged: true };
         }
-        pmoLastContentHash = newHash;
+        if (!isPartial) pmoLastContentHash = newHash;
 
-        // 4. Bildirişləri yoxla: 100% (yaşıl 🟢) olan nöqtələr və yeni layihələr
+        // 4. Bildirişləri yoxla: 100% (yaşıl 🟢) olan nöqtələr və yeni layihələr (qismən yükləmədə yox)
+        if (!isPartial) {
         const known = readStore(PMO_KNOWN_KEY, null);
         const isFirstSync = !known || !known.seeded;
         const prevProjects = new Set(Array.isArray(known?.projects) ? known.projects : []);
@@ -14024,6 +14032,7 @@ document.addEventListener("DOMContentLoaded", init);
             }
         }
         writeStore(PMO_KNOWN_KEY, { seeded: true, projects: currentProjectIds, points: currentPointStates });
+        }
 
         // 5. state.projects içinə yaz (köhnə demo layihələri sil, D1 PMO layihələrini yerləşdir)
         const LEGACY_DEMO_PROJECT_IDS = new Set(["proj_magistral", "proj_gpon_north", "proj_gpon_west", "proj_karabakh"]);
@@ -14097,7 +14106,7 @@ document.addEventListener("DOMContentLoaded", init);
         });
         state.activeFolders.add("project");
         if (typeof applySavedGeomOverrides === "function") applySavedGeomOverrides();
-        if (typeof window.savePmoLiveCache === "function") {
+        if (!isPartial && typeof window.savePmoLiveCache === "function") {
             window.savePmoLiveCache(state.projects.filter(p => p && p.isPmo));
         }
 
@@ -14809,7 +14818,7 @@ document.addEventListener("DOMContentLoaded", init);
         return raw.filter(nonEmpty);
     }
 
-    async function fetchGoogleSheetViaGviz(sheetKey) {
+    async function fetchGoogleSheetViaGviz(sheetKey, onPartial = null) {
         const gidMap = await getPmoSheetGidMap(sheetKey);
         const fetchRows = async (sheetTitle, headerRows = 0) => {
             // 0. Filtrsiz CSV (gid ilə) — real cədvəldə D1 vərəqi yoxdur → D2 (eyni sətirlər: layihə + rayonlar) D1 kimi oxunur
@@ -14875,6 +14884,9 @@ document.addEventListener("DOMContentLoaded", init);
             D2: { _rawRows: d2Res.rows2D }
         };
         const sheetNames = Array.from(new Set([d1Res.title, d2Res.title, "D1", "D2", "D 1", "D 2"]));
+        if (typeof onPartial === "function") {
+            try { onPartial({ SheetNames: [...sheetNames], Sheets: { ...sheets }, __partial: true }); } catch (_) {}
+        }
 
         // Həm D1-dən, həm D2-dən, həm də məlum layihə vərəqlərindən (məs: 15.1, 15.2, 16.1, 18.1) nömrəli vərəqləri aşkarla
         const numberedIds = [];
@@ -14891,8 +14903,8 @@ document.addEventListener("DOMContentLoaded", init);
         // Hər yeniləmədə bütün nömrəli vərəqləri (10, 11, 12, ...) təzədən oxu ki, magistral adı, lif sayı, məsafə və s. dərhal yenilənsin.
         // __pmoSubSheetCache yalnız hansısa vərəq müvəqqəti timeout olarsa itməsin deyə ehtiyat kimi saxlanır.
         if (!window.__pmoSubSheetCache) window.__pmoSubSheetCache = { hash: "", ts: 0, sheets: {} };
-        for (let i = 0; i < numberedIds.length; i += 8) { // v236: 8 paralel — Google hər cavaba 10–20 san sərf edir
-            const batch = numberedIds.slice(i, i + 8);
+        for (let i = 0; i < numberedIds.length; i += 48) { // v237: hamısı birdən paralel (ölçü: 41 vərəq 4-lük/8-lik partiyada 55 san, birdən 34 san)
+            const batch = numberedIds.slice(i, i + 48);
             await Promise.allSettled(batch.map(async sid => {
                 try {
                     const subRes = await fetchRows(sid, 3);
@@ -14915,11 +14927,11 @@ document.addEventListener("DOMContentLoaded", init);
         return { SheetNames: sheetNames, Sheets: sheets };
     }
 
-    async function fetchPmoWorkbookFromUrl(rawUrl, useDomainAuth = false) {
+    async function fetchPmoWorkbookFromUrl(rawUrl, useDomainAuth = false, onPartial = null) {
         const gsMatch = (rawUrl || "").match(/docs\.google\.com\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/);
         if (gsMatch) {
             try {
-                const wb = await fetchGoogleSheetViaGviz(gsMatch[1]);
+                const wb = await fetchGoogleSheetViaGviz(gsMatch[1], onPartial);
                 if (wb && wb.SheetNames && wb.SheetNames.length > 0) {
                     return wb;
                 }
@@ -15300,7 +15312,11 @@ document.addEventListener("DOMContentLoaded", init);
         if (!targetUrl) return Promise.resolve(null);
         pmoSourceType = "url";
         pmoSourceName = "PMO Google Sheets";
-        pmoInitialFetchPromise = fetchPmoWorkbookFromUrl(targetUrl, cfg.useDomainAuth)
+        const onPartial = pwb => {
+            window.__pmoPartialWb = pwb;
+            if (window.__pmoBootReady && !(state.projects || []).some(p => isPmoProjectObj(p))) window.__applyPmoPartialWorkbook(pwb);
+        };
+        pmoInitialFetchPromise = fetchPmoWorkbookFromUrl(targetUrl, cfg.useDomainAuth, onPartial)
             .then(wb => {
                 pmoWorkbook = wb;
                 return wb;
@@ -15313,6 +15329,10 @@ document.addEventListener("DOMContentLoaded", init);
         return pmoInitialFetchPromise;
     };
 
+    // v237: qismən (yalnız D2) — tam məlumat hələ gəlməyibsə layihələri dərhal göstər
+    window.__applyPmoPartialWorkbook = (pwb) => {
+        try { if (!pmoWorkbook) applyStructuredPmoWorkbook(pwb, true); } catch (e) { console.warn("PMO partial apply:", e); }
+    };
     window.__applyPmoBootWorkbook = async (wb, silent = true) => {
         if (!wb) return { updated: 0, added: 0 };
         pmoWorkbook = wb;
