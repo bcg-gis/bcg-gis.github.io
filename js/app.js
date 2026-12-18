@@ -362,11 +362,9 @@ function isCompletedPmoProject(p) {
     if (!p || !isPmoProjectObj(p)) return false;
     const pct = Number(p.pmoMeta?.overallPct);
     if (!(Number.isFinite(pct) && pct >= 100)) return false;
-    // v234: Layihə 100% olsa da, daxilində hələ icrada/layihədə olan nöqtə və ya hissə (məs: Magistral 16%) varsa — gizlədilmir
-    const mix = p.pmoMeta?.pointMix;
-    if (mix && ((mix.icrada || 0) + (mix.layihe || 0) + (mix.tehvil || 0)) > 0) return false;
-    if ((p.items || []).some(it => !it.noGeo && it.status && it.status !== "bitmis" && it.status !== "lif_goturulen")) return false;
-    return true;
+    // v238: Qayda YALNIZ D2-yə görədir — layihə 100% olsa da D2-də alt sətirlərindən biri (rayon / Magistral / Layihəsiz) 100%-dən azdırsa göstərilir
+    // (məs: Qarabağ Məscid → Layihəsiz 13%, Bakı-Quba → Magistral 16%). Hamısı 100%-dirsə (məs: Dəyişim 2025) gizlənir.
+    return !(Number(p.pmoMeta?.d2Open) > 0);
 }
 
 /* Seçilmiş status filtrinə (1 və ya bir neçə status) və axtarışa uyğun seqmentlər (Digər qovluğu status filtrindən təsirlənmir, açıq qalır) */
@@ -5480,7 +5478,7 @@ function drawRoutes() {
                 const subPtsWithCoords = hasActiveStatusFilter()
                     ? allSubPtsWithCoords.filter(sp => statusMatchesFilter(sp.status))
                     : allSubPtsWithCoords;
-                const isExpandedPmo = (state.expandedRayons.has(pmoClusterKey) || state.expandedRayons.has(`${project.id}::pmo::${r.id}`)) && allSubPtsWithCoords.length > 0;
+                const isExpandedPmo = (r.autoExpand || state.expandedRayons.has(pmoClusterKey) || state.expandedRayons.has(`${project.id}::pmo::${r.id}`)) && allSubPtsWithCoords.length > 0; // v238: autoExpand — ölkəyə səpələnmiş kateqoriya (RPŞ) həmişə nöqtə-nöqtə
                 const rawProjBase = cleanProjectName(project.name, project.sheetId || project.pmoMeta?.sheetId);
                 const compactProjName = rawProjBase.length > 32 ? `${rawProjBase.slice(0, 31).trim()}…` : rawProjBase;
 
@@ -13357,6 +13355,14 @@ document.addEventListener("DOMContentLoaded", init);
                 continue;
             }
             if (!rayonName || !projectsMap.has(sid)) continue;
+            { // v238: D2 alt sətirinin (rayon / kateqoriya / Magistral) öz faizi — 100%-dən azdırsa layihə "bitmiş" sayılmır
+                const rawD = String(r.D ?? "").trim();
+                if (rawD && /\d/.test(rawD) && parsePmoPct(rawD) < 100) {
+                    const pd = projectsMap.get(sid);
+                    pd.d2Open = (pd.d2Open || 0) + 1;
+                    (pd.d2OpenNames = pd.d2OpenNames || []).push(`${rayonName} ${parsePmoPct(rawD)}%`);
+                }
+            }
             if (/^magistral\b/i.test(rayonName)) continue; // Magistral kabel ümumi layihə altında göstərilir
 
             const totalPlan = parsePmoNum(r.F);
@@ -13706,6 +13712,9 @@ document.addEventListener("DOMContentLoaded", init);
                 const isGeoName = nm => Boolean(findKnownAzRayonCoord(nm) || findRmPolygonCentroid(nm));
                 // v234: 8 və 12-ci vərəqlərdə (Bakı-Quba, Muğanlı-İsmayıllı) D2 kimi KATEQORİYA üzrə qalır (G=rayon, H=kateqoriya) — coğrafi bölünmə yoxdur
                 const keepCategories = pData.sheetId === "8" || pData.sheetId === "12";
+                // v238: layihədə coğrafi rayonlar varsa (məs: 239 Region), kateqoriya sətri (RPŞ 33) D2 kimi AYRI qalır və nöqtələri xəritədə
+                // həmişə açıq göstərilir (33 RPŞ öz yerində). Coğrafi bölünmə yalnız bütün D2 sətirləri kateqoriya olan layihələrdə (Radar/TŞ).
+                const projHasGeo = pData.rayons.some(ry => isGeoName(ry.name));
                 // v234: koordinatsız nöqtənin ünvanı rayon adı ilə başlayırsa (məs: "Kürdəmir RPŞ") — o rayona aid edilir
                 const geoFromAddress = (sp) => {
                     const src = String(sp.address || sp.name || "").trim();
@@ -13719,7 +13728,7 @@ document.addEventListener("DOMContentLoaded", init);
                     const groups = new Map();
                     pts.forEach(sp => { const g = findNearestAzRayonByCoord(sp.coords) || "_"; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(sp.coords); });
                     const best = [...groups.values()].sort((a, b) => b.length - a.length)[0] || [];
-                    if (!best.length) return null;
+                    if (best.length < 2) return null; // v239: hər rayonda 1 nöqtə (məs: RPŞ) — kart nöqtələrin ortasında
                     return [Number((best.reduce((s2, c) => s2 + c[0], 0) / best.length).toFixed(6)), Number((best.reduce((s2, c) => s2 + c[1], 0) / best.length).toFixed(6))];
                 };
                 const geoMap = new Map();
@@ -13734,7 +13743,7 @@ document.addEventListener("DOMContentLoaded", init);
                         const ln = withC.map(sp => sp.coords[1]);
                         spread = Math.max(Math.max(...la) - Math.min(...la), Math.max(...ln) - Math.min(...ln));
                     }
-                    if (keepCategories || withC.length < 2 || spread < 0.25) {
+                    if (keepCategories || projHasGeo || withC.length < 2 || spread < 0.25) {
                         if (withC.length >= 2 && spread >= 0.25) ry._center = densestCenter(withC);
                         outRayons.push(ry);
                         return;
@@ -13834,6 +13843,7 @@ document.addEventListener("DOMContentLoaded", init);
                     antennas: ry.totalPlan || ry.subPoints.length || 1,
                     summary: true,
                     noGeo: noGeo || undefined,
+                    autoExpand: ry._autoExpand || undefined,
                     coords: [centerCoord]
                 };
             });
@@ -13913,6 +13923,8 @@ document.addEventListener("DOMContentLoaded", init);
                     cableDoneM: pData.cableDoneM,
                     magistralCount: detail.magistrals ? detail.magistrals.length : 0,
                     pointMix: pData.pointMix || {},
+                    d2Open: pData.d2Open || 0,
+                    d2OpenNames: pData.d2OpenNames || [],
                     sheetName: detail.sheetName || pData.sheetId,
                     materialCols: Array.isArray(detail.materialCols) ? detail.materialCols : []
                 },
