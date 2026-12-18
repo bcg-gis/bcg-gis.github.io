@@ -1589,7 +1589,7 @@ const PMO_LIVE_CACHE_KEY = "bcg.pmo.live_cache.v3";
 try { localStorage.removeItem("bcg.pmo.live_cache.v2"); } catch (_) {}
 // v240: keş hər buraxılışa bağlıdır — PMO məntiqi dəyişəndə əvvəlki versiyanın yazdığı nəticə (məs: "Lənkəran 1 nöqtə", "Goranboy 1/1") göstərilmir.
 // Hər dəfə PMO parser/qruplaşma məntiqi dəyişəndə bu dəyəri artırın.
-const PMO_CACHE_BUILD = "v240";
+const PMO_CACHE_BUILD = "v241b";
 
 function isPmoProjectId(id) {
     return String(id || "").startsWith("pmo_");
@@ -4105,7 +4105,7 @@ function mapStyle() {
                     // v232: QIZIL QAYDA 1 — kartlar bir-birinin üstünə düşməsin: toqquşan kart gizlənir (nöqtə qalır, yaxınlaşanda kart açılır)
                     "icon-allow-overlap": false,
                     "icon-ignore-placement": false,
-                    "symbol-sort-key": ["case", ["to-boolean", ["get", "sel"]], 0, 1]
+                    "symbol-sort-key": ["case", ["to-boolean", ["get", "sel"]], 0, ["==", ["get", "catPrio"], 1], 1, 2]
                 },
                 paint: { "icon-opacity": ["case", ["get", "dim"], 0.28, 1] } },
             { id: "routes-summary-card", type: "symbol", source: "route-labels", minzoom: 10.2, filter: ["has", "summaryCardImg"],
@@ -4117,7 +4117,7 @@ function mapStyle() {
                     "icon-padding": 2,
                     "icon-allow-overlap": false, // v232: kartlar üst-üstə düşməsin
                     "icon-ignore-placement": false,
-                    "symbol-sort-key": ["case", ["to-boolean", ["get", "sel"]], 0, 1]
+                    "symbol-sort-key": ["case", ["to-boolean", ["get", "sel"]], 0, ["==", ["get", "catPrio"], 1], 1, 2]
                 },
                 paint: { "icon-opacity": ["case", ["get", "dim"], 0.28, 1] } },
             ...tools.layers()
@@ -5944,6 +5944,7 @@ function drawRoutes() {
             properties: {
                 isRayonPoint: true,
                 isSummary: true,
+                catPrio: grp.entries.some(e => e.r.catCard) ? 1 : 0, // v241: kateqoriya kartı (RPŞ) toqquşmada üstün
                 isMultiRayon: n > 1,
                 isIcrada: hasIcrada,
                 centerLng,
@@ -13747,7 +13748,7 @@ document.addEventListener("DOMContentLoaded", init);
                         spread = Math.max(Math.max(...la) - Math.min(...la), Math.max(...ln) - Math.min(...ln));
                     }
                     if (keepCategories || projHasGeo || withC.length < 2 || spread < 0.25) {
-                        if (withC.length >= 2 && spread >= 0.25) ry._center = densestCenter(withC);
+                        if (withC.length >= 2 && spread >= 0.25) { ry._center = densestCenter(withC); ry._catCard = true; }
                         outRayons.push(ry);
                         return;
                     }
@@ -13847,8 +13848,33 @@ document.addEventListener("DOMContentLoaded", init);
                     summary: true,
                     noGeo: noGeo || undefined,
                     autoExpand: ry._autoExpand || undefined,
+                    catCard: ry._catCard || undefined,
                     coords: [centerCoord]
                 };
+            });
+            // v241: ölkəyə səpələnmiş kateqoriya kartı (məs: 239 Region → RPŞ 33) başqa rayon kartının (Zərdab) üstünə düşüb gizlənməsin:
+            // öz nöqtələrindən digər kartlardan ən uzaqda olanının yanına qoyulur
+            items.forEach(it => {
+                if (!it.catCard || it.noGeo) return;
+                const others = items.filter(o => o !== it && !o.noGeo && Array.isArray(o.coords?.[0])).map(o => o.coords[0]);
+                const cands = (it.pmoRayon?.subPoints || []).filter(sp => Array.isArray(sp.coords) && sp.coords.length === 2).map(sp => sp.coords);
+                if (!others.length || !cands.length) return;
+                // nöqtələrin ortası (məs: Kür-Araz) — oradan ən yaxın, başqa kartlardan ≥0.42° uzaq boş yer
+                const cLat = cands.reduce((a, c) => a + c[0], 0) / cands.length;
+                const cLng = cands.reduce((a, c) => a + c[1], 0) / cands.length;
+                const distO = (la, ln) => Math.min(...others.map(o => Math.hypot(o[0] - la, (o[1] - ln) * 0.77)));
+                let best = null, bestScore = Infinity;
+                for (let dy = -1.2; dy <= 1.2001; dy += 0.1) {
+                    for (let dx = -1.6; dx <= 1.6001; dx += 0.1) {
+                        const la = cLat + dy, ln = cLng + dx;
+                        if (window.BCG_AZ_BORDER?.isLoaded?.() && !window.BCG_AZ_BORDER.isPointInside(ln, la)) continue;
+                        if (distO(la, ln) < 0.42) continue;
+                        const sc = Math.hypot(dy, dx * 0.77);
+                        if (sc < bestScore) { bestScore = sc; best = [la, ln]; }
+                    }
+                }
+                if (!best) best = [cLat, cLng];
+                it.coords = [[Number(best[0].toFixed(6)), Number(best[1].toFixed(6))]];
             });
 
             if (Array.isArray(detail.magistrals) && detail.magistrals.length > 0) {
