@@ -4373,3 +4373,4 @@ body[data-workspace-mode="status"] .st-bar-tools #stGpsFindBtn i { color: #0369a
 .ah-guest-login { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 14px; border: 1px solid #0b63ce; border-radius: 8px; background: #0b63ce; color: #fff; font-family: inherit; font-weight: 700; font-size: 13px; cursor: pointer; }
 .ah-guest-login:hover { background: #0a56b3; }
 .ah-guest-login:focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; }
+.ah-guest-badge { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border: 1px solid #cbd5e1; border-radius: 8px; background: #f1f5f9; color: #334155; font-weight: 700; font-size: 12.5px; }

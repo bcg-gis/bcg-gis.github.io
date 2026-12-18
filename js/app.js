@@ -8668,14 +8668,24 @@ async function init() {
     if (user) await enterApp(user);
     else {
         $("login").hidden = false;
-        if (window.BCG_APP_LOCK === "status") { // v245: parolsuz baxış niyə açılmadı — mənbəni göstər
+        if (window.BCG_APP_LOCK === "status") { // v246: Status-da GİRİŞ YOXDUR — yalnız pmdesk / sitesurvey-dən açılır, qalanı bağlıdır
+            $("login").hidden = true;
             try {
                 const d = window.__statusGuestDiag || {};
-                const own = location.origin; const src = (d.firstRef !== null && d.firstRef !== undefined) ? d.firstRef : [d.ref, d.anc].filter(x => x && x !== own).join(" ");
-                let el = document.getElementById("statusGuestDiag");
-                if (!el) { el = document.createElement("div"); el.id = "statusGuestDiag"; el.style.cssText = "margin-top:10px;font:500 12px/1.4 Inter,system-ui,sans-serif;color:#64748b;text-align:center"; ($("loginForm") || $("login"))?.appendChild(el); }
-                el.textContent = `Parolsuz baxış yalnız pmdesk.avicom.az / sitesurvey.avicom.az-dan. Gəlinən mənbə: ${src || "brauzer ötürməyib (birbaşa və ya noreferrer)"}`;
+                const own = location.origin;
+                const src = (d.firstRef !== null && d.firstRef !== undefined) ? d.firstRef : [d.ref, d.anc].filter(x => x && x !== own).join(" ");
+                document.getElementById("authGate")?.remove();
+                let el = document.getElementById("statusBlocked");
+                if (!el) {
+                    el = document.createElement("div");
+                    el.id = "statusBlocked";
+                    el.setAttribute("role", "alert");
+                    el.style.cssText = "position:fixed;inset:0;z-index:99998;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;background:#0b1220;color:#e2e8f0;font:500 14px/1.5 Inter,system-ui,sans-serif;text-align:center";
+                    document.body.appendChild(el);
+                }
+                el.innerHTML = `<img src="favicon.svg" alt="BCG" style="width:56px;height:56px"><div style="font-size:18px;font-weight:700">BCG Status</div><div>Status yalnız <b>PM Desk</b> (pmdesk.avicom.az) və ya <b>Site Survey</b> (sitesurvey.avicom.az) içindəki linklə açılır.</div><div style="font-size:12px;color:#64748b">Gəlinən mənbə: ${esc(src || "brauzer ötürməyib (birbaşa və ya noreferrer)")}</div>`;
             } catch (_) {}
+            return;
         }
         if (api.configured) api.prefetch();
     }

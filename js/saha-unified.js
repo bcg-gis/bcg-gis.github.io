@@ -7530,10 +7530,10 @@
         const roleTxt = { admin: "GIS Admin", pmo: "PMO Excel", field: "Sahə Mühəndisi", optic: "Optikçi", view: "Yalnız Baxış" }[real] || (document.getElementById("roleBadge")?.textContent || "").trim();
         // v242: Status qonağı (pmdesk / sitesurvey-dən parolsuz baxış) — avatar yerinə "Giriş" düyməsi (admin üçün)
         if (typeof window.BCG_IS_GUEST === "function" && window.BCG_IS_GUEST()) {
-            chip.title = "Admin girişi";
+            // v246: Status-da giriş yoxdur — yalnız "Baxış" nişanı
+            chip.title = "Yalnız baxış (PM Desk / Site Survey)";
             chip.classList.add("is-guest");
-            chip.innerHTML = `<button type="button" class="ah-guest-login" aria-label="Giriş et"><i class="fa-solid fa-right-to-bracket" aria-hidden="true"></i><span>Giriş</span></button>`;
-            chip.querySelector(".ah-guest-login").addEventListener("click", e => { e.stopPropagation(); window.BCG_GUEST_LOGIN?.(); });
+            chip.innerHTML = `<span class="ah-guest-badge"><i class="fa-solid fa-eye" aria-hidden="true"></i><span>Baxış</span></span>`;
             return;
         }
         chip.classList.remove("is-guest");
