@@ -535,7 +535,9 @@ function getUserArea() {
 
 /* v217: MAŞIN PARKLARI — istifadəçi hansı maşınları görür: "bcg" | "avicom" | "both" (reyestrdə `fleets`).
    Təyin olunmayıbsa: admin → hər ikisi, qalanları → yalnız BCG. Server (gps-vehicles) bcg_staff.fleets ilə yenidən yoxlayır. */
-function normalizeFleets(f) { f = String(f || "").trim().toLowerCase(); return f === "avicom" || f === "both" || f === "bcg" ? f : ""; }
+function normalizeFleets(f) { f = String(f || "").trim().toLowerCase(); return f === "avicom" || f === "both" || f === "bcg" || f === "none" ? f : ""; }
+/* v227: seçim edilməyibsə — admin hər ikisi, PMO yalnız BCG, Baxış heç biri (Admin Paneldən açılır) */
+function defaultFleetsForRole(r) { r = normalizeUserRole(r); return r === "admin" ? "both" : (r === "pmo" ? "bcg" : "none"); }
 function getUserFleets() {
     let f = "";
     if (!getRolePreview()) {
@@ -546,7 +548,8 @@ function getUserFleets() {
             f = normalizeFleets(m?.fleets);
         } catch {}
     }
-    if (!f) f = getUserRole() === "admin" ? "both" : "bcg";
+    if (!f) f = defaultFleetsForRole(getUserRole());
+    if (f === "none") return [];
     return f === "both" ? ["bcg", "avicom"] : [f];
 }
 
@@ -11190,7 +11193,8 @@ document.addEventListener("DOMContentLoaded", init);
                         <option value="home" ${normalizeArea(u.area) === "home" ? "selected" : ""}>🏠 Yalnız HOME</option>
                     </select>
                     <select class="input" data-fleet-user="${u.id}" title="Hansı maşınları görür (🚗 Maşınlar düymələri)" style="height:26px;font-size:11.5px;margin-top:4px;width:auto">
-                        ${(() => { const fv = normalizeFleets(u.fleets) || (normR === "admin" ? "both" : "bcg"); return `
+                        ${(() => { const fv = normalizeFleets(u.fleets) || defaultFleetsForRole(normR); return `
+                        <option value="none" ${fv === "none" ? "selected" : ""}>🚫 Maşınlar: görmür</option>
                         <option value="bcg" ${fv === "bcg" ? "selected" : ""}>🚗 Maşınlar: BCG</option>
                         <option value="avicom" ${fv === "avicom" ? "selected" : ""}>🚚 Maşınlar: Avicom</option>
                         <option value="both" ${fv === "both" ? "selected" : ""}>🚗+🚚 Maşınlar: hər ikisi</option>`; })()}
@@ -11353,7 +11357,7 @@ document.addEventListener("DOMContentLoaded", init);
             const pass = ($("uPass") || $("newUserPass"))?.value.trim();
             const rawRole = ($("uRole") || $("newUserPerm"))?.value || "viewer";
             const area = normalizeArea($("newUserArea")?.value); // v216
-            const fleets = normalizeFleets($("newUserFleets")?.value) || "bcg"; // v217
+            const fleets = normalizeFleets($("newUserFleets")?.value) || defaultFleetsForRole(rawRole); // v217 / v227
             const role = rawRole === "view" ? "viewer" : (rawRole === "edit" ? "editor" : rawRole);
             if (!name || !email) return;
             // Parolsuz (OTP) istifadəçi sistemdə OTP axını olmadığı üçün açıla bilmir — parol məcburidir (Supabase min. 6 simvol)
@@ -11384,7 +11388,7 @@ document.addEventListener("DOMContentLoaded", init);
             if (typeof api !== "undefined" && api.registerAdminUserInCloud) {
                 // Parol yalnız yaddaşda ötürülür: Supabase Auth hesabı yaradılır, reyestrə isə yalnız hash yazılır
                 api.registerAdminUserInCloud({ ...newUserObj, password: pass })
-                    .then(() => api.setStaffFleets?.(email, fleets)).catch(() => {});
+                    .then(() => (fleets !== "none" ? api.setStaffFleets?.(email, fleets) : null)).catch(() => {});
             }
             if ($("uName")) $("uName").value = "";
             if ($("newUserName")) $("newUserName").value = "";
@@ -11402,13 +11406,13 @@ document.addEventListener("DOMContentLoaded", init);
                 const list = loadUsersRegistry();
                 const u = list.find(x => x.id === Number(fsel.dataset.fleetUser));
                 if (!u) return;
-                u.fleets = normalizeFleets(fsel.value) || "bcg";
+                u.fleets = normalizeFleets(fsel.value) || defaultFleetsForRole(u.role);
                 u.customAdded = true;
                 writeStore(USERS_STORE_KEY, list);
                 if (typeof api !== "undefined" && api.syncCloudRegistry) api.syncCloudRegistry().catch(() => {});
-                api?.setStaffFleets?.(u.email, u.fleets);
+                if (u.fleets !== "none") api?.setStaffFleets?.(u.email, u.fleets);
                 window.BCG_GPS_VEHICLES?.refreshRoleVisibility?.();
-                toast(`🔄 ${u.name}: ${{ bcg: "🚗 BCG maşınları", avicom: "🚚 Avicom maşınları", both: "🚗+🚚 hər iki park" }[u.fleets]}`);
+                toast(`🔄 ${u.name}: ${{ bcg: "🚗 BCG maşınları", avicom: "🚚 Avicom maşınları", both: "🚗+🚚 hər iki park", none: "🚫 maşın görmür" }[u.fleets]}`);
                 return;
             }
             const sel = e.target.closest("[data-area-user]");

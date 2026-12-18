@@ -3836,6 +3836,8 @@
     async function pullSupabaseFieldData(forceRender = false) {
         const db = getDbApi();
         if (!db || !navigator.onLine || pullInFlight || rt.draggingVert) return;
+        // v226: Status rejimi sahə/HOME məlumatlarını GÖSTƏRMİR → bazadan da çəkmir (egress qənaəti; rejim izolyasiyası)
+        if (rt.mode === "status") return;
         pullInFlight = true;
         try {
             const [invRows, faultRows, allFaultRows, surveyRows, taskRows, permitRows, auditRows] = await Promise.all([
@@ -7551,7 +7553,10 @@
         closeEditWin();
         document.getElementById("mmSelBar")?.classList.remove("show");
 
+        const prevModeForPull = rt.mode;
         rt.mode = mode;
+        // v226: Status-dan HOME / Sahə-yə keçəndə sahə məlumatları dərhal yenilənsin (Status-da çəkilmirdi)
+        if (prevModeForPull === "status" && mode !== "status") setTimeout(() => { try { pullSupabaseFieldData(true); } catch (_) {} }, 0);
         document.body.dataset.workspaceMode = mode;
         // Rəng ahəngi: 🎨 tema palitrası yalnız Status üçündür; digər rejimlərdə vahid tünd Impeccable (+ Sahədə ☀️)
         try {

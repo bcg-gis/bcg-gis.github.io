@@ -617,6 +617,8 @@
                         <label>
                             <span>Maşınlar (GPS) — hansı maşınları görür</span>
                             <select id="uFleets">
+                                <option value="">Rola görə (Admin: hər ikisi · PMO: BCG · Baxış: görmür)</option>
+                                <option value="none">🚫 Maşın görmür</option>
                                 <option value="bcg">🚗 BCG maşınları</option>
                                 <option value="avicom">🚚 Avicom maşınları</option>
                                 <option value="both">🚗+🚚 Hər ikisi (Rəhbərlik)</option>
@@ -869,7 +871,7 @@
         };
 
         const normArea = a => { a = String(a || "").trim().toLowerCase(); return a === "status" || a === "home" ? a : "both"; }; // v216
-        const normFleets = (f, role) => { f = String(f || "").trim().toLowerCase(); return ["bcg", "avicom", "both"].includes(f) ? f : (normAdminRole(role) === "admin" ? "both" : "bcg"); }; // v217
+        const normFleets = (f, role) => { f = String(f || "").trim().toLowerCase(); if (["bcg", "avicom", "both", "none"].includes(f)) return f; const r = normAdminRole(role); return r === "admin" ? "both" : (r === "pmo" ? "bcg" : "none"); }; // v217 / v227
         const normAdminRole = r => {
             const v = String(r || "").toLowerCase();
             if (v === "admin") return "admin";
@@ -1019,6 +1021,7 @@
                             <option value="home" ${normArea(u.area) === "home" ? "selected" : ""}>🏠 Yalnız HOME</option>
                         </select>
                         <select data-fleet-id="${u.id}" title="Hansı maşınları görür" style="height:28px;font-size:11.5px;margin-top:4px">
+                            <option value="none" ${normFleets(u.fleets, u.role) === "none" ? "selected" : ""}>🚫 Maşınlar: görmür</option>
                             <option value="bcg" ${normFleets(u.fleets, u.role) === "bcg" ? "selected" : ""}>🚗 Maşınlar: BCG</option>
                             <option value="avicom" ${normFleets(u.fleets, u.role) === "avicom" ? "selected" : ""}>🚚 Maşınlar: Avicom</option>
                             <option value="both" ${normFleets(u.fleets, u.role) === "both" ? "selected" : ""}>🚗+🚚 Maşınlar: hər ikisi</option>
@@ -1157,7 +1160,7 @@
             if (typeof api !== "undefined" && api.registerAdminUserInCloud) {
                 // Parol yalnız yaddaşda ötürülür; reyestrə yalnız PBKDF2 hash yazılır
                 api.registerAdminUserInCloud({ ...newUserObj, password: pass })
-                    .then(() => api.setStaffFleets?.(email, fleets)).catch(() => {});
+                    .then(() => (fleets !== "none" ? api.setStaffFleets?.(email, fleets) : null)).catch(() => {});
             }
 
             const logs = getLogs();
@@ -1191,8 +1194,8 @@
                 u.fleets = normFleets(fsel.value, u.role);
                 u.customAdded = true;
                 saveUsers(users);
-                if (typeof api !== "undefined" && api.setStaffFleets) api.setStaffFleets(u.email, u.fleets);
-                toast(`🔄 ${u.name}: ${{ bcg: "🚗 BCG maşınları", avicom: "🚚 Avicom maşınları", both: "🚗+🚚 hər iki park" }[u.fleets]}`);
+                if (u.fleets !== "none" && typeof api !== "undefined" && api.setStaffFleets) api.setStaffFleets(u.email, u.fleets);
+                toast(`🔄 ${u.name}: ${{ bcg: "🚗 BCG maşınları", avicom: "🚚 Avicom maşınları", both: "🚗+🚚 hər iki park", none: "🚫 maşın görmür" }[u.fleets]}`);
                 return;
             }
             const asel = e.target.closest("[data-area-id]"); // v216: Bölmə

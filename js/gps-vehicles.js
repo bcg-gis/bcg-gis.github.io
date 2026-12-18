@@ -10,12 +10,13 @@
 (() => {
     "use strict";
 
-    const POLL_MS = 8000;
+    const POLL_MS = 15000;          // v226: 8 → 15 san (Supabase egress / funksiya çağırışı qənaəti)
+    const IDLE_STOP_MS = 30 * 60 * 1000; // v226: 30 dəq toxunulmasa maşın qatı özü sönür
     // v224: GPS.az kimi — bütün parklar BİRGƏ qruplaşır, yaxınlaşdıqca açılır; adlar yalnız yaxında və üst-üstə düşmürsə
     const CLUSTER_PX = 62;
     const UNCLUSTER_ZOOM = 14.6;
     const LABEL_ZOOM = 12.5;
-    const ALLOWED_ROLES = new Set(["admin", "pmo"]);
+    const ALLOWED_ROLES = new Set(["admin", "pmo", "view"]); // v227: kim görür → Admin Panel "Maşınlar" seçimi həll edir
 
     const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c]));
 
@@ -103,7 +104,7 @@
     }
 
     // v210: HOME (admin + pmo) və Status (hələlik yalnız admin) — qızıl qaydaya istisna, CLAUDE.md-də qeyd olunub
-    const STATUS_ROLES = new Set(["admin"]);
+    const STATUS_ROLES = new Set(["admin", "pmo", "view"]); // v227: Status-da da "Maşınlar" seçiminə görə
     function isStatusMode() {
         return String(document.body.dataset.workspaceMode || "") === "status";
     }
@@ -114,7 +115,7 @@
     // v217: istifadəçinin görə biləcəyi maşın parkları (Admin Panel → "Maşınlar": BCG / Avicom / hər ikisi)
     function userFleets() {
         try { const f = window.BCG_RBAC?.getFleets?.(); if (Array.isArray(f)) return f; } catch (_) {}
-        return ["bcg"];
+        return [];
     }
 
     function formatBakuTime(raw) {
@@ -645,6 +646,19 @@
         m.flyTo({ center: [found.v.lng, found.v.lat], zoom: Math.max(m.getZoom(), 16), duration: 900 });
         try { window.bcgShowSearchFocus?.({ type: "point", coords: [found.v.lng, found.v.lat] }, "", found.f.cfg.id === "avicom" ? "#0a5cff" : "#facc15"); } catch (_) {}
     }
+
+    /* v226: 30 dəqiqə siçan/klaviatura/toxunuş olmasa, maşın qatı avtomatik sönür (ekranda unudulan tab bazanı yükləməsin) */
+    let lastActivity = Date.now();
+    ["pointerdown", "keydown", "wheel", "touchstart"].forEach(ev => document.addEventListener(ev, () => { lastActivity = Date.now(); }, { passive: true, capture: true }));
+    let lastMove = 0;
+    document.addEventListener("mousemove", () => { const n = Date.now(); if (n - lastMove > 5000) { lastMove = n; lastActivity = n; } }, { passive: true });
+    setInterval(() => {
+        if (!FLEETS.some(f => f.isActive())) return;
+        if (Date.now() - lastActivity < IDLE_STOP_MS) return;
+        FLEETS.forEach(f => { if (f.isActive()) f.stop(true); });
+        refreshFindBtns();
+        toast("🚗 30 dəqiqə fəaliyyət olmadı — maşın qatı söndürüldü (yenidən açmaq üçün düyməyə basın)", "info");
+    }, 60000);
 
     function init() {
         document.addEventListener("click", e => {
