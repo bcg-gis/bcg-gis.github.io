@@ -614,7 +614,7 @@
                                 <option value="home">🏠 Yalnız HOME</option>
                             </select>
                         </label>
-                        <label>
+                        <label style="display:none">
                             <span>Maşınlar (GPS) — hansı maşınları görür</span>
                             <select id="uFleets">
                                 <option value="">Rola görə (Admin: hər ikisi · PMO: BCG · Baxış: görmür)</option>
@@ -1020,7 +1020,7 @@
                             <option value="status" ${normArea(u.area) === "status" ? "selected" : ""}>📊 Yalnız Status</option>
                             <option value="home" ${normArea(u.area) === "home" ? "selected" : ""}>🏠 Yalnız HOME</option>
                         </select>
-                        <select data-fleet-id="${u.id}" title="Hansı maşınları görür" style="height:28px;font-size:11.5px;margin-top:4px">
+                        <select data-fleet-id="${u.id}" style="display:none" title="Hansı maşınları görür" style="height:28px;font-size:11.5px;margin-top:4px">
                             <option value="none" ${normFleets(u.fleets, u.role) === "none" ? "selected" : ""}>🚫 Maşınlar: görmür</option>
                             <option value="bcg" ${normFleets(u.fleets, u.role) === "bcg" ? "selected" : ""}>🚗 Maşınlar: BCG</option>
                             <option value="avicom" ${normFleets(u.fleets, u.role) === "avicom" ? "selected" : ""}>🚚 Maşınlar: Avicom</option>

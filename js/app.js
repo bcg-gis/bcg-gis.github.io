@@ -538,7 +538,12 @@ function getUserArea() {
 function normalizeFleets(f) { f = String(f || "").trim().toLowerCase(); return f === "avicom" || f === "both" || f === "bcg" || f === "none" ? f : ""; }
 /* v227: seçim edilməyibsə — admin hər ikisi, PMO yalnız BCG, Baxış heç biri (Admin Paneldən açılır) */
 function defaultFleetsForRole(r) { r = normalizeUserRole(r); return r === "admin" ? "both" : (r === "pmo" ? "bcg" : "none"); }
+/* v228: HƏLƏLİK ÜMUMİ — maşınları görə bilən hər kəs (admin / PMO / Baxış) BCG + Avicom-un HƏR İKİSİNİ görür.
+   İdarələr üzrə ayırmaq lazım olanda `FLEETS_PER_USER = true` edin (Admin Paneldə "Maşınlar" seçimi yenidən görünəcək). */
+const FLEETS_PER_USER = false;
+window.BCG_FLEETS_PER_USER = FLEETS_PER_USER;
 function getUserFleets() {
+    if (!FLEETS_PER_USER) return ["bcg", "avicom"];
     let f = "";
     if (!getRolePreview()) {
         try {
@@ -11192,7 +11197,7 @@ document.addEventListener("DOMContentLoaded", init);
                         <option value="status" ${normalizeArea(u.area) === "status" ? "selected" : ""}>📊 Yalnız Status</option>
                         <option value="home" ${normalizeArea(u.area) === "home" ? "selected" : ""}>🏠 Yalnız HOME</option>
                     </select>
-                    <select class="input" data-fleet-user="${u.id}" title="Hansı maşınları görür (🚗 Maşınlar düymələri)" style="height:26px;font-size:11.5px;margin-top:4px;width:auto">
+                    <select class="input" data-fleet-user="${u.id}" ${FLEETS_PER_USER ? "" : 'style="display:none"'} title="Hansı maşınları görür (🚗 Maşınlar düymələri)" style="height:26px;font-size:11.5px;margin-top:4px;width:auto">
                         ${(() => { const fv = normalizeFleets(u.fleets) || defaultFleetsForRole(normR); return `
                         <option value="none" ${fv === "none" ? "selected" : ""}>🚫 Maşınlar: görmür</option>
                         <option value="bcg" ${fv === "bcg" ? "selected" : ""}>🚗 Maşınlar: BCG</option>
