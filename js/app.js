@@ -499,6 +499,27 @@ try {
     if (appQ === "status" || appQ === "home") sessionStorage.setItem(APP_LOCK_KEY, appQ);
 } catch {}
 window.BCG_APP_LOCK = (() => { try { return sessionStorage.getItem(APP_LOCK_KEY) || ""; } catch { return ""; } })();
+/* v242: STATUS — parolsuz BAXIŞ (qonaq) yalnız pmdesk.avicom.az / sitesurvey.avicom.az-dan açılanda.
+   Başqa yerdən (link birbaşa yazılanda və s.) giriş forması çıxır. Qonaq: rol "view", yalnız PMO Google cədvəli; Supabase-ə sorğu YOX,
+   bu cihazda saxlanmış baza keşi göstərilmir. Admin yuxarıdakı "Giriş" düyməsi ilə daxil olur.
+   QEYD: Referrer yoxlaması brauzer tərəfindədir — əsl qoruma Supabase RLS-dir (qonaqda JWT yoxdur, baza məlumatı gəlmir). */
+const STATUS_GUEST_KEY = "bcg.status.guest.v1";
+const STATUS_GUEST_ORIGINS = ["https://pmdesk.avicom.az", "https://sitesurvey.avicom.az"];
+function detectStatusGuest() {
+    if (window.BCG_APP_LOCK !== "status") return false;
+    const origins = [];
+    try { if (document.referrer) origins.push(new URL(document.referrer).origin); } catch (_) {}
+    try { const ao = location.ancestorOrigins; if (ao) for (let i = 0; i < ao.length; i++) origins.push(ao[i]); } catch (_) {}
+    if (origins.some(o => STATUS_GUEST_ORIGINS.includes(String(o).toLowerCase()))) {
+        try { sessionStorage.setItem(STATUS_GUEST_KEY, "1"); } catch (_) {}
+        return true;
+    }
+    try { return sessionStorage.getItem(STATUS_GUEST_KEY) === "1"; } catch (_) { return false; }
+}
+const isStatusGuest = () => Boolean(state?.user?.isGuest);
+window.BCG_IS_GUEST = () => isStatusGuest();
+// "Giriş" düyməsi: qonaq rejimindən çıxıb giriş formasını açır (bayraq qalır — səhifə yenilənsə yenə baxış açılır)
+window.BCG_GUEST_LOGIN = () => { document.body.classList.remove("bcg-status-guest"); handleLogout(); };
 if (window.BCG_APP_LOCK) {
     try {
         document.title = window.BCG_APP_LOCK === "home" ? "BCG — HOME" : "BCG — Status";
@@ -530,6 +551,7 @@ const isViewer = () => getUserRole() === "view";
 let _areaCache = { at: 0, email: "", area: "both" };
 function normalizeArea(a) { a = String(a || "").trim().toLowerCase(); return a === "status" || a === "home" ? a : "both"; }
 function getUserArea() {
+    if (isStatusGuest()) return "status"; // v242
     if (getRolePreview()) return "both";
     const email = String(state.user?.email || "").trim().toLowerCase();
     if (!email) return "both";
@@ -554,6 +576,7 @@ function defaultFleetsForRole(r) { r = normalizeUserRole(r); return r === "admin
 const FLEETS_PER_USER = false;
 window.BCG_FLEETS_PER_USER = FLEETS_PER_USER;
 function getUserFleets() {
+    // v243: qonaq da maşınları görür (Turan bəyin qərarı — gps-vehicles parolsuz cavab verir, yalnız bcg-gis.github.io-dan)
     if (!FLEETS_PER_USER) return ["bcg", "avicom"];
     let f = "";
     if (!getRolePreview()) {
@@ -1589,7 +1612,7 @@ const PMO_LIVE_CACHE_KEY = "bcg.pmo.live_cache.v3";
 try { localStorage.removeItem("bcg.pmo.live_cache.v2"); } catch (_) {}
 // v240: keş hər buraxılışa bağlıdır — PMO məntiqi dəyişəndə əvvəlki versiyanın yazdığı nəticə (məs: "Lənkəran 1 nöqtə", "Goranboy 1/1") göstərilmir.
 // Hər dəfə PMO parser/qruplaşma məntiqi dəyişəndə bu dəyəri artırın.
-const PMO_CACHE_BUILD = "v241b";
+const PMO_CACHE_BUILD = "v242";
 
 function isPmoProjectId(id) {
     return String(id || "").startsWith("pmo_");
@@ -1920,7 +1943,8 @@ async function syncUnsavedLocalProjectsToCloud(rawDbProjects = []) {
 
 async function enterApp(user) {
     state.user = user;
-    markSessionAlive(); // v213
+    if (!user.isGuest) markSessionAlive(); // v213 (v242: qonaq başqa tabın köhnə girişini "canlı" saxlamasın)
+    document.body.classList.toggle("bcg-status-guest", Boolean(user.isGuest));
     $("login").hidden = true;
     document.getElementById("authGate")?.remove();
     purgeStalePmoLocalPollution();
@@ -1947,7 +1971,7 @@ async function enterApp(user) {
         : Promise.resolve(null);
 
     let fresh = null;
-    if (api.configured) {
+    if (api.configured && !user.isGuest) { // v242: qonaq Supabase-ə sorğu göndərmir
         try {
             fresh = await Promise.race([
                 api.loadAll(user.id),
@@ -1974,6 +1998,10 @@ async function enterApp(user) {
             const lr = JSON.parse(localStorage.getItem(LAST_ROLE_KEY) || "{}") || {};
             if (roleEmailKey && fresh.role) { lr[roleEmailKey] = isSurveyRaw(fresh.role) ? "survey" : normalizeUserRole(fresh.role); localStorage.setItem(LAST_ROLE_KEY, JSON.stringify(lr)); }
         } catch {}
+    } else if (user.isGuest) {
+        // v242: qonaq — yalnız baxış, bu cihazda əvvəl girən istifadəçinin baza keşi (snapshot) GÖSTƏRİLMİR
+        state.role = "view";
+        state.projects = [];
     } else {
         try {
             const lr = JSON.parse(localStorage.getItem(LAST_ROLE_KEY) || "{}") || {};
@@ -1993,8 +2021,8 @@ async function enterApp(user) {
         if (api.configured) setTimeout(() => toast("⚠️ İnternet bağlantısı yoxdur — son saxlanmış məlumat göstərilir", true), 300);
     }
 
-    // Baza layihələri ilə lokal/idxal olunmuş qeyri-PMO layihələri birləşdir
-    const storedImported = getStoredImportedProjects();
+    // Baza layihələri ilə lokal/idxal olunmuş qeyri-PMO layihələri birləşdir (v242: qonaqda yox)
+    const storedImported = user.isGuest ? [] : getStoredImportedProjects();
     storedImported.forEach(localProj => {
         if (!localProj || !localProj.id || isPmoProjectObj(localProj)) return;
         const idx = state.projects.findIndex(p => p.id === localProj.id);
@@ -2086,7 +2114,7 @@ async function enterApp(user) {
     }
 
     // Canlı sinxronizasiya: başqa cihazdan edilən qeyri-PMO dəyişikliklər səhifəni yeniləmədən avtomatik əks olunur
-    if (api.configured && typeof api.startLiveSync === "function") {
+    if (api.configured && !state.user?.isGuest && typeof api.startLiveSync === "function") { // v242: qonaqda realtime yox
         api.startLiveSync(async () => {
             if ($("editModal")?.open || document.activeElement?.closest?.(".info-card, #editModal")) return;
             await reloadData();
@@ -2129,6 +2157,7 @@ async function enterApp(user) {
 const statusOptions = () => STATUSES.map(id => [id, t(`status${id}`)]);
 
 async function reloadData() {
+    if (state.user?.isGuest) return; // v242: qonaq bazaya sorğu göndərmir
     const known = new Set(state.projects.map(p => p.id));
     const knownVisible = new Set(state.visibleIds);
 
@@ -8628,6 +8657,7 @@ async function init() {
     if (api.configured && !(await isSessionAliveInBrowser())) await api.clearLocalSession?.();
     let user = api.configured ? await api.getUser() : null;
     if (!user && api.configured) user = await tryAvicomSso(); // v199: Avicom-dan açılıbsa parolsuz giriş
+    if (!user && detectStatusGuest()) user = { id: "status-guest", email: "", name: "Baxış", role: "view", isGuest: true }; // v242
     if (user) await enterApp(user);
     else {
         $("login").hidden = false;
@@ -8642,7 +8672,7 @@ let authChannel = null;
 try {
     authChannel = new BroadcastChannel("bcg-auth-v1");
     authChannel.onmessage = e => {
-        if (e.data === "ping" && state.user && sessionStorage.getItem(SESSION_ALIVE_KEY)) authChannel.postMessage("alive");
+        if (e.data === "ping" && state.user && !state.user.isGuest && sessionStorage.getItem(SESSION_ALIVE_KEY)) authChannel.postMessage("alive");
     };
 } catch (_) {}
 function markSessionAlive() { try { sessionStorage.setItem(SESSION_ALIVE_KEY, "1"); } catch (_) {} }

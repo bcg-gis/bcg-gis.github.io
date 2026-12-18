@@ -302,12 +302,20 @@ async function requireStaff(req: Request): Promise<{ email: string; role: string
   return { email, role, fleets: ["bcg", "avicom", "both"].includes(fl) ? fl : (role === "admin" ? "both" : "bcg") };
 }
 
+const GUEST_ORIGINS = ["https://bcg-gis.github.io"];
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: CORS_HEADERS });
   }
   try {
-    const who = await requireStaff(req);
+    let who = await requireStaff(req);
+    // v243: Status qonağı (pmdesk / sitesurvey-dən parolsuz baxış) — girişsiz sorğu YALNIZ saytımızın brauzerindən (Origin) qəbul olunur.
+    // QEYD (Turan bəyin qərarı, risk qəbul edilib): Origin başlığını brauzer xaricində saxtalaşdırmaq mümkündür — maşınların yeri faktiki açıqdır.
+    if (!who) {
+      const origin = (req.headers.get("Origin") || "").toLowerCase();
+      if (GUEST_ORIGINS.includes(origin)) who = { email: "status-guest", role: "guest", fleets: "both" };
+    }
     if (!who) {
       return new Response(JSON.stringify({ ok: false, error: "Giriş tələb olunur (yalnız BCG işçiləri)", vehicles: [] }), { status: 401, headers: CORS_HEADERS });
     }

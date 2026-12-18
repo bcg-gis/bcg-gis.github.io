@@ -4367,3 +4367,9 @@ body[data-workspace-mode="status"] .st-bar-tools #stGpsFindBtn i { color: #0369a
 :root[data-theme="light"] body[data-workspace-mode="status"] #projectList [style*="color:#38bdf8" i]:not(.seg-quick-box *) { color: #0369a1 !important; }
 :root[data-theme="light"] body[data-workspace-mode="status"] #projectList [style*="color:#4ade80" i]:not(.seg-quick-box *) { color: #15803d !important; }
 :root[data-theme="light"] body[data-workspace-mode="status"] #projectList [style*="color:#93c5fd" i]:not(.seg-quick-box *) { color: #1d4ed8 !important; }
+
+/* v242: Status qonaq rejimi — "Giriş" düyməsi (admin) */
+.ah-user-chip.is-guest { padding: 0; background: none; border: 0; }
+.ah-guest-login { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 14px; border: 1px solid #0b63ce; border-radius: 8px; background: #0b63ce; color: #fff; font-family: inherit; font-weight: 700; font-size: 13px; cursor: pointer; }
+.ah-guest-login:hover { background: #0a56b3; }
+.ah-guest-login:focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; }

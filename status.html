@@ -10,6 +10,15 @@
 <body>
 <p>📊 BCG Status açılır…</p>
 <script>
+  // v242: pmdesk.avicom.az / sitesurvey.avicom.az-dan gəlibsə — bu tabda parolsuz Status baxışı (yönləndirmədə referrer itməsin deyə burada yoxlanır)
+  (function () {
+    try {
+      var ok = ["https://pmdesk.avicom.az", "https://sitesurvey.avicom.az"];
+      var o = document.referrer ? new URL(document.referrer).origin.toLowerCase() : "";
+      var ao = location.ancestorOrigins ? Array.prototype.slice.call(location.ancestorOrigins) : [];
+      if (ok.indexOf(o) >= 0 || ao.some(function (a) { return ok.indexOf(String(a).toLowerCase()) >= 0; })) sessionStorage.setItem("bcg.status.guest.v1", "1");
+    } catch (e) {}
+  })();
   // v211: ayrı link — bu tabda rejim kilidlənir
   (function () {
     var q = location.search.replace(/^\?/, "");

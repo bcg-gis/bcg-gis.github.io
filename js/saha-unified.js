@@ -7528,6 +7528,15 @@
         const name = (document.getElementById("userEmail")?.textContent || "").trim();
         const real = rbac().getRealRole?.() || rbac().getRole();
         const roleTxt = { admin: "GIS Admin", pmo: "PMO Excel", field: "Sahə Mühəndisi", optic: "Optikçi", view: "Yalnız Baxış" }[real] || (document.getElementById("roleBadge")?.textContent || "").trim();
+        // v242: Status qonağı (pmdesk / sitesurvey-dən parolsuz baxış) — avatar yerinə "Giriş" düyməsi (admin üçün)
+        if (typeof window.BCG_IS_GUEST === "function" && window.BCG_IS_GUEST()) {
+            chip.title = "Admin girişi";
+            chip.classList.add("is-guest");
+            chip.innerHTML = `<button type="button" class="ah-guest-login" aria-label="Giriş et"><i class="fa-solid fa-right-to-bracket" aria-hidden="true"></i><span>Giriş</span></button>`;
+            chip.querySelector(".ah-guest-login").addEventListener("click", e => { e.stopPropagation(); window.BCG_GUEST_LOGIN?.(); });
+            return;
+        }
+        chip.classList.remove("is-guest");
         chip.title = `${name} · ${roleTxt}`;
         chip.innerHTML = `<span class="ah-uc-t"><b>${esc(name || "—")}</b><small>${esc(roleTxt)}</small></span><span class="ah-uc-av">${esc((name[0] || "?").toUpperCase())}</span>`;
     }
