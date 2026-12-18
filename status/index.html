@@ -15,6 +15,7 @@
       var ok = ["https://pmdesk.avicom.az", "https://sitesurvey.avicom.az"];
       var o = document.referrer ? new URL(document.referrer).origin.toLowerCase() : "";
       var ao = location.ancestorOrigins ? Array.prototype.slice.call(location.ancestorOrigins) : [];
+      try { sessionStorage.setItem("bcg.status.firstref.v1", (document.referrer ? new URL(document.referrer).origin : "") + (ao.length ? " [iframe: " + ao.join(", ") + "]" : "")); } catch (e2) {}
       if (ok.indexOf(o) >= 0 || ao.some(function (a) { return ok.indexOf(String(a).toLowerCase()) >= 0; })) sessionStorage.setItem("bcg.status.guest.v1", "1");
     } catch (e) {}
   })();

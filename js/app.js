@@ -505,8 +505,15 @@ window.BCG_APP_LOCK = (() => { try { return sessionStorage.getItem(APP_LOCK_KEY)
    QEYD: Referrer yoxlaması brauzer tərəfindədir — əsl qoruma Supabase RLS-dir (qonaqda JWT yoxdur, baza məlumatı gəlmir). */
 const STATUS_GUEST_KEY = "bcg.status.guest.v1";
 const STATUS_GUEST_ORIGINS = ["https://pmdesk.avicom.az", "https://sitesurvey.avicom.az"];
+// v245: açarlı link LƏĞV edildi (Turan bəy: yalnız pmdesk / sitesurvey). Tanınmayanda giriş ekranında brauzerin ötürdüyü mənbə göstərilir (diaqnostika).
 function detectStatusGuest() {
     if (window.BCG_APP_LOCK !== "status") return false;
+    try {
+        const ref = document.referrer ? new URL(document.referrer).origin : "";
+        const anc = (location.ancestorOrigins && location.ancestorOrigins.length) ? Array.prototype.slice.call(location.ancestorOrigins).join(", ") : "";
+        const firstRef = sessionStorage.getItem("bcg.status.firstref.v1"); // null → yönləndirmə səhifəsindən keçməyib
+        window.__statusGuestDiag = { ref, anc, firstRef };
+    } catch (_) {}
     const origins = [];
     try { if (document.referrer) origins.push(new URL(document.referrer).origin); } catch (_) {}
     try { const ao = location.ancestorOrigins; if (ao) for (let i = 0; i < ao.length; i++) origins.push(ao[i]); } catch (_) {}
@@ -8661,6 +8668,15 @@ async function init() {
     if (user) await enterApp(user);
     else {
         $("login").hidden = false;
+        if (window.BCG_APP_LOCK === "status") { // v245: parolsuz baxış niyə açılmadı — mənbəni göstər
+            try {
+                const d = window.__statusGuestDiag || {};
+                const own = location.origin; const src = (d.firstRef !== null && d.firstRef !== undefined) ? d.firstRef : [d.ref, d.anc].filter(x => x && x !== own).join(" ");
+                let el = document.getElementById("statusGuestDiag");
+                if (!el) { el = document.createElement("div"); el.id = "statusGuestDiag"; el.style.cssText = "margin-top:10px;font:500 12px/1.4 Inter,system-ui,sans-serif;color:#64748b;text-align:center"; ($("loginForm") || $("login"))?.appendChild(el); }
+                el.textContent = `Parolsuz baxış yalnız pmdesk.avicom.az / sitesurvey.avicom.az-dan. Gəlinən mənbə: ${src || "brauzer ötürməyib (birbaşa və ya noreferrer)"}`;
+            } catch (_) {}
+        }
         if (api.configured) api.prefetch();
     }
 }
