@@ -7140,7 +7140,7 @@
             if (locked) enforceAppLock();
         }
         // v215: sayt Status-da açılanda (rejim dəyişmir → setWorkspaceMode erkən qayıdır) ⋮⋮⋮ Alətlər + istifadəçi düyməsi də yaransın
-        const syncChipSoon = () => { if (!sahaDomReady) return setTimeout(syncChipSoon, 150); if (rt.mode === "status" || rt.mode === "admin_home") { try { syncHomeUserChip(); } catch (_) {} } };
+        const syncChipSoon = () => { if (!sahaDomReady) return setTimeout(syncChipSoon, 150); if (rt.mode === "status" || rt.mode === "admin_home") { try { syncHomeUserChip(); } catch (_) {} try { syncBarThemeToggle(); } catch (_) {} } }; // v233: ☀️ Açıq / 🌙 Tünd seçimi də ilk açılışda yaransın
         syncChipSoon(); setTimeout(syncChipSoon, 1500);
         try { placeStatusTools(rt.mode); } catch (_) {} // v210: ilk açılışda da Status zolağı (🚗 Maşınlar və s.) qurulsun
         { // v196: Avicom link rejimi səhifə yenilənəndə də qalır
@@ -7453,6 +7453,37 @@
             });
             const anchor = document.getElementById("themeBtn") || ta.lastElementChild;
             anchor ? anchor.before(b) : ta.appendChild(b);
+        }
+        // v233: Status — yuxarı zolaqda görünən ☀️ Açıq / 🌙 Tünd seçimi (⋮⋮⋮ menyusundakı ikonla sinxron)
+        if (rt.mode === "status") {
+            const host = document.getElementById("stBarTools");
+            if (host) {
+                let seg = document.getElementById("stThemeSeg");
+                if (!seg) {
+                    seg = document.createElement("div");
+                    seg.id = "stThemeSeg";
+                    seg.className = "st-theme-seg";
+                    seg.setAttribute("role", "group");
+                    seg.setAttribute("aria-label", "Panel rəngi");
+                    seg.innerHTML = `<button type="button" data-th="light" title="☀️ Açıq rəng"><i class="fa-solid fa-sun"></i><span>Açıq</span></button><button type="button" data-th="dark" title="🌙 Tünd rəng"><i class="fa-solid fa-moon"></i><span>Tünd</span></button>`;
+                    seg.addEventListener("click", e => {
+                        const btn = e.target.closest("[data-th]");
+                        if (!btn || typeof applyTheme !== "function") return;
+                        e.stopPropagation();
+                        const th = btn.dataset.th;
+                        applyTheme(th);
+                        try { if (typeof writeStore === "function" && typeof STORAGE !== "undefined") writeStore(STORAGE.theme, th); else localStorage.setItem("bcg.theme", JSON.stringify(th)); } catch (_) {}
+                        syncBarThemeToggle();
+                    });
+                }
+                if (seg.parentElement !== host) host.appendChild(seg);
+                const curTh = barIsMoon() ? "dark" : "light";
+                seg.querySelectorAll("[data-th]").forEach(x => {
+                    const on = x.dataset.th === curTh;
+                    x.classList.toggle("on", on);
+                    x.setAttribute("aria-pressed", on ? "true" : "false");
+                });
+            }
         }
         const moon = rt.mode === "field" ? !sunPref : barIsMoon();
         b.innerHTML = moon ? `<i class="fa-solid fa-moon" style="color:#93c5fd"></i>` : `<i class="fa-solid fa-sun" style="color:#f59e0b"></i>`; // yalnız ikon

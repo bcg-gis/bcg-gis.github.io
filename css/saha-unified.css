@@ -4349,3 +4349,21 @@ body[data-workspace-mode="status"] .st-bar-tools #stGpsFindBtn i { color: #0369a
 .gps-find-spd { flex: none; padding: 0 6px; border-radius: 999px; background: #16a34a; color: #fff; font-size: 10.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .gps-find-stop { flex: none; font-size: 10.5px; opacity: 0.55; }
 .gps-find-empty { padding: 14px; text-align: center; font-size: 12.5px; opacity: 0.7; }
+
+/* v233: Status — ☀️ Açıq / 🌙 Tünd seçimi (yuxarı zolaqda) */
+.st-theme-seg { display: inline-flex; align-items: center; height: 32px; padding: 2px; gap: 2px; border: 1px solid #d6dde4; border-radius: 8px; background: #f3f5f8; margin-left: 4px; flex-shrink: 0; }
+.st-theme-seg button { display: inline-flex; align-items: center; gap: 5px; height: 26px; min-width: 30px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: #44546a; font-family: inherit; font-weight: 700; font-size: 12px; line-height: 1; cursor: pointer; }
+.st-theme-seg button:hover:not(.on) { background: #e6ebf1; }
+.st-theme-seg button.on { background: #ffffff; color: #0f172a; box-shadow: 0 1px 2px rgba(15, 23, 42, .18); }
+.st-theme-seg button[data-th="light"].on i { color: #f59e0b; }
+.st-theme-seg button[data-th="dark"].on { background: #0f172a; color: #e2e8f0; }
+.st-theme-seg button[data-th="dark"].on i { color: #93c5fd; }
+.st-theme-seg button:focus-visible { outline: 2px solid #0b63ce; outline-offset: 1px; }
+@media (max-width: 1180px) { .st-theme-seg button span { display: none; } }
+/* v233: Açıq temada layihə kartlarındakı tünd fon üçün yazılmış açıq rəngli yazılar oxunaqlı olsun */
+:root[data-theme="light"] body[data-workspace-mode="status"] #projectList [style*="color:#cbd5e1" i]:not(.seg-quick-box *),
+:root[data-theme="light"] body[data-workspace-mode="status"] #projectList [style*="color:#94a3b8" i]:not(.seg-quick-box *),
+:root[data-theme="light"] body[data-workspace-mode="status"] #projectList [style*="color:#e2e8f0" i]:not(.seg-quick-box *) { color: #475569 !important; }
+:root[data-theme="light"] body[data-workspace-mode="status"] #projectList [style*="color:#38bdf8" i]:not(.seg-quick-box *) { color: #0369a1 !important; }
+:root[data-theme="light"] body[data-workspace-mode="status"] #projectList [style*="color:#4ade80" i]:not(.seg-quick-box *) { color: #15803d !important; }
+:root[data-theme="light"] body[data-workspace-mode="status"] #projectList [style*="color:#93c5fd" i]:not(.seg-quick-box *) { color: #1d4ed8 !important; }

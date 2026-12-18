@@ -356,6 +356,14 @@ function statusFilterSignature() {
     return hasActiveStatusFilter() ? [...state.statusFilters].sort().join(",") : "all";
 }
 
+/* v230: D1-də 100% olan (tam bitmiş) PMO LAYİHƏSİ Status-da ümumiyyətlə göstərilmir.
+   Davam edən layihələrin içindəki nöqtələr isə olduğu kimi qalır (🟢 bitmiş / 🟡 icrada / 🔴 layihə). */
+function isCompletedPmoProject(p) {
+    if (!p || !isPmoProjectObj(p)) return false;
+    const pct = Number(p.pmoMeta?.overallPct);
+    return Number.isFinite(pct) && pct >= 100;
+}
+
 /* Seçilmiş status filtrinə (1 və ya bir neçə status) və axtarışa uyğun seqmentlər (Digər qovluğu status filtrindən təsirlənmir, açıq qalır) */
 function matchesFilters(project, item) {
     if (project.category !== "other" && hasActiveStatusFilter()) {
@@ -4081,8 +4089,10 @@ function mapStyle() {
                     "icon-offset": ["get", "cardOffset"],
                     "icon-size": ["interpolate", ["linear"], ["zoom"], 8.0, 0.80, 9.2, 0.88, 10.2, (isPhone() ? 0.96 : 0.94)], // v220: oxunaqlı (əvvəl 0.58–0.76)
                     "icon-padding": 2,
-                    "icon-allow-overlap": true,
-                    "icon-ignore-placement": true
+                    // v232: QIZIL QAYDA 1 — kartlar bir-birinin üstünə düşməsin: toqquşan kart gizlənir (nöqtə qalır, yaxınlaşanda kart açılır)
+                    "icon-allow-overlap": false,
+                    "icon-ignore-placement": false,
+                    "symbol-sort-key": ["case", ["to-boolean", ["get", "sel"]], 0, 1]
                 },
                 paint: { "icon-opacity": ["case", ["get", "dim"], 0.28, 1] } },
             { id: "routes-summary-card", type: "symbol", source: "route-labels", minzoom: 10.2, filter: ["has", "summaryCardImg"],
@@ -4092,8 +4102,9 @@ function mapStyle() {
                     "icon-offset": ["get", "cardOffset"],
                     "icon-size": isPhone() ? 0.96 : 0.94, // v220 (əvvəl 0.78)
                     "icon-padding": 2,
-                    "icon-allow-overlap": true,
-                    "icon-ignore-placement": true
+                    "icon-allow-overlap": false, // v232: kartlar üst-üstə düşməsin
+                    "icon-ignore-placement": false,
+                    "symbol-sort-key": ["case", ["to-boolean", ["get", "sel"]], 0, 1]
                 },
                 paint: { "icon-opacity": ["case", ["get", "dim"], 0.28, 1] } },
             ...tools.layers()
@@ -5530,6 +5541,7 @@ function drawRoutes() {
                 }
 
                 // ÜMUMİ RAYON REJİMİ (D2): Eyni rayonda 2-3 layihə və ya eyni şəhərdə bir neçə kateqoriya (məs: Gəncə 2027) aktiv olduqda bir qrupda birləşir
+                if (r.noGeo) return; // v232: real yeri məlum olmayan qrup xəritədə çəkilmir (yalnız siyahıda)
                 const [lat, lng] = coords[0];
                 const stColor = statusTone(r.status);
                 const rColorHex = stColor.replace("#", "").toLowerCase();
@@ -7335,6 +7347,11 @@ function renderMaterials() {
 }
 
 function renderAll() {
+    // v230: 100% bitmiş PMO layihələri Status-dan çıxarılır (hər hansı yoldan — canlı/keş/ehtiyat — gəlsə də)
+    if (Array.isArray(state.projects) && state.projects.some(isCompletedPmoProject)) {
+        state.projects = state.projects.filter(p => !isCompletedPmoProject(p));
+        if (state.selected?.projectId && !state.projects.some(p => p.id === state.selected.projectId)) state.selected = null;
+    }
     renderKpis();
     renderChips();
     renderProjects();
@@ -12069,7 +12086,9 @@ document.addEventListener("DOMContentLoaded", init);
     };
 
     /* === 📊 PMO EXCEL CANLI SİNXRONİZASİYA (D1 / D2 / NÖMRƏLƏNMİŞ VƏRƏQLƏR) + CANLI BİLDİRİŞLƏR === */
-    const DEFAULT_PMO_SHEET_URL = "https://docs.google.com/spreadsheets/d/1j01HnJA5axpTpWEf1ciADvzQp6D86z9a9mHOPBL5OpA/edit?usp=sharing";
+    // v229: REAL PMO cədvəli ("StatusHub"). Köhnə test cədvəli (1j01Hn…) yadda qalıbsa avtomatik bununla əvəz olunur.
+    const DEFAULT_PMO_SHEET_URL = "https://docs.google.com/spreadsheets/d/1OziKfXSa2md_AGQjKyDIluUnBPytzkELOIi7iMvAANs/edit?usp=sharing";
+    const OLD_TEST_PMO_SHEET_ID = "1j01HnJA5axpTpWEf1ciADvzQp6D86z9a9mHOPBL5OpA";
     const PMO_CONFIG_KEY = "bcg.pmo.config.v1";
     const PMO_NOTIFS_KEY = "bcg.pmo.notifs.v1";
     const PMO_KNOWN_KEY = "bcg.pmo.known.v1";
@@ -12558,7 +12577,7 @@ document.addEventListener("DOMContentLoaded", init);
             extraCols: [],
             ...(saved || {}),
             pollInterval: (saved && Number(saved.pollInterval) >= 20) ? Number(saved.pollInterval) : 20,
-            url: (saved && saved.url) ? saved.url : DEFAULT_PMO_SHEET_URL
+            url: (saved && saved.url && !String(saved.url).includes(OLD_TEST_PMO_SHEET_ID)) ? saved.url : DEFAULT_PMO_SHEET_URL
         };
     }
 
@@ -12890,6 +12909,13 @@ document.addEventListener("DOMContentLoaded", init);
         };
 
         // 2. Fərdi nöqtələr (status ANCAQ "A" sütunundan — 🟢/🟡/🔴/🔵)
+        // v232: "I" sütunu (Nöqtə: Y = Yeni, M = Mövcud). PMO-nun D2 sayları YALNIZ "Y" sətirlərindən hesablanır —
+        // xəritə də eyni qaydaya uyğun olsun deyə "Y" olmayan sətirlər (Mövcud, boş, X) layihə nöqtəsi kimi götürülmür.
+        const useScopeCol = String(sheetId) !== "15.3" && rows.some((r, ri) => ri >= 5 && String(r.I ?? "").trim().toUpperCase() === "Y");
+        // v232: "C" sütununda "📍 KOORDİNAT" başlığı olmayan qeyri-standart vərəqlər (məs: 15.5 PTZ dəyişim — H sütunu şəxs adıdır)
+        // fərdi nöqtə vermir: əks halda şəxs adı "rayon" kimi oxunub xəritədə yanlış yerdə çıxırdı.
+        const hasCoordHeader = String(sheetId) === "15.3" || topRows.some(r => /koord/i.test(String(r.C ?? "")));
+        let outOfScopeRows = 0;
         const points = [];
         let missingColARows = 0;
         for (let i = 0; i < rows.length; i++) {
@@ -12920,6 +12946,8 @@ document.addEventListener("DOMContentLoaded", init);
             const rawAddrCheck = String(r[addrCol] ?? r.D ?? "").trim();
             if (/^(?:[üu]nvan|layih[əe]|[iı]cra\s*olunan)$/i.test(rawAddrCheck)) continue;
             if (findMagistralCell(r) && rawAddrCheck) continue;
+            if (!hasCoordHeader) continue;
+            if (useScopeCol && String(r.I ?? "").trim().toUpperCase() !== "Y") { outOfScopeRows++; continue; }
 
             // Növbəti sətir (i + 1) növbəti nöqtə deyilsə, icra olunan detallarını (FO kabelin çəkilməsi və s.) saxlayır
             const rawNext = (i + 1 < rows.length) ? rows[i + 1] : null;
@@ -13153,7 +13181,7 @@ document.addEventListener("DOMContentLoaded", init);
             }
         }
 
-        return { cablePlanM, cableDoneM, points, magistrals, temirRows, sheetName, materialCols, sheetMissing: false, foundCableCol, missingColARows };
+        return { cablePlanM, cableDoneM, points, magistrals, temirRows, sheetName, materialCols, sheetMissing: false, foundCableCol, missingColARows, outOfScopeRows };
     }
 
     function applyStructuredPmoWorkbook(wb, silent = false) {
@@ -13161,8 +13189,14 @@ document.addEventListener("DOMContentLoaded", init);
         const d2Name = wb.SheetNames.find(n => /^d\s*2$/i.test(n.trim()));
         if (!d1Name || !d2Name) return { updated: 0, added: 0 };
 
-        const d1Rows = getSheetARows(wb, d1Name);
-        const d2Rows = getSheetARows(wb, d2Name);
+        // v229: Real cədvəldə D1/D2-yə "(+N)" artım sütunları əlavə olunub (28 sütun) — köhnə sütun hərflərinə çevrilir:
+        //   ümumi icra G←H, BCG plan/icra/% K,L,M ← M,N,P, Avicom icra/% O,Q ← R,V, qoşulma FO/3G/ANT/GPON S,T,U,V ← X,Y,Z,AA
+        const isWideLayout = rows => rows.some(r => Object.prototype.hasOwnProperty.call(r, "AA") || /^\(\+/.test(String(r.I || r.K || r.O || "")));
+        const remapWide = rows => rows.map(r => ({ ...r, G: r.H, K: r.M, L: r.N, M: r.P, N: r.M, O: r.R, Q: r.V, S: r.X, T: r.Y, U: r.Z, V: r.AA }));
+        let d1Rows = getSheetARows(wb, d1Name);
+        let d2Rows = getSheetARows(wb, d2Name);
+        if (isWideLayout(d1Rows)) d1Rows = remapWide(d1Rows);
+        if (isWideLayout(d2Rows)) d2Rows = remapWide(d2Rows);
 
         // 1. D1-dən layihələri oxu (sol panel — 🏢 BCG qovluğu üçün)
         const findSeedSheetIdByTitle = title => {
@@ -13218,6 +13252,8 @@ document.addEventListener("DOMContentLoaded", init);
             if (!avicomPct && avicomPlan > 0 && avicomDone >= avicomPlan) avicomPct = 100;
 
             if (!hasExplicitDPct && overallPct === 0 && (bcgPct >= 100 || (totalPlan > 0 && totalDone >= totalPlan))) overallPct = 100;
+            // v232: D (faiz) boşdursa (məs: 15.1 Layihəsiz, 15.3 Təmir-Bərpa) faizi plan/icradan hesabla — 0% kimi qırmızı görünməsin
+            if (!hasExplicitDPct && overallPct === 0 && totalPlan > 0 && totalDone > 0) overallPct = Math.min(99, Math.floor((totalDone / totalPlan) * 100));
 
             const conn = {
                 fo: parsePmoNum(r.S),
@@ -13591,9 +13627,11 @@ document.addEventListener("DOMContentLoaded", init);
                 }
                 if (!targetRy && (sp.rayon || sp.coords)) {
                     // D2-də filtr/gizlətmə səbəbindən görünməyən rayonları nömrəli vərəqin öz nöqtələrindən avtomatik yarat
-                    const inferredRayon = (sp.rayon && !/^magistral/i.test(sp.rayon))
+                    let inferredRayon = (sp.rayon && !/^magistral/i.test(sp.rayon))
                         ? sp.rayon.trim()
-                        : (sp.address.match(/^([A-ZƏÖÜÇŞĞİ][a-zəöüçşğı]+)\s+rayon/i)?.[1] || pData.name).trim();
+                        : (sp.address.match(/^([A-ZƏÖÜÇŞĞİ][a-zəöüçşğı]+)\s+rayon/i)?.[1] || (Array.isArray(sp.coords) ? findNearestAzRayonByCoord(sp.coords) : "") || pData.name).trim();
+                    // v232: Koordinatı olmayan və adı coğrafi olmayan (məs: şəxs adı) qrup xəritədə uydurma yerdə çıxmasın
+                    if (!Array.isArray(sp.coords) && !findKnownAzRayonCoord(inferredRayon) && !findRmPolygonCentroid(inferredRayon)) inferredRayon = "";
                     const arNorm = normMatchName(inferredRayon);
                     if (arNorm && !rayonByNorm.has(arNorm)) {
                         const newRy = {
@@ -13641,16 +13679,70 @@ document.addEventListener("DOMContentLoaded", init);
                 }
             });
 
+            // v232: Kateqoriya üzrə bölünmüş layihələr (D2-də "Radar", "TŞ", "RPŞ", "Azərpoçt" və s.) — nöqtələri bütün ölkəyə
+            // səpələnibsə, bir "orta" nöqtədə (mənasız yerdə) deyil, öz coğrafi rayonlarında göstər.
+            if (pData.sheetId !== "15.3" && pData.sheetId !== "14") {
+                const isGeoName = nm => Boolean(findKnownAzRayonCoord(nm) || findRmPolygonCentroid(nm));
+                const geoMap = new Map();
+                pData.rayons.forEach(ry => { if (isGeoName(ry.name)) geoMap.set(normMatchName(ry.name), ry); });
+                const outRayons = [];
+                pData.rayons.forEach(ry => {
+                    if (isGeoName(ry.name)) { outRayons.push(ry); return; }
+                    const withC = ry.subPoints.filter(sp => Array.isArray(sp.coords) && sp.coords.length === 2);
+                    let spread = 0;
+                    if (withC.length >= 2) {
+                        const la = withC.map(sp => sp.coords[0]);
+                        const ln = withC.map(sp => sp.coords[1]);
+                        spread = Math.max(Math.max(...la) - Math.min(...la), Math.max(...ln) - Math.min(...ln));
+                    }
+                    if (withC.length < 2 || spread < 0.25) { outRayons.push(ry); return; }
+                    withC.forEach(sp => {
+                        const geo = findNearestAzRayonByCoord(sp.coords);
+                        if (!geo) return;
+                        const gk = normMatchName(geo);
+                        let g = geoMap.get(gk);
+                        if (!g) {
+                            g = { name: geo, pct: 0, totalPlan: 0, totalDone: 0, bcgPlan: 0, bcgDone: 0, bcgPct: 0, avicomPlan: 0, avicomDone: 0, avicomPct: 0, conn: { fo: 0, g3: 0, ant: 0, gpon: 0 }, subPoints: [], _autoBuilt: true, _catSplit: true };
+                            geoMap.set(gk, g);
+                            outRayons.push(g);
+                        }
+                        g.subPoints.push({ ...sp, category: ry.name });
+                        if (g._catSplit) {
+                            g.totalPlan += 1; g.bcgPlan += 1; g.avicomPlan += 1;
+                            if (sp.status === "bitmis") { g.totalDone += 1; g.bcgDone += 1; g.avicomDone += 1; }
+                            g.pct = Math.round((g.totalDone / g.totalPlan) * 100);
+                            g.bcgPct = g.pct; g.avicomPct = g.pct;
+                        }
+                    });
+                    const rest = ry.subPoints.filter(sp => !(Array.isArray(sp.coords) && sp.coords.length === 2));
+                    if (rest.length > 0) {
+                        // Qalan (koordinatsız) nöqtələr kateqoriya adı ilə siyahıda qalır — saylar da yalnız onların özündən
+                        ry.subPoints = rest;
+                        ry.totalPlan = rest.length;
+                        ry.totalDone = rest.filter(sp => sp.status === "bitmis").length;
+                        ry.pct = Math.round((ry.totalDone / ry.totalPlan) * 100);
+                        ry.bcgPlan = ry.avicomPlan = ry.totalPlan;
+                        ry.bcgDone = ry.avicomDone = ry.totalDone;
+                        ry.bcgPct = ry.avicomPct = ry.pct;
+                        outRayons.push(ry);
+                    }
+                });
+                pData.rayons = outRayons;
+            }
+
             // Hash yoxlaması və layihə obyektini yaratma
             const projId = `pmo_sheet_${pData.sheetId.replace(/\./g, "_")}`;
             currentProjectIds.push(projId);
-            const projStatus = pData.overallPct >= 100 ? "bitmis" : (pData.overallPct > 0 ? "icrada" : "layihe");
+            const projStatus = pData.overallPct >= 100 ? "bitmis" : ((pData.overallPct > 0 || pData.totalDone > 0) ? "icrada" : "layihe");
 
             let items = pData.rayons.map((ry, rIdx) => {
                 const validSubCoords = ry.subPoints.filter(sp => Array.isArray(sp.coords) && sp.coords.length === 2).map(sp => sp.coords);
-                let centerCoord = (pData.sheetId === "15.3")
-                    ? findRmPolygonCentroid(ry.name)
+                // v232: "Bakı RM1/RM2" kimi RM adları rayon mərkəzinə (Bakı) deyil, öz RM poliqonunun mərkəzinə düşsün
+                const isRmName = /\bRM\s*\d?\s*$/i.test(String(ry.name || "").trim());
+                let centerCoord = (pData.sheetId === "15.3" || isRmName)
+                    ? (findRmPolygonCentroid(ry.name) || findKnownAzRayonCoord(ry.name))
                     : findKnownAzRayonCoord(ry.name);
+                let noGeo = false;
                 if (!centerCoord) {
                     if (validSubCoords.length > 0) {
                         const avgLat = validSubCoords.reduce((s, c) => s + c[0], 0) / validSubCoords.length;
@@ -13658,10 +13750,12 @@ document.addEventListener("DOMContentLoaded", init);
                         centerCoord = [Number(avgLat.toFixed(6)), Number(avgLng.toFixed(6))];
                     } else {
                         centerCoord = lookupAzRayonCoord(ry.name, rIdx);
+                        // v232: Adı coğrafi deyil və koordinatlı nöqtəsi yoxdursa (məs: "ASAN (Region)") — siyahıda qalsın, xəritədə uydurma yerdə çıxmasın
+                        if (!findRmPolygonCentroid(ry.name)) noGeo = true;
                     }
                 }
                 // Rayon statusunu da alt-nöqtələrin "A" sütunundakı statusuna görə təyin et (bütün layihələr üzrə vahid qayda)
-                let ryStatus = ry.pct >= 100 ? "bitmis" : (ry.pct > 0 ? "icrada" : "layihe");
+                let ryStatus = ry.pct >= 100 ? "bitmis" : ((ry.pct > 0 || ry.totalDone > 0) ? "icrada" : "layihe");
                 if (ry._allCount > 0) {
                     ryStatus = ry._doneCount === ry._allCount
                         ? "bitmis"
@@ -13695,6 +13789,7 @@ document.addEventListener("DOMContentLoaded", init);
                     doneKm: ry.totalDone || 0,
                     antennas: ry.totalPlan || ry.subPoints.length || 1,
                     summary: true,
+                    noGeo: noGeo || undefined,
                     coords: [centerCoord]
                 };
             });
@@ -14618,8 +14713,71 @@ document.addEventListener("DOMContentLoaded", init);
         });
     }
 
+    /* v231: PMO operatorları vərəqdə FİLTR qoyanda (məs: yalnız Masallı) GViz yalnız GÖRÜNƏN sətirləri qaytarır
+       (239 nöqtədən 15-i gəlirdi). Ona görə vərəqlər "export?format=csv&gid=…" ilə oxunur — filtrə baxmır, hamısı gəlir.
+       Vərəq adı → gid xəritəsi htmlview səhifəsindən götürülür (10 dəq yaddaşda). Alınmasa köhnə GViz yolu işləyir. */
+    const pmoGidCache = { key: "", at: 0, map: null };
+    async function getPmoSheetGidMap(sheetKey) {
+        if (pmoGidCache.key === sheetKey && pmoGidCache.map && Date.now() - pmoGidCache.at < 10 * 60 * 1000) return pmoGidCache.map;
+        try {
+            const ctl = new AbortController();
+            const tm = setTimeout(() => ctl.abort(), 15000);
+            const res = await fetch(`https://docs.google.com/spreadsheets/d/${sheetKey}/htmlview`, { cache: "no-store", credentials: "omit", signal: ctl.signal });
+            clearTimeout(tm);
+            if (!res.ok) return null;
+            const html = await res.text();
+            const map = new Map();
+            const re = /items\.push\(\{name:\s*"((?:[^"\\]|\\.)*)"[^}]*?gid:\s*"(\d+)"/g;
+            let m;
+            while ((m = re.exec(html))) {
+                let name = m[1];
+                try { name = JSON.parse(`"${name.replace(/\\x([0-9a-fA-F]{2})/g, "\\u00$1")}"`); } catch (_) {}
+                map.set(String(name).trim(), m[2]);
+            }
+            if (!map.size) return null;
+            pmoGidCache.key = sheetKey; pmoGidCache.at = Date.now(); pmoGidCache.map = map;
+            return map;
+        } catch (_) { return null; }
+    }
+    async function fetchSheetCsvByGid(sheetKey, gid, headerRows) {
+        const ctl = new AbortController();
+        const tm = setTimeout(() => ctl.abort(), 20000);
+        const res = await fetch(`https://docs.google.com/spreadsheets/d/${sheetKey}/export?format=csv&gid=${gid}&_t=${Date.now()}`, { cache: "no-store", credentials: "omit", signal: ctl.signal });
+        clearTimeout(tm);
+        if (!res.ok) throw new Error(`CSV ${res.status}`);
+        const text = await res.text();
+        if (!text || text.includes("<html") || text.includes("<!DOCTYPE")) throw new Error("CSV html");
+        const raw = parseCsvTo2D(text).map(r => r.map(c => String(c ?? "").trim()));
+        const nonEmpty = r => r.some(c => c.length > 0);
+        if (headerRows > 0) {
+            // GViz kimi: ilk N sətirin başlıqları sütun-sütun birləşir (məs: "TŞ nömrə", "Material" adları), sonra boş sətirlər atılır
+            const head = raw.slice(0, headerRows);
+            const ncol = Math.max(0, ...raw.map(r => r.length));
+            const labels = Array.from({ length: ncol }, (_, ci) => head.map(r => r[ci] || "").filter(Boolean).join(" ").replace(/\s+/g, " ").trim());
+            const pad = Array.from({ length: Math.max(0, headerRows - 1) }, () => []);
+            return [...pad, labels, ...raw.slice(headerRows).filter(nonEmpty)];
+        }
+        return raw.filter(nonEmpty);
+    }
+
     async function fetchGoogleSheetViaGviz(sheetKey) {
+        const gidMap = await getPmoSheetGidMap(sheetKey);
         const fetchRows = async (sheetTitle, headerRows = 0) => {
+            // 0. Filtrsiz CSV (gid ilə) — real cədvəldə D1 vərəqi yoxdur → D2 (eyni sətirlər: layihə + rayonlar) D1 kimi oxunur
+            if (gidMap) {
+                const gidCands = /^d\s*1$/i.test(sheetTitle) ? ["D1", "D 1", "d1", "D2"]
+                    : (/^d\s*2$/i.test(sheetTitle) ? ["D2", "D 2", "d2"] : [sheetTitle, String(sheetTitle).replace(/\./g, ",")]);
+                for (const nm of gidCands) {
+                    const gid = gidMap.get(nm);
+                    if (!gid) continue;
+                    try {
+                        const rows2D = await fetchSheetCsvByGid(sheetKey, gid, headerRows);
+                        if (rows2D.length && rows2D.some(r => r.some(c => c))) return { title: sheetTitle, rows2D };
+                    } catch (_) {}
+                }
+                // Bu adda vərəq cədvəldə ümumiyyətlə yoxdursa (məs: 15.4) — GViz ilk vərəqi qaytarmasın deyə dayanırıq
+                if (!/^d\s*[12]$/i.test(sheetTitle)) throw new Error(`Sheet not found: ${sheetTitle}`);
+            }
             const candidates = [sheetTitle];
             if (/^d\s*1$/i.test(sheetTitle)) candidates.unshift("D1", "D 1", "d1");
             else if (/^d\s*2$/i.test(sheetTitle)) candidates.unshift("D2", "D 2", "d2");
