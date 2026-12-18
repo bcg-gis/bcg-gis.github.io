@@ -14753,14 +14753,24 @@ document.addEventListener("DOMContentLoaded", init);
        (239 nöqtədən 15-i gəlirdi). Ona görə vərəqlər "export?format=csv&gid=…" ilə oxunur — filtrə baxmır, hamısı gəlir.
        Vərəq adı → gid xəritəsi htmlview səhifəsindən götürülür (10 dəq yaddaşda). Alınmasa köhnə GViz yolu işləyir. */
     const pmoGidCache = { key: "", at: 0, map: null };
+    // v235: gid xəritəsi brauzerdə də saxlanır — Google htmlview gec cavab verəndə sayt filtrli GViz-ə ("köhnə forma") düşməsin
+    const PMO_GID_STORE_KEY = "bcg.pmo.gidmap.v1";
+    function readStoredGidMap(sheetKey) {
+        try {
+            const o = JSON.parse(localStorage.getItem(PMO_GID_STORE_KEY) || "null");
+            if (o && o.key === sheetKey && o.map && typeof o.map === "object" && Object.keys(o.map).length) return new Map(Object.entries(o.map));
+        } catch (_) {}
+        return null;
+    }
     async function getPmoSheetGidMap(sheetKey) {
         if (pmoGidCache.key === sheetKey && pmoGidCache.map && Date.now() - pmoGidCache.at < 10 * 60 * 1000) return pmoGidCache.map;
+        const stored = (pmoGidCache.key === sheetKey && pmoGidCache.map) ? pmoGidCache.map : readStoredGidMap(sheetKey);
         try {
             const ctl = new AbortController();
-            const tm = setTimeout(() => ctl.abort(), 15000);
+            const tm = setTimeout(() => ctl.abort(), 40000);
             const res = await fetch(`https://docs.google.com/spreadsheets/d/${sheetKey}/htmlview`, { cache: "no-store", credentials: "omit", signal: ctl.signal });
             clearTimeout(tm);
-            if (!res.ok) return null;
+            if (!res.ok) return stored;
             const html = await res.text();
             const map = new Map();
             const re = /items\.push\(\{name:\s*"((?:[^"\\]|\\.)*)"[^}]*?gid:\s*"(\d+)"/g;
@@ -14770,14 +14780,15 @@ document.addEventListener("DOMContentLoaded", init);
                 try { name = JSON.parse(`"${name.replace(/\\x([0-9a-fA-F]{2})/g, "\\u00$1")}"`); } catch (_) {}
                 map.set(String(name).trim(), m[2]);
             }
-            if (!map.size) return null;
+            if (!map.size) return stored;
             pmoGidCache.key = sheetKey; pmoGidCache.at = Date.now(); pmoGidCache.map = map;
+            try { localStorage.setItem(PMO_GID_STORE_KEY, JSON.stringify({ key: sheetKey, map: Object.fromEntries(map) })); } catch (_) {}
             return map;
-        } catch (_) { return null; }
+        } catch (_) { return stored; }
     }
     async function fetchSheetCsvByGid(sheetKey, gid, headerRows) {
         const ctl = new AbortController();
-        const tm = setTimeout(() => ctl.abort(), 20000);
+        const tm = setTimeout(() => ctl.abort(), 45000); // v235: Google export bəzən 15–20 san çəkir
         const res = await fetch(`https://docs.google.com/spreadsheets/d/${sheetKey}/export?format=csv&gid=${gid}&_t=${Date.now()}`, { cache: "no-store", credentials: "omit", signal: ctl.signal });
         clearTimeout(tm);
         if (!res.ok) throw new Error(`CSV ${res.status}`);
@@ -14813,6 +14824,8 @@ document.addEventListener("DOMContentLoaded", init);
                 }
                 // Bu adda vərəq cədvəldə ümumiyyətlə yoxdursa (məs: 15.4) — GViz ilk vərəqi qaytarmasın deyə dayanırıq
                 if (!/^d\s*[12]$/i.test(sheetTitle)) throw new Error(`Sheet not found: ${sheetTitle}`);
+                // v235: D1/D2 filtrsiz oxunmadısa — filtrli GViz-ə KEÇMİRİK (köhnə/natamam forma çıxırdı); bu yoxlama atlanır, ekrandakı məlumat qalır
+                const e = new Error(`PMO CSV oxunmadı: ${sheetTitle}`); e.pmoKeepCurrent = true; throw e;
             }
             const candidates = [sheetTitle];
             if (/^d\s*1$/i.test(sheetTitle)) candidates.unshift("D1", "D 1", "d1");
@@ -14909,6 +14922,7 @@ document.addEventListener("DOMContentLoaded", init);
                     return wb;
                 }
             } catch (gvizErr) {
+                if (gvizErr && gvizErr.pmoKeepCurrent) throw gvizErr; // v235: XLSX/proxy yoluna düşüb köhnə formanı göstərməsin
                 console.warn("GViz canlı sinxronizasiya xətası, XLSX yoxlanılır:", gvizErr);
             }
         }
@@ -15002,7 +15016,7 @@ document.addEventListener("DOMContentLoaded", init);
         }
 
         if (cfg.url && Number(cfg.pollInterval) > 0) {
-            const sec = Math.max(20, Number(cfg.pollInterval) || 20);
+            const sec = Math.max(60, Number(cfg.pollInterval) || 60); // v235: 25+ vərəq oxunur — 20 san çox tez idi (sorğular üst-üstə düşürdü)
             let pmoPollInFlight = false;
             updatePmoLiveIndicators(true, cfg.url);
             pmoLiveTimer = setInterval(async () => {
