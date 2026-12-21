@@ -4256,7 +4256,7 @@ function switchBaseLayer(name) {
     ["googleSat", "googleHybrid", "esri", "osm", "carto"].forEach(id => {
         if (!map.getLayer(id)) return;
         const vis = isSat
-            ? (namesOn ? id === "googleHybrid" : id === "googleSat")
+            ? id === "googleSat" /* v253: yazılar vektor qatdan */
             : id === base.raster;
         map.setLayoutProperty(id, "visibility", vis ? "visible" : "none");
     });
@@ -4272,11 +4272,18 @@ function switchBaseLayer(name) {
 const VLBL_TEXT = ["coalesce", ["get", "name:az"], ["get", "name:latin"], ["get", "name"]];
 const VLBL_LAYERS = [
     { id: "vl-water", type: "symbol", source: "vlbl", "source-layer": "water_name", layout: { visibility: "none", "text-field": VLBL_TEXT, "text-font": ["Noto Sans Italic"], "text-size": 12, "text-max-width": 8 }, paint: { "text-color": "#bfe3ff", "text-halo-color": "rgba(0,0,0,0.75)", "text-halo-width": 1.4 } },
-    { id: "vl-road", type: "symbol", source: "vlbl", "source-layer": "transportation_name", minzoom: 13, layout: { visibility: "none", "symbol-placement": "line", "text-field": VLBL_TEXT, "text-font": ["Noto Sans Regular"], "text-size": 11.5, "text-max-angle": 30 }, paint: { "text-color": "#ffffff", "text-halo-color": "rgba(0,0,0,0.8)", "text-halo-width": 1.4 } },
-    { id: "vl-place", type: "symbol", source: "vlbl", "source-layer": "place", filter: ["in", ["get", "class"], ["literal", ["country", "state", "city", "town", "village", "suburb", "hamlet", "neighbourhood"]]],
-        layout: { visibility: "none", "text-field": VLBL_TEXT, "text-font": ["case", ["in", ["get", "class"], ["literal", ["country", "state", "city"]]], ["literal", ["Noto Sans Bold"]], ["literal", ["Noto Sans Regular"]]],
-            "text-size": ["match", ["get", "class"], "country", 16, "state", 13, "city", 15, "town", 13, "village", 11.5, 11], "text-max-width": 8, "text-padding": 3 },
-        paint: { "text-color": "#ffffff", "text-halo-color": "rgba(0,0,0,0.85)", "text-halo-width": 1.6 } }
+    { id: "vl-road", type: "symbol", source: "vlbl", "source-layer": "transportation_name", minzoom: 12.5, layout: { visibility: "none", "symbol-placement": "line", "text-field": VLBL_TEXT, "text-font": ["Noto Sans Regular"], "text-size": 11, "text-max-angle": 30, "text-padding": 6 }, paint: { "text-color": "#ffffff", "text-halo-color": "rgba(0,0,0,0.8)", "text-halo-width": 1.1, "text-halo-blur": 0.4 } },
+    // v253: Google Earth kimi təmiz ağ yazı + nazik qara kölgə; kəndlər yalnız yaxında (qarışıqlıq olmasın)
+    { id: "vl-place", type: "symbol", source: "vlbl", "source-layer": "place", filter: ["in", ["get", "class"], ["literal", ["country", "state", "city", "town"]]],
+        layout: { visibility: "none", "text-field": VLBL_TEXT, "text-font": ["case", ["in", ["get", "class"], ["literal", ["country", "city"]]], ["literal", ["Noto Sans Bold"]], ["literal", ["Noto Sans Regular"]]],
+            "text-size": ["match", ["get", "class"], "country", 15, "state", 12, "city", 14, "town", 12.5, 12], "text-max-width": 8, "text-padding": 6, "symbol-sort-key": ["match", ["get", "class"], "country", 0, "city", 1, "state", 2, 3] },
+        paint: { "text-color": "#ffffff", "text-halo-color": "rgba(0,0,0,0.85)", "text-halo-width": 1.2, "text-halo-blur": 0.4 } },
+    { id: "vl-place-minor", type: "symbol", source: "vlbl", "source-layer": "place", minzoom: 10.5, filter: ["in", ["get", "class"], ["literal", ["village", "suburb"]]],
+        layout: { visibility: "none", "text-field": VLBL_TEXT, "text-font": ["Noto Sans Regular"], "text-size": 11, "text-max-width": 8, "text-padding": 8 },
+        paint: { "text-color": "#ffffff", "text-halo-color": "rgba(0,0,0,0.85)", "text-halo-width": 1.1, "text-halo-blur": 0.4, "text-opacity": 0.92 } },
+    { id: "vl-place-tiny", type: "symbol", source: "vlbl", "source-layer": "place", minzoom: 13, filter: ["in", ["get", "class"], ["literal", ["hamlet", "neighbourhood", "quarter"]]],
+        layout: { visibility: "none", "text-field": VLBL_TEXT, "text-font": ["Noto Sans Regular"], "text-size": 10.5, "text-max-width": 8, "text-padding": 8 },
+        paint: { "text-color": "#ffffff", "text-halo-color": "rgba(0,0,0,0.85)", "text-halo-width": 1.1, "text-halo-blur": 0.4, "text-opacity": 0.85 } }
 ];
 /* v206: Google Earth kimi SARI ölkə sərhədləri — Peyk / Hibrid altlığında (vektor, iti, fırlananda da düz) */
 const BORDER_FILTER = ["all", ["==", ["get", "admin_level"], 2], ["!=", ["get", "maritime"], 1]];
@@ -4304,14 +4311,18 @@ const EARTH_LAYERS = [
         filter: ["all", ["in", ["get", "admin_level"], ["literal", [4, 5, 6]]], NOT_SEA],
         layout: { visibility: "none", "line-join": "round" },
         paint: { "line-color": "#ffe14d", "line-width": ["interpolate", ["linear"], ["zoom"], 7, 0.4, 12, 0.9], "line-opacity": 0.45 } }, // v252: nazik
-    { id: "ve-road-casing", type: "line", source: "vlbl", "source-layer": "transportation", minzoom: 6, maxzoom: 12.5,
+    { id: "ve-road-casing", type: "line", source: "vlbl", "source-layer": "transportation", minzoom: 6,
         filter: ["in", ["get", "class"], ["literal", ["motorway", "trunk", "primary", "secondary"]]],
         layout: { visibility: "none", "line-join": "round", "line-cap": "round" },
         paint: { "line-color": "rgba(0,0,0,0.18)", "line-width": ["interpolate", ["linear"], ["zoom"], 6, 0.8, 12, 1.8] } }, // v252: nazik
-    { id: "ve-road", type: "line", source: "vlbl", "source-layer": "transportation", minzoom: 6, maxzoom: 12.5,
+    { id: "ve-road", type: "line", source: "vlbl", "source-layer": "transportation", minzoom: 6,
         filter: ["in", ["get", "class"], ["literal", ["motorway", "trunk", "primary", "secondary"]]],
         layout: { visibility: "none", "line-join": "round", "line-cap": "round" },
         paint: { "line-color": "#f2d65c", "line-opacity": 0.6, "line-width": ["interpolate", ["linear"], ["zoom"], 6, ["match", ["get", "class"], "secondary", 0.25, 0.45], 12, ["match", ["get", "class"], "secondary", 0.7, 1.2]] } }, // v252: nazik, solğun
+    { id: "ve-road-minor", type: "line", source: "vlbl", "source-layer": "transportation", minzoom: 11,
+        filter: ["in", ["get", "class"], ["literal", ["tertiary", "minor"]]],
+        layout: { visibility: "none", "line-join": "round", "line-cap": "round" },
+        paint: { "line-color": "#ffffff", "line-width": ["interpolate", ["linear"], ["zoom"], 11, 0.4, 16, 1.6], "line-opacity": ["interpolate", ["linear"], ["zoom"], 11, 0.25, 15, 0.5] } }, // v253: peykdə Google yolları yoxdur — nazik ağ kiçik yollar
     { id: "ve-road-ref", type: "symbol", source: "vlbl", "source-layer": "transportation_name", minzoom: 7, maxzoom: 12.5,
         filter: ["all", ["has", "ref"], ["in", ["get", "class"], ["literal", ["motorway", "trunk", "primary"]]]],
         layout: { visibility: "none", "symbol-placement": "line", "symbol-spacing": 420, "text-field": ["get", "ref"], "text-font": ["Noto Sans Bold"], "text-size": 9, "text-rotation-alignment": "viewport", "text-padding": 10 },
@@ -4328,12 +4339,12 @@ function applyUprightLabels(force = false) {
     if (!map?.getLayer?.("vl-place")) return;
     const rotated = Math.abs(map.getBearing()) > 3 || map.getPitch() > 20;
     const isSat = currentBase === "satellite", isStreet = currentBase === "street";
-    const want = rotated && namesOn && (isSat || isStreet);
+    const want = namesOn && (isSat || (isStreet && rotated)); // v253: peykdə həmişə ağ vektor adlar
     if (!force && want === vlblOn) return;
     vlblOn = want;
     if (isSat && map.getLayer("googleHybrid") && map.getLayer("googleSat")) {
-        map.setLayoutProperty("googleHybrid", "visibility", namesOn && !want ? "visible" : "none");
-        map.setLayoutProperty("googleSat", "visibility", namesOn && !want ? "none" : "visible");
+        map.setLayoutProperty("googleHybrid", "visibility", "none");
+        map.setLayoutProperty("googleSat", "visibility", "visible");
     }
     if (isStreet && map.getLayer("osm") && map.getLayer("osmNoLbl")) {
         map.setLayoutProperty("osm", "visibility", want ? "none" : "visible");
@@ -4353,8 +4364,8 @@ function applyUprightLabels(force = false) {
 function applyNames() {
     const isSat = currentBase === "satellite";
     if (isSat && map.getLayer("googleHybrid") && map.getLayer("googleSat")) {
-        map.setLayoutProperty("googleHybrid", "visibility", namesOn ? "visible" : "none");
-        map.setLayoutProperty("googleSat", "visibility", namesOn ? "none" : "visible");
+        map.setLayoutProperty("googleHybrid", "visibility", "none"); // v253: Hibridin qarışıq yazıları yox — təmiz peyk + ağ vektor adlar
+        map.setLayoutProperty("googleSat", "visibility", "visible");
         NAME_LAYERS.forEach(id => { if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", "none"); });
     } else {
         const visible = namesOn && BASE_MAPS[currentBase].names;
