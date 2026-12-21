@@ -1619,7 +1619,7 @@ const PMO_LIVE_CACHE_KEY = "bcg.pmo.live_cache.v3";
 try { localStorage.removeItem("bcg.pmo.live_cache.v2"); } catch (_) {}
 // v240: keş hər buraxılışa bağlıdır — PMO məntiqi dəyişəndə əvvəlki versiyanın yazdığı nəticə (məs: "Lənkəran 1 nöqtə", "Goranboy 1/1") göstərilmir.
 // Hər dəfə PMO parser/qruplaşma məntiqi dəyişəndə bu dəyəri artırın.
-const PMO_CACHE_BUILD = "v247";
+const PMO_CACHE_BUILD = "v249";
 
 function isPmoProjectId(id) {
     return String(id || "").startsWith("pmo_");
@@ -9512,6 +9512,53 @@ document.addEventListener("DOMContentLoaded", init);
     }
     window.applySavedGeomOverrides = applySavedGeomOverrides;
 
+    // v248: Xəritə redaktələri (xətt/nöqtə koordinatları) ORTAQ bazada — Supabase `pmo_geom_overrides` cədvəli.
+    // Əvvəl yalnız redaktə edən brauzerin yaddaşında qalırdı: başqa kompüter və pmdesk-dəki Status (iframe) görmürdü.
+    // Oxu: hamı (qonaq daxil, RLS select anon). Yazı: yalnız admin (RLS is_admin()).
+    const GEOM_TABLE = "pmo_geom_overrides";
+    const geomSb = () => { try { return (api.configured && typeof api.getClient === "function") ? api.getClient() : null; } catch (_) { return null; } };
+    async function pushGeomOverridesToServer(entries) {
+        const sb = geomSb();
+        if (!sb || !entries.length || state.user?.isGuest || !isAdmin()) return false;
+        try {
+            const by = state.user?.email || "";
+            const rows = entries.map(([key, coords]) => ({ key, coords, updated_by: by, updated_at: new Date().toISOString() }));
+            const { error } = await sb.from(GEOM_TABLE).upsert(rows, { onConflict: "key" });
+            if (error) { console.warn("Xəritə redaktəsi bazaya yazılmadı:", error.message); return false; }
+            return true;
+        } catch (e) { console.warn("Xəritə redaktəsi bazaya yazılmadı:", e); return false; }
+    }
+    let geomServerSig = "";
+    let geomMigrated = false;
+    async function syncGeomOverridesFromServer() {
+        const sb = geomSb();
+        if (!sb || geomEditState) return;
+        try {
+            const { data, error } = await sb.from(GEOM_TABLE).select("key, coords").limit(10000);
+            if (error || !Array.isArray(data)) return;
+            const server = {};
+            data.forEach(r => { if (r && r.key && Array.isArray(r.coords) && r.coords.length) server[r.key] = r.coords; });
+            // Admin: əvvəl yalnız bu brauzerdə saxlanmış redaktələri bir dəfə bazaya köçür
+            if (!geomMigrated && state.user && !state.user.isGuest && isAdmin()) {
+                geomMigrated = true;
+                const local = { ...(readStore(GEOM_STORE_KEY, {}) || {}), ...geomOverridesCache };
+                const missing = Object.entries(local).filter(([k, v]) => Array.isArray(v) && v.length && !server[k]);
+                if (missing.length && await pushGeomOverridesToServer(missing)) missing.forEach(([k, v]) => { server[k] = v; });
+            }
+            const sig = JSON.stringify(server);
+            if (sig === geomServerSig) return;
+            geomServerSig = sig;
+            geomOverridesCache = { ...(readStore(GEOM_STORE_KEY, {}) || {}), ...geomOverridesCache, ...server }; // baza üstündür
+            writeStore(GEOM_STORE_KEY, geomOverridesCache);
+            try { await saveToIndexedDB(GEOM_STORE_KEY, geomOverridesCache); } catch (_) {}
+            applySavedGeomOverrides();
+            if (typeof renderAll === "function") renderAll();
+        } catch (_) {}
+    }
+    window.syncGeomOverridesFromServer = syncGeomOverridesFromServer;
+    setTimeout(syncGeomOverridesFromServer, 4000);
+    setInterval(() => { if (!document.hidden) syncGeomOverridesFromServer(); }, 60000);
+
     function clearGeomHandles() {
         if (!geomEditState) return;
         (geomEditState.vertexMarkers || []).forEach(m => m.remove());
@@ -9665,6 +9712,14 @@ document.addEventListener("DOMContentLoaded", init);
         }
         writeStore(GEOM_STORE_KEY, geomOverridesCache);
         try { await saveToIndexedDB(GEOM_STORE_KEY, geomOverridesCache); } catch {}
+        // v248: ortaq bazaya da yaz — hamı (pmdesk Status daxil) görsün
+        {
+            const ent = [[`${project.id}:${item.id}`, newCoords]];
+            if (item.name) ent.push([`${project.id}::name::${String(item.name).trim()}`, newCoords]);
+            const ok = await pushGeomOverridesToServer(ent);
+            if (!ok && api.configured && !state.user?.isGuest) toast("⚠️ Redaktə yalnız bu brauzerdə saxlanıldı — ortaq bazaya yazılmadı (pmo_geom_overrides cədvəli yaradılıb?)");
+            else if (ok) geomServerSig = "";
+        }
 
         // Yalnız Supabase-də olan (PMO olmayan) layihələr üçün bazaya göndər
         if (api.configured && !project.isPmo && !item.isMagistral) {
@@ -9707,6 +9762,9 @@ document.addEventListener("DOMContentLoaded", init);
         if (itemName) geomOverridesCache[`${projectId}::name::${String(itemName).trim()}`] = cleanCoords;
         writeStore(GEOM_STORE_KEY, geomOverridesCache);
         try { await saveToIndexedDB(GEOM_STORE_KEY, geomOverridesCache); } catch {}
+        const ent = [[`${projectId}:${itemId}`, cleanCoords]];
+        if (itemName) ent.push([`${projectId}::name::${String(itemName).trim()}`, cleanCoords]);
+        if (await pushGeomOverridesToServer(ent)) geomServerSig = ""; // v248
     };
 
     // 🧭 Map Marker Üslubunda Mövcud Layihə Daxilində Yeni Xətt və Nöqtə Yaratma (Yalnız Admin)
@@ -13157,15 +13215,31 @@ document.addEventListener("DOMContentLoaded", init);
             const rawDate = isPureMagSheet ? (nextR.H || r.H || nextR.K || r.K) : (nextR.K || r.K);
             const endDate = parseExcelDate(rawDate);
 
-            const parts = dVal.split(/\s*(?:[-–—]|->|→)\s*/).filter(Boolean);
+            // v249: Magistral adında neçə rayon varsa xətt hamısından SIRA İLƏ keçir (A → aradakılar → B).
+            // Ayırıcı fərq etmir: "-", "–", ",", ";", "/", "→", "->", ">" və ya "və".
+            const parts = dVal.split(/\s*(?:->|→|>|[-–—,;\/]|\svə\s)\s*/).map(x => x.trim()).filter(Boolean);
             const pointA = (parts[0] || dVal).trim();
-            const pointB = parts.slice(1).join(" - ").trim();
+            const pointB = (parts.length > 1 ? parts[parts.length - 1] : "").trim();
+            // Hər hissənin koordinatı: əvvəl bu vərəqdə eyni adlı nöqtə (məs: "Ağsu RPŞ" sətrinin öz koordinatı), sonra rayon mərkəzi
+            const normNm = x => String(x || "").toLocaleLowerCase("az").replace(/\s+/g, " ").trim();
+            const partCoord = (nm) => {
+                const k = normNm(nm);
+                const pt = points.find(pt => Array.isArray(pt.coords) && pt.coords.length === 2 && normNm(pt.address) === k);
+                return pt ? pt.coords : findKnownAzRayonCoord(nm);
+            };
+            const chain = [];
+            parts.forEach(nm => {
+                const c = partCoord(nm);
+                if (!c) return;
+                const last = chain[chain.length - 1];
+                if (!last || Math.abs(last[0] - c[0]) > 1e-6 || Math.abs(last[1] - c[1]) > 1e-6) chain.push([Number(c[0]), Number(c[1])]);
+            });
             const magIdx = magistrals.length + 1;
             const magId = (sheetId === "11")
                 ? `mag_93_${magIdx}`
                 : `mag_${String(sheetId).replace(/\./g, "_")}_${magIdx}`;
 
-            let coords = MAGISTRAL_PRESET_COORDS[magId] || null;
+            let coords = chain.length >= 2 ? chain : (MAGISTRAL_PRESET_COORDS[magId] || null);
             if (!coords) {
                 const cA = findKnownAzRayonCoord(pointA) || parseCoordStr(r.C);
                 const cB = findKnownAzRayonCoord(pointB);
