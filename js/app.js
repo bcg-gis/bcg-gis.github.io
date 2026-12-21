@@ -1619,7 +1619,7 @@ const PMO_LIVE_CACHE_KEY = "bcg.pmo.live_cache.v3";
 try { localStorage.removeItem("bcg.pmo.live_cache.v2"); } catch (_) {}
 // v240: keş hər buraxılışa bağlıdır — PMO məntiqi dəyişəndə əvvəlki versiyanın yazdığı nəticə (məs: "Lənkəran 1 nöqtə", "Goranboy 1/1") göstərilmir.
 // Hər dəfə PMO parser/qruplaşma məntiqi dəyişəndə bu dəyəri artırın.
-const PMO_CACHE_BUILD = "v249";
+const PMO_CACHE_BUILD = "v251";
 
 function isPmoProjectId(id) {
     return String(id || "").startsWith("pmo_");
@@ -2230,6 +2230,8 @@ async function reloadData() {
     saveImportedProjects();
     renderMaterials();
     renderAll();
+    // v251: admin daxil olan kimi köhnə xəritə redaktələrini ortaq bazaya köçür + bazadan oxu
+    if (!user.isGuest) setTimeout(() => { try { window.__geomAfterLogin?.(); } catch (_) {} }, 1500);
 }
 
 let editor = null;
@@ -5853,6 +5855,17 @@ function drawRoutes() {
             const tipB = nameB ? `📍 <b>${esc(nameB)}</b>` : lineTip;
             pushLineEndpoint(startPt, nameA, color, dim, project, r, tipA);
             pushLineEndpoint(endPt, (nameB && nameB !== nameA) ? nameB : (Math.hypot(endPt[0] - startPt[0], endPt[1] - startPt[1]) > 0.06 ? nameB : ""), color, dim, project, r, tipB);
+            // v251: Magistral xəttin keçdiyi ARADAKI rayonlar (məs: Şamaxı → Ağsu → İsmayıllı → Qəbələ) — hər birində ikon + ad
+            if (Array.isArray(r.waypoints) && r.waypoints.length > 2) {
+                r.waypoints.slice(1, -1).forEach(wp => {
+                    if (!wp || !Array.isArray(wp.coord)) return;
+                    const wLng = Number(wp.coord[1]), wLat = Number(wp.coord[0]);
+                    // xətt (admin redaktəsi ilə) həmin rayondan keçmirsə ikon qoyulmur
+                    const nearV = line.reduce((best, v) => Math.min(best, Math.hypot(v[0] - wLng, v[1] - wLat)), Infinity);
+                    if (nearV > 0.05) return;
+                    pushLineEndpoint([wLng, wLat], wp.name, color, dim, project, r, `📍 <b>${esc(wp.name)}</b> · ${esc(r.name || "")}`);
+                });
+            }
         }
     });
 
@@ -9500,9 +9513,10 @@ document.addEventListener("DOMContentLoaded", init);
                 p.items.forEach(item => {
                     const keyById = `${p.id}:${item.id}`;
                     const keyByName = item.name ? `${p.id}::name::${String(item.name).trim()}` : "";
-                    const coordsArr = (Array.isArray(saved[keyById]) && saved[keyById].length >= 1)
-                        ? saved[keyById]
-                        : ((keyByName && Array.isArray(saved[keyByName]) && saved[keyByName].length >= 1) ? saved[keyByName] : null);
+                    // v250: PMO-da (Excel) xəttin id-si sıra nömrəsidir — ad dəyişəndə köhnə redaktə yeni xəttin üstünə düşməsin: yalnız AD ilə
+                    const byName = (keyByName && Array.isArray(saved[keyByName]) && saved[keyByName].length >= 1) ? saved[keyByName] : null;
+                    const byId = (Array.isArray(saved[keyById]) && saved[keyById].length >= 1) ? saved[keyById] : null;
+                    const coordsArr = (p.isPmo && keyByName) ? byName : (byId || byName);
                     if (coordsArr) {
                         item.coords = coordsArr.map(c => [Number(c[0]), Number(c[1])]);
                     }
@@ -9524,7 +9538,7 @@ document.addEventListener("DOMContentLoaded", init);
             const by = state.user?.email || "";
             const rows = entries.map(([key, coords]) => ({ key, coords, updated_by: by, updated_at: new Date().toISOString() }));
             const { error } = await sb.from(GEOM_TABLE).upsert(rows, { onConflict: "key" });
-            if (error) { console.warn("Xəritə redaktəsi bazaya yazılmadı:", error.message); return false; }
+            if (error) { window.__geomLastErr = error.message; console.warn("Xəritə redaktəsi bazaya yazılmadı:", error.message); return false; }
             return true;
         } catch (e) { console.warn("Xəritə redaktəsi bazaya yazılmadı:", e); return false; }
     }
@@ -9543,7 +9557,14 @@ document.addEventListener("DOMContentLoaded", init);
                 geomMigrated = true;
                 const local = { ...(readStore(GEOM_STORE_KEY, {}) || {}), ...geomOverridesCache };
                 const missing = Object.entries(local).filter(([k, v]) => Array.isArray(v) && v.length && !server[k]);
-                if (missing.length && await pushGeomOverridesToServer(missing)) missing.forEach(([k, v]) => { server[k] = v; });
+                if (missing.length) {
+                    if (await pushGeomOverridesToServer(missing)) {
+                        missing.forEach(([k, v]) => { server[k] = v; });
+                        toast(`✅ Xəritə redaktələri ortaq bazaya köçürüldü (${missing.filter(([k]) => k.includes("::name::")).length || missing.length})`);
+                    } else {
+                        toast(`⚠️ Xəritə redaktələri ortaq bazaya yazılmadı: ${window.__geomLastErr || "naməlum xəta"}`, true);
+                    }
+                }
             }
             const sig = JSON.stringify(server);
             if (sig === geomServerSig) return;
@@ -9556,6 +9577,11 @@ document.addEventListener("DOMContentLoaded", init);
         } catch (_) {}
     }
     window.syncGeomOverridesFromServer = syncGeomOverridesFromServer;
+    // v251: admin girişi tamamlanan kimi köhnə yerli redaktələri dərhal bazaya köçür (əvvəl 60 san gözləyirdi)
+    window.__geomAfterLogin = async () => {
+        geomMigrated = false;
+        await syncGeomOverridesFromServer();
+    };
     setTimeout(syncGeomOverridesFromServer, 4000);
     setInterval(() => { if (!document.hidden) syncGeomOverridesFromServer(); }, 60000);
 
@@ -13228,11 +13254,12 @@ document.addEventListener("DOMContentLoaded", init);
                 return pt ? pt.coords : findKnownAzRayonCoord(nm);
             };
             const chain = [];
+            const chainNames = [];
             parts.forEach(nm => {
                 const c = partCoord(nm);
                 if (!c) return;
                 const last = chain[chain.length - 1];
-                if (!last || Math.abs(last[0] - c[0]) > 1e-6 || Math.abs(last[1] - c[1]) > 1e-6) chain.push([Number(c[0]), Number(c[1])]);
+                if (!last || Math.abs(last[0] - c[0]) > 1e-6 || Math.abs(last[1] - c[1]) > 1e-6) { chain.push([Number(c[0]), Number(c[1])]); chainNames.push(nm); }
             });
             const magIdx = magistrals.length + 1;
             const magId = (sheetId === "11")
@@ -13289,6 +13316,7 @@ document.addEventListener("DOMContentLoaded", init);
                 contractor,
                 endDate,
                 isMagistral: true,
+                waypoints: chain.length >= 3 ? chain.map((c, wi) => ({ name: chainNames[wi], coord: c })) : undefined, // v251: aradakı rayonlar (ikon + ad)
                 coords
             });
         }
