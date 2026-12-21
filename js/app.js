@@ -3941,9 +3941,10 @@ function mapStyle() {
             /* Kənarlarında heç bir qara xətt yoxdur: yalnız seçildikdə zərif ağ kontur saçır, normal halda 0 */
             { id: "routes-casing", type: "line", source: "routes", filter: ["all", ["==", ["geometry-type"], "LineString"], ["!", ["has", "isOther"]], ["!", ["has", "isPolygon"]]], layout: { "line-cap": "round", "line-join": "round" },
                 paint: {
-                    "line-color": "#ffffff",
-                    "line-width": ["interpolate", ["linear"], ["zoom"], 5, 2.8, 14, 3.8],
-                    "line-opacity": ["case", ["get", "sel"], 0.95, 0]
+                    // v252: normal halda nazik TÜND kontur — fiber xətti peykdə sarı yol / göy çaydan seçilsin; seçiləndə ağ
+                    "line-color": ["case", ["get", "sel"], "#ffffff", "rgba(10,14,22,0.85)"],
+                    "line-width": ["interpolate", ["linear"], ["zoom"], 5, ["case", ["get", "sel"], 2.8, 2.9], 11, ["case", ["get", "sel"], 3.4, 3.3], 15, ["case", ["get", "sel"], 3.8, 3.8]],
+                    "line-opacity": ["case", ["get", "sel"], 0.95, ["get", "dim"], 0.12, 0.6]
                 } },
             /* Xətt özü bütöv rənglidir — qalınlığı azaldılmış, xəritədə az yer tutan zərif xətt */
             { id: "routes-line", type: "line", source: "routes", filter: ["all", ["==", ["geometry-type"], "LineString"], ["!", ["has", "isOther"]], ["!", ["has", "isPolygon"]]], layout: { "line-cap": "round", "line-join": "round" },
@@ -4294,27 +4295,27 @@ const EARTH_LAYERS = [
     { id: "ve-water-line", type: "line", source: "vlbl", "source-layer": "water", minzoom: 7, maxzoom: 14,
         filter: ["!=", ["get", "class"], "ocean"],
         layout: { visibility: "none", "line-join": "round" },
-        paint: { "line-color": "#3fa9ff", "line-width": ["interpolate", ["linear"], ["zoom"], 7, 0.8, 12, 1.6], "line-opacity": 0.9 } },
+        paint: { "line-color": "#5ab4ff", "line-width": ["interpolate", ["linear"], ["zoom"], 7, 0.35, 12, 0.9], "line-opacity": 0.55 } }, // v252: nazik
     { id: "ve-river", type: "line", source: "vlbl", "source-layer": "waterway", minzoom: 7, maxzoom: 14,
         filter: ["in", ["get", "class"], ["literal", ["river", "canal"]]],
         layout: { visibility: "none", "line-join": "round", "line-cap": "round" },
-        paint: { "line-color": "#3fa9ff", "line-width": ["interpolate", ["linear"], ["zoom"], 7, 0.9, 12, 2.2], "line-opacity": 0.9 } },
+        paint: { "line-color": "#5ab4ff", "line-width": ["interpolate", ["linear"], ["zoom"], 7, 0.4, 12, 1.1], "line-opacity": 0.55 } }, // v252: nazik
     { id: "ve-district", type: "line", source: "vlbl", "source-layer": "boundary", minzoom: 7,
         filter: ["all", ["in", ["get", "admin_level"], ["literal", [4, 5, 6]]], NOT_SEA],
         layout: { visibility: "none", "line-join": "round" },
-        paint: { "line-color": "#ffe14d", "line-width": ["interpolate", ["linear"], ["zoom"], 7, 0.7, 12, 1.4], "line-opacity": 0.75 } },
+        paint: { "line-color": "#ffe14d", "line-width": ["interpolate", ["linear"], ["zoom"], 7, 0.4, 12, 0.9], "line-opacity": 0.45 } }, // v252: nazik
     { id: "ve-road-casing", type: "line", source: "vlbl", "source-layer": "transportation", minzoom: 6, maxzoom: 12.5,
         filter: ["in", ["get", "class"], ["literal", ["motorway", "trunk", "primary", "secondary"]]],
         layout: { visibility: "none", "line-join": "round", "line-cap": "round" },
-        paint: { "line-color": "rgba(0,0,0,0.35)", "line-width": ["interpolate", ["linear"], ["zoom"], 6, 1.8, 12, 4] } },
+        paint: { "line-color": "rgba(0,0,0,0.18)", "line-width": ["interpolate", ["linear"], ["zoom"], 6, 0.8, 12, 1.8] } }, // v252: nazik
     { id: "ve-road", type: "line", source: "vlbl", "source-layer": "transportation", minzoom: 6, maxzoom: 12.5,
         filter: ["in", ["get", "class"], ["literal", ["motorway", "trunk", "primary", "secondary"]]],
         layout: { visibility: "none", "line-join": "round", "line-cap": "round" },
-        paint: { "line-color": "#f7d84a", "line-width": ["interpolate", ["linear"], ["zoom"], 6, ["match", ["get", "class"], "secondary", 0.6, 1.1], 12, ["match", ["get", "class"], "secondary", 1.4, 2.6]] } },
+        paint: { "line-color": "#f2d65c", "line-opacity": 0.6, "line-width": ["interpolate", ["linear"], ["zoom"], 6, ["match", ["get", "class"], "secondary", 0.25, 0.45], 12, ["match", ["get", "class"], "secondary", 0.7, 1.2]] } }, // v252: nazik, solğun
     { id: "ve-road-ref", type: "symbol", source: "vlbl", "source-layer": "transportation_name", minzoom: 7, maxzoom: 12.5,
         filter: ["all", ["has", "ref"], ["in", ["get", "class"], ["literal", ["motorway", "trunk", "primary"]]]],
-        layout: { visibility: "none", "symbol-placement": "line", "symbol-spacing": 420, "text-field": ["get", "ref"], "text-font": ["Noto Sans Bold"], "text-size": 10.5, "text-rotation-alignment": "viewport", "text-padding": 6 },
-        paint: { "text-color": "#ffffff", "text-halo-color": "#1d7a3e", "text-halo-width": 3 } }
+        layout: { visibility: "none", "symbol-placement": "line", "symbol-spacing": 420, "text-field": ["get", "ref"], "text-font": ["Noto Sans Bold"], "text-size": 9, "text-rotation-alignment": "viewport", "text-padding": 10 },
+        paint: { "text-color": "#ffffff", "text-halo-color": "#1d7a3e", "text-halo-width": 2, "text-opacity": 0.8 } }
 ];
 function applyBorders() {
     const sat = currentBase === "satellite" || currentBase === "esri";
