@@ -2425,7 +2425,7 @@ function editProject(project) {
         },
         fields: isOther ? [
             { key: "name", label: t("fieldName"), required: true, wide: true },
-            { key: "category", label: "Qovluq", type: "select", wide: true, options: [["project", "🏢 BCG"], ["nim", "🚦 NİİM"], ["azconnect", "🌐 Azərconnect"], ["other", "🗂️ Digər"]] },
+            { key: "category", label: "Qovluq", type: "select", wide: true, options: [["project", "🛡️ DİN Layihələri"], ["nim", "🚦 NİİM"], ["azconnect", "🌐 Azərconnect"], ["other", "🗂️ Digər"]] },
             { key: "custom_color", label: "🎨 Rəng seçimi (Xətt / Poliqon rəngi)", type: "color", wide: true },
             { key: "line_width", label: "📏 Sərhəd / Xətt qalınlığı (px)", type: "number", wide: true },
             { key: "poly_fill", label: "🔷 Poliqon görünüşü (İçi dolu / boş)", type: "select", wide: true, options: [
@@ -2435,7 +2435,7 @@ function editProject(project) {
             ] }
         ] : [
             { key: "name", label: t("fieldName"), required: true, wide: true },
-            { key: "category", label: "Qovluq", type: "select", options: [["project", "🏢 BCG"], ["nim", "🚦 NİİM"], ["azconnect", "🌐 Azərconnect"], ["other", "🗂️ Digər"]] },
+            { key: "category", label: "Qovluq", type: "select", options: [["project", "🛡️ DİN Layihələri"], ["nim", "🚦 NİİM"], ["azconnect", "🌐 Azərconnect"], ["other", "🗂️ Digər"]] },
             { key: "project_type", label: "Layihə növü", type: "select", options: [["lines", "〰️ Kabel / Xətt layihəsi"], ["points", "📍 Nöqtə / Sərbəst Məlumat layihəsi"]] },
             { key: "status", label: t("thStatus"), type: "select", options: statusOptions(), wide: true },
             { key: "start_date", label: t("fieldStart"), type: "date" },
@@ -6844,7 +6844,7 @@ function renderProjects() {
     if ($("addProjectBtn")) $("addProjectBtn").hidden = !isAdmin() || state.activeFolders.size === 0;
 
     const folderMeta = {
-        project: { title: "<i class=\"fa-solid fa-building\"></i> BCG", list: projectsOnly },
+        project: { title: "<i class=\"fa-solid fa-shield-halved\" style=\"color:#60a5fa\"></i> DİN Layihələri", list: projectsOnly }, // v256
         nim: { title: "<i class=\"fa-solid fa-traffic-light\" style=\"color:#f59e0b\"></i> NİİM (Svetofor Kəsişmələri)", list: nimOnly },
         azconnect: { title: "<i class=\"fa-solid fa-globe\" style=\"color:#06b6d4\"></i> Azərconnect Xətləri", list: azcOnly },
         other: { title: "<i class=\"fa-solid fa-folder-tree\" style=\"color:#a855f7\"></i> Digər", list: otherOnly }
@@ -6856,7 +6856,7 @@ function renderProjects() {
     if (activeOrder.length === 0) {
         if ($("listHeadTitle")) $("listHeadTitle").textContent = "Qovluq seçilməyib";
         $("projectCount").textContent = "-";
-        $("projectList").innerHTML = `<div class="empty">Yuxarıdakı yarım dairədən qovluq seçin (🏢 BCG, 🚦 NİİM, 🌐 Azərconnect, 🗂️ Digər)</div>`;
+        $("projectList").innerHTML = `<div class="empty">Yuxarıdakı yarım dairədən qovluq seçin (🛡️ DİN Layihələri, 🚦 NİİM, 🌐 Azərconnect, 🗂️ Digər)</div>`;
         if (typeof window.refreshProjectRoller === "function") {
             window.refreshProjectRoller({ empty: true, sig: "" });
         }
@@ -9162,7 +9162,7 @@ document.addEventListener("DOMContentLoaded", init);
                 } catch {}
             }
             const { planKm, doneKm } = getPointKmPair(item);
-            recordAuditLog("Nöqtə Məsafə Redaktəsi", "🏢 BCG", `${proj.name} → ${item.name}`, `${item.antennas} antena - ${formatKm(planKm)} / ${formatKm(doneKm)} km (${t("status" + item.status)})`);
+            recordAuditLog("Nöqtə Məsafə Redaktəsi", "🛡️ DİN Layihələri", `${proj.name} → ${item.name}`, `${item.antennas} antena - ${formatKm(planKm)} / ${formatKm(doneKm)} km (${t("status" + item.status)})`);
             renderAll();
             renderInfoCard();
             toast(`✅ ${item.name}: ${item.antennas} antena - ${formatKm(planKm)} / ${formatKm(doneKm)} km`);
@@ -9468,7 +9468,7 @@ document.addEventListener("DOMContentLoaded", init);
                 item.userSetFiber = Boolean(item.fiberCount);
                 saveSegmentOverride(proj.id, item);
                 saveImportedProjects();
-                recordAuditLog("Kabel Lif Sayı", proj.category === "azconnect" ? "🌐 Azərconnect" : "🏢 BCG", item.name, `Kabelin lif sayı dəyişdirildi: ${item.fiberCount || "Təyin edilməyib"}`);
+                recordAuditLog("Kabel Lif Sayı", proj.category === "azconnect" ? "🌐 Azərconnect" : "🛡️ DİN Layihələri", item.name, `Kabelin lif sayı dəyişdirildi: ${item.fiberCount || "Təyin edilməyib"}`);
                 renderAll();
                 toast(`🔌 ${item.name} kabel lif sayı yeniləndi: ${item.fiberCount || "Təyin edilməyib"}`);
                 return;
@@ -9777,7 +9777,7 @@ document.addEventListener("DOMContentLoaded", init);
 
         recordAuditLog(
             "Xəritə Redaktəsi",
-            project.category === "nim" ? "🚦 NİİM" : (project.category === "azconnect" ? "🌐 Azərconnect" : "🏢 BCG"),
+            project.category === "nim" ? "🚦 NİİM" : (project.category === "azconnect" ? "🌐 Azərconnect" : "🛡️ DİN Layihələri"),
             item.name,
             `Koordinatlar xəritə üzərində sürüşdürülərək yeniləndi (${newCoords.length} nöqtə)`
         );
@@ -10047,7 +10047,7 @@ document.addEventListener("DOMContentLoaded", init);
         const activeCats = state.activeFolders.size > 0
             ? [...state.activeFolders]
             : ["project", "nim", "azconnect", "other"];
-        const catNames = { project: "🏢 BCG", nim: "🚦 NİİM", azconnect: "🌐 Azərconnect", other: "🗂️ Digər" };
+        const catNames = { project: "🛡️ DİN Layihələri", nim: "🚦 NİİM", azconnect: "🌐 Azərconnect", other: "🗂️ Digər" };
 
         const candidateProjects = state.projects.filter(p => activeCats.includes(p.category || "project"));
         const pool = candidateProjects.length > 0 ? candidateProjects : state.projects;
@@ -10057,7 +10057,7 @@ document.addEventListener("DOMContentLoaded", init);
         projSel.innerHTML = pool.map(p => {
             const cat = p.category || "project";
             const cleanTitle = String(p.name || "").replace(/^Digər\s*:\s*/i, "").trim();
-            return `<option value="${esc(p.id)}" ${p.id === curProjId ? "selected" : ""}>[${catNames[cat] || "BCG"}] ${esc(cleanTitle)}</option>`;
+            return `<option value="${esc(p.id)}" ${p.id === curProjId ? "selected" : ""}>[${catNames[cat] || "DİN"}] ${esc(cleanTitle)}</option>`;
         }).join("") + `<option value="__new__">➕ Aktiv qovluqda yeni layihə yarat...</option>`;
 
         $("mmStatusSelect").innerHTML = STATUSES.map(s => `<option value="${s}">${t("status" + s)}</option>`).join("");
@@ -10212,7 +10212,7 @@ document.addEventListener("DOMContentLoaded", init);
         try {
             recordAuditLog(
                 currentMode === "point" ? "Yeni Nöqtə Əlavəsi" : "Yeni Xətt Əlavəsi",
-                targetProj.category === "nim" ? "🚦 NİİM" : (targetProj.category === "azconnect" ? "🌐 Azərconnect" : "🏢 BCG"),
+                targetProj.category === "nim" ? "🚦 NİİM" : (targetProj.category === "azconnect" ? "🌐 Azərconnect" : "🛡️ DİN Layihələri"),
                 `${targetProj.name} → ${newItem.name}`,
                 `Status: ${t("status" + newItem.status)} · Plan: ${newItem.totalKm} / Faktiki: ${newItem.doneKm}`
             );
@@ -11471,7 +11471,7 @@ document.addEventListener("DOMContentLoaded", init);
             }
         });
 
-        // Sol dibdə Yarım Dairə üzərində 4 Qovluq (🏢 BCG, 🚦 NİİM, 🌐 Azərconnect, 🗂️ Digər)
+        // Sol dibdə Yarım Dairə üzərində 4 Qovluq (🛡️ DİN Layihələri, 🚦 NİİM, 🌐 Azərconnect, 🗂️ Digər)
         // 1x Sol klik: Qovluğu aktiv/deaktiv et · 2x Sol klik: Bütün qovluqları və layihələri söndür
         let lastFolderLeftClick = 0;
         let folderSingleClickTimer = null;
@@ -11498,7 +11498,7 @@ document.addEventListener("DOMContentLoaded", init);
             const btn = e.target.closest("[data-folder-tab]");
             if (!btn) return;
             const folder = btn.dataset.folderTab;
-            const fNames = { project: "🏢 BCG", nim: "🚦 NİİM", azconnect: "🌐 Azərconnect", other: "🗂️ Digər" };
+            const fNames = { project: "🛡️ DİN Layihələri", nim: "🚦 NİİM", azconnect: "🌐 Azərconnect", other: "🗂️ Digər" };
 
             clearTimeout(folderSingleClickTimer);
             folderSingleClickTimer = setTimeout(() => {
