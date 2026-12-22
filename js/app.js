@@ -11481,6 +11481,7 @@ document.addEventListener("DOMContentLoaded", init);
             if (now - lastFolderLeftClick < 280) {
                 clearTimeout(folderSingleClickTimer);
                 lastFolderLeftClick = 0;
+                window.__userFolderTouched = true; // v255
                 state.activeFolders.clear();
                 state.visibleIds.clear();
                 state.selected = null;
@@ -11501,6 +11502,7 @@ document.addEventListener("DOMContentLoaded", init);
 
             clearTimeout(folderSingleClickTimer);
             folderSingleClickTimer = setTimeout(() => {
+                window.__userFolderTouched = true; // v255
                 if (state.activeFolders.has(folder)) {
                     state.activeFolders.delete(folder);
                     const curProjId = state.selected?.projectId || activeProjectId;
@@ -14324,7 +14326,7 @@ document.addEventListener("DOMContentLoaded", init);
                 addedCount++;
             }
         });
-        state.activeFolders.add("project");
+        if (!window.__userFolderTouched) state.activeFolders.add("project"); // v255: istifadəçi qovluğu söndürübsə PMO yenilənməsi onu yenidən YANDIRMIR
         if (typeof applySavedGeomOverrides === "function") applySavedGeomOverrides();
         if (!isPartial && typeof window.savePmoLiveCache === "function") {
             window.savePmoLiveCache(state.projects.filter(p => p && p.isPmo));
