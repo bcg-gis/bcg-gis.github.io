@@ -2009,6 +2009,14 @@ async function enterApp(user) {
         // v242: qonaq — yalnız baxış, bu cihazda əvvəl girən istifadəçinin baza keşi (snapshot) GÖSTƏRİLMİR
         state.role = "view";
         state.projects = [];
+        // v254: Status layihələrini (Azərconnect xətləri və s.) ortaq bazadan yalnız OXUMA rejimində götür
+        if (api.configured && typeof api.loadStatusPublic === "function") {
+            try {
+                const pub = await Promise.race([api.loadStatusPublic(), new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 15000))]);
+                if (Array.isArray(pub)) state.projects = pub.filter(p => p && !isPmoProjectObj(p));
+                window.__guestPubErr = "";
+            } catch (err) { window.__guestPubErr = String(err?.message || err); console.warn("Status layihələri (qonaq) yüklənmədi:", err); }
+        }
     } else {
         try {
             const lr = JSON.parse(localStorage.getItem(LAST_ROLE_KEY) || "{}") || {};
@@ -2100,6 +2108,7 @@ async function enterApp(user) {
     if (typeof window.applySavedGeomOverrides === "function") window.applySavedGeomOverrides();
     const hiddenSet = getHiddenProjectIds();
     state.projects.forEach(p => {
+        if (user.isGuest && p.category === "other") return; // v254: qonaqda Digər (rayon sərhədləri, RM-lər) defaultda sönülü
         if (!hiddenSet.has(p.id)) state.visibleIds.add(p.id);
     });
 
@@ -10278,7 +10287,7 @@ document.addEventListener("DOMContentLoaded", init);
             if (!hiddenSet.has(nim1.id)) state.visibleIds.add(nim1.id);
             if (!hiddenSet.has(nim2.id)) state.visibleIds.add(nim2.id);
         }
-        if (!state.projects.some(p => p.category === "azconnect")) {
+        if (!isStatusGuest() && !state.projects.some(p => p.category === "azconnect")) { // v254: qonaqa demo xətlər göstərilmir
             const azc1 = {
                 id: "azc_abseron_ring",
                 name: "Azərconnect – Bakı-Abşeron Magistral Halqası",

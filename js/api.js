@@ -714,6 +714,15 @@ const api = (() => {
             return client.auth.signOut().catch(() => {});
         },
 
+        // v254: Status qonaq (pmdesk / sitesurvey) — yalnız OXUMA: Status layihələri (Azərconnect, NİİM, Digər, BCG) SECURITY DEFINER RPC ilə
+        async loadStatusPublic() {
+            if (!client) return null;
+            const { data, error } = await client.rpc("get_status_projects");
+            if (error) throw error;
+            if (!Array.isArray(data)) return null;
+            return filterOutDeleted(data.map(toProject));
+        },
+
         async loadAll(userId) {
             // Bulud reyestri və əsas cədvəllər PARALEL yüklənir (əvvəl ardıcıl idi → 2x gecikmə)
             const registryPromise = pullCloudRegistry().catch(() => null);
