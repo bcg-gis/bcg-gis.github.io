@@ -1645,9 +1645,71 @@ function savePmoLiveCache(projects) {
         const payload = { savedAt: Date.now(), build: PMO_CACHE_BUILD, projects };
         saveToIndexedDB(PMO_LIVE_CACHE_KEY, payload);
         writeStore(PMO_LIVE_CACHE_KEY, payload);
+        window.__pmoLiveOkAt = Date.now(); // v257: Google-dan tam oxuma uğurlu oldu
+        pushPmoSnapshot(projects);
     } catch {}
 }
 window.savePmoLiveCache = savePmoLiveCache;
+
+// v257: PMO ehtiyat nüsxəsi (Supabase pmo_snapshot). Admin/PMO brauzeri Google-u uğurla oxuyanda nəticəni bazaya yazır;
+// PM Desk / Sitesurvey qonağı Google-a çata bilməyəndə (ofis şəbəkəsi, Google limiti) "DİN Layihələri 0" qalmır — buradan götürür.
+function pmoSnapHash(str) {
+    let h1 = 0x811c9dc5, h2 = 0;
+    for (let i = 0; i < str.length; i++) { const c = str.charCodeAt(i); h1 = Math.imul(h1 ^ c, 16777619); h2 = (h2 * 31 + c) | 0; }
+    return (h1 >>> 0).toString(36) + "-" + (h2 >>> 0).toString(36) + "-" + str.length.toString(36);
+}
+let pmoSnapPushedVer = "", pmoSnapPushAt = 0, pmoSnapPushTimer = null;
+function pushPmoSnapshot(projects) {
+    try {
+        if (isStatusGuest() || !api?.configured || typeof api.putPmoSnapshot !== "function") return;
+        if (!["admin", "pmo"].includes(String(state.role || ""))) return;
+        if (!Array.isArray(projects) || !projects.length) return;
+        const wait = Math.max(0, 60000 - (Date.now() - pmoSnapPushAt));
+        clearTimeout(pmoSnapPushTimer);
+        pmoSnapPushTimer = setTimeout(async () => {
+            try {
+                const json = JSON.stringify(projects);
+                const ver = PMO_CACHE_BUILD + ":" + pmoSnapHash(json);
+                if (ver === pmoSnapPushedVer) return;
+                pmoSnapPushAt = Date.now();
+                const ok = await api.putPmoSnapshot(PMO_CACHE_BUILD, ver, JSON.parse(json));
+                if (ok) pmoSnapPushedVer = ver;
+            } catch (err) { console.warn("PMO ehtiyat nüsxəsi yazılmadı:", err?.message || err); }
+        }, wait);
+    } catch {}
+}
+let pmoSnapGuestVer = "";
+async function fetchPmoSnapshotForGuest() {
+    if (!api?.configured || typeof api.getPmoSnapshot !== "function") return null;
+    const snap = await api.getPmoSnapshot(pmoSnapGuestVer || null);
+    if (!snap || snap.build !== PMO_CACHE_BUILD) return null;
+    if (!Array.isArray(snap.projects) || !snap.projects.length) return null; // dəyişməyib və ya boş
+    pmoSnapGuestVer = snap.ver;
+    window.__pmoSnapAt = snap.updated_at;
+    return snap.projects.filter(p => p && p.id && p.isPmo);
+}
+// Qonaq: Google son 5 dəqiqədə uğurla oxunmayıbsa ehtiyat nüsxəni xəritəyə tətbiq et
+function applyPmoSnapshotProjects(list) {
+    if (!Array.isArray(list) || !list.length) return false;
+    const hiddenSet = getHiddenProjectIds();
+    list.forEach(np => {
+        const idx = state.projects.findIndex(p => p.id === np.id);
+        if (idx >= 0) state.projects[idx] = np;
+        else { state.projects.push(np); if (!hiddenSet.has(np.id)) state.visibleIds.add(np.id); }
+    });
+    if (!window.__userFolderTouched) state.activeFolders.add("project");
+    if (typeof window.applySavedGeomOverrides === "function") window.applySavedGeomOverrides();
+    renderAll();
+    return true;
+}
+setInterval(async () => {
+    try {
+        if (!isStatusGuest() || document.hidden) return;
+        if (window.__pmoLiveOkAt && Date.now() - window.__pmoLiveOkAt < 5 * 60 * 1000) return;
+        const list = await fetchPmoSnapshotForGuest();
+        if (list && applyPmoSnapshotProjects(list)) console.info("PMO: ehtiyat nüsxədən yeniləndi", window.__pmoSnapAt);
+    } catch (err) { console.warn("PMO ehtiyat nüsxəsi oxunmadı:", err?.message || err); }
+}, 120000);
 
 function purgeStalePmoLocalPollution() {
     try {
@@ -2010,6 +2072,21 @@ async function enterApp(user) {
         state.role = "view";
         state.projects = [];
         // v254: Status layihələrini (Azərconnect xətləri və s.) ortaq bazadan yalnız OXUMA rejimində götür
+        // v257: PMO ehtiyat nüsxəsi — Google gec/heç cavab verməsə DİN Layihələri 0 qalmasın (lokal keşə yazılır, boot onu götürür)
+        if (api.configured && typeof api.getPmoSnapshot === "function") {
+            try {
+                const snapList = await Promise.race([fetchPmoSnapshotForGuest(), new Promise(res => setTimeout(() => res(null), 8000))]);
+                if (Array.isArray(snapList) && snapList.length) {
+                    const local = readStore(PMO_LIVE_CACHE_KEY, null);
+                    const snapAt = Date.parse(window.__pmoSnapAt || "") || 0;
+                    if (!local || local.build !== PMO_CACHE_BUILD || !(local.savedAt >= snapAt)) {
+                        const payload = { savedAt: snapAt || Date.now(), build: PMO_CACHE_BUILD, projects: snapList };
+                        writeStore(PMO_LIVE_CACHE_KEY, payload);
+                        saveToIndexedDB(PMO_LIVE_CACHE_KEY, payload);
+                    }
+                }
+            } catch (err) { console.warn("PMO ehtiyat nüsxəsi (qonaq) oxunmadı:", err?.message || err); }
+        }
         if (api.configured && typeof api.loadStatusPublic === "function") {
             try {
                 const pub = await Promise.race([api.loadStatusPublic(), new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 15000))]);
@@ -14327,7 +14404,7 @@ document.addEventListener("DOMContentLoaded", init);
             }
         });
         if (!window.__userFolderTouched) state.activeFolders.add("project"); // v255: istifadəçi qovluğu söndürübsə PMO yenilənməsi onu yenidən YANDIRMIR
-        if (typeof applySavedGeomOverrides === "function") applySavedGeomOverrides();
+        if (typeof window.applySavedGeomOverrides === "function") window.applySavedGeomOverrides();
         if (!isPartial && typeof window.savePmoLiveCache === "function") {
             window.savePmoLiveCache(state.projects.filter(p => p && p.isPmo));
         }

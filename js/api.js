@@ -723,6 +723,20 @@ const api = (() => {
             return filterOutDeleted(data.map(toProject));
         },
 
+        // v257: PMO (DİN Layihələri) ehtiyat nüsxəsi — Google-a çata bilməyən qonaqlar üçün
+        async getPmoSnapshot(haveVer) {
+            if (!client) return null;
+            const { data, error } = await client.rpc("get_pmo_snapshot", { have_ver: haveVer || null });
+            if (error) throw error;
+            return data || null;
+        },
+        async putPmoSnapshot(build, ver, projects) {
+            if (!client) return false;
+            const { data, error } = await client.rpc("put_pmo_snapshot", { p_build: build, p_ver: ver, p_projects: projects });
+            if (error) throw error;
+            return data === true;
+        },
+
         async loadAll(userId) {
             // Bulud reyestri və əsas cədvəllər PARALEL yüklənir (əvvəl ardıcıl idi → 2x gecikmə)
             const registryPromise = pullCloudRegistry().catch(() => null);
