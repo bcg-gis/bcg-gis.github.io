@@ -1661,8 +1661,9 @@ function pmoSnapHash(str) {
 let pmoSnapPushedVer = "", pmoSnapPushAt = 0, pmoSnapPushTimer = null;
 function pushPmoSnapshot(projects) {
     try {
-        if (isStatusGuest() || !api?.configured || typeof api.putPmoSnapshot !== "function") return;
-        if (!["admin", "pmo"].includes(String(state.role || ""))) return;
+        if (isStatusGuest() || typeof api === "undefined" || !api.configured || typeof api.putPmoSnapshot !== "function") { window.__pmoSnapSkip = "qonaq/baza yox"; return; }
+        const role = (typeof getRealRole === "function" ? getRealRole() : "") || normalizeUserRole(state.role);
+        if (!["admin", "pmo"].includes(role)) { window.__pmoSnapSkip = "rol: " + role; return; }
         if (!Array.isArray(projects) || !projects.length) return;
         const wait = Math.max(0, 60000 - (Date.now() - pmoSnapPushAt));
         clearTimeout(pmoSnapPushTimer);
@@ -1673,7 +1674,8 @@ function pushPmoSnapshot(projects) {
                 if (ver === pmoSnapPushedVer) return;
                 pmoSnapPushAt = Date.now();
                 const ok = await api.putPmoSnapshot(PMO_CACHE_BUILD, ver, JSON.parse(json));
-                if (ok) pmoSnapPushedVer = ver;
+                window.__pmoSnapPush = { at: new Date().toISOString(), ok, n: projects.length };
+                if (ok) pmoSnapPushedVer = ver; else console.warn("PMO ehtiyat nüsxəsi: baza yazmanı qəbul etmədi (admin/pmo deyil?)");
             } catch (err) { console.warn("PMO ehtiyat nüsxəsi yazılmadı:", err?.message || err); }
         }, wait);
     } catch {}
@@ -1702,6 +1704,15 @@ function applyPmoSnapshotProjects(list) {
     renderAll();
     return true;
 }
+// v258: admin/PMO açıq olduqca ehtiyat nüsxəni təzə saxla (dəyişməyibsə heç nə göndərilmir)
+setInterval(() => {
+    try {
+        if (isStatusGuest() || !state?.user) return;
+        if (!window.__pmoLiveOkAt) return; // yalnız Google-dan canlı oxunmuş məlumat yazılır
+        const list = (state.projects || []).filter(p => p && p.isPmo);
+        if (list.length) pushPmoSnapshot(list);
+    } catch {}
+}, 120000);
 setInterval(async () => {
     try {
         if (!isStatusGuest() || document.hidden) return;
