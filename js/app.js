@@ -349,7 +349,10 @@ function hasActiveStatusFilter() {
 }
 
 function statusMatchesFilter(status) {
-    return !hasActiveStatusFilter() || state.statusFilters.has(status);
+    if (!hasActiveStatusFilter()) return true;
+    if (state.statusFilters.has(status)) return true;
+    // v262: boz düymə = 15.x (neytral) + lif götürülən kabel
+    return status === "lif_goturulen" && state.statusFilters.has("neutral");
 }
 
 function statusFilterSignature() {
@@ -1633,7 +1636,7 @@ function readPmoLiveCacheSync() {
     try {
         const cached = readStore(PMO_LIVE_CACHE_KEY, null);
         if (cached && cached.build === PMO_CACHE_BUILD && Array.isArray(cached.projects) && cached.projects.length > 0) {
-            return cached.projects.filter(p => p && p.id && p.isPmo);
+            return neutralizePmo15(cached.projects.filter(p => p && p.id && p.isPmo));
         }
     } catch {}
     return null;
@@ -1688,7 +1691,7 @@ async function fetchPmoSnapshotForGuest() {
     if (!Array.isArray(snap.projects) || !snap.projects.length) return null; // dəyişməyib və ya boş
     pmoSnapGuestVer = snap.ver;
     window.__pmoSnapAt = snap.updated_at;
-    return snap.projects.filter(p => p && p.id && p.isPmo);
+    return neutralizePmo15(snap.projects.filter(p => p && p.id && p.isPmo));
 }
 // Qonaq: Google son 5 dəqiqədə uğurla oxunmayıbsa ehtiyat nüsxəni xəritəyə tətbiq et
 function applyPmoSnapshotProjects(list) {
@@ -2165,7 +2168,7 @@ async function enterApp(user) {
                     new Promise(resolve => setTimeout(() => resolve(null), 400))
                 ]);
                 if (idbCached && idbCached.build === PMO_CACHE_BUILD && Array.isArray(idbCached.projects) && idbCached.projects.length > 0) {
-                    cachedPmo = idbCached.projects.filter(p => p && p.id && p.isPmo);
+                    cachedPmo = neutralizePmo15(idbCached.projects.filter(p => p && p.id && p.isPmo));
                 }
             } catch {}
         }
@@ -6839,8 +6842,34 @@ function renderLegend() {
         + pointProjectsHtml;
 }
 
+// v262: 15.x vərəqləri (Layihəsiz, Təmir-Bərpa, İnventarizasiya, Problemli PTZ...) — icra rəngi YOX, hamısı boz ("neutral").
+//       Magistral xətlərə toxunulmur — onlar öz status rəngində qalır.
+const PMO_NEUTRAL_TONE = "#94A3B8";
 function statusTone(status) {
+    if (status === "neutral") return PMO_NEUTRAL_TONE;
     return STATUS_COLORS[status] || STATUS_COLORS.layihe;
+}
+function isPmoNeutralSheet(sheetId) {
+    return /^15(\.|$)/.test(String(sheetId || "").trim());
+}
+function neutralizePmo15(projects) {
+    (projects || []).forEach(p => {
+        if (!p || !p.isPmo || !isPmoNeutralSheet(p.sheetId || p.pmoMeta?.sheetId)) return;
+        p.pmoNeutral = true;
+        p.status = "neutral";
+        let n = 0;
+        (p.items || []).forEach(it => {
+            if (!it || it.isMagistral) return;
+            it.status = "neutral";
+            const subs = it.pmoRayon?.subPoints;
+            if (Array.isArray(subs)) subs.forEach(sp => { if (sp) { sp.status = "neutral"; n++; } });
+        });
+        if (p.pmoMeta) {
+            const mixTotal = Object.values(p.pmoMeta.pointMix || {}).reduce((a, b) => a + (Number(b) || 0), 0);
+            p.pmoMeta.pointMix = { neutral: mixTotal || n };
+        }
+    });
+    return projects;
 }
 
 function renderChips() {
@@ -6862,8 +6891,11 @@ function renderChips() {
     }
 
     const items = poolProjects.flatMap(p => p.items);
-    const count = key => showDashes ? "-" : (key === "all" ? items.length : items.filter(r => r.status === key).length);
-    const chips = [{ key: "all", label: t("filterAll") }, ...STATUSES.map(s => ({ key: s, label: t(`status${s}`), color: STATUS_COLORS[s] }))];
+    // v262: göy (Təhvil) düyməsi çıxarıldı; boz düymə = 15.x layihələri (Layihəsiz / Təmir / İnventarizasiya...) + lif götürülən kabel
+    const count = key => showDashes ? "-" : (key === "all" ? items.length : items.filter(r => r.status === key || (key === "neutral" && r.status === "lif_goturulen")).length);
+    const chips = [{ key: "all", label: t("filterAll") },
+        ...["bitmis", "icrada", "layihe"].map(s => ({ key: s, label: t(`status${s}`), color: STATUS_COLORS[s] })),
+        { key: "neutral", label: "15 — Layihəsiz / Təmir / Digər (icra rəngi yoxdur)", color: PMO_NEUTRAL_TONE }];
     const hasFilter = hasActiveStatusFilter();
     $("statusChips").innerHTML = chips.map(c => {
         const isActive = c.key === "all" ? !hasFilter : state.statusFilters.has(c.key);
@@ -6890,14 +6922,14 @@ function renderKpis() {
 
 /* v218: Nöqtə layihəsinin kartında status bölgüsü (km əvəzinə: neçə nöqtə İcrada / Layihədə / ...) */
 function projectStatusMixHtml(p) {
-    const order = [["icrada", "İcrada"], ["layihe", "Layihə"], ["tehvil", "Təhvil"], ["bitmis", "Bitmiş"]];
+    const order = [["icrada", "İcrada"], ["layihe", "Layihə"], ["tehvil", "Təhvil"], ["bitmis", "Bitmiş"], ["neutral", "Nöqtə"]];
     let cnt = {};
     // v234: PMO layihələrində say RAYON deyil, ümumi NÖQTƏ sayıdır (vərəqdəki "Y" sətirləri, A sütununun rənginə görə) — məs: 239 Region: 🟢182 · 🟡53 · 🔴4
     const mix = p.pmoMeta?.pointMix;
     const mixTotal = mix ? Object.values(mix).reduce((a, b) => a + (Number(b) || 0), 0) : 0;
     if (mixTotal > 0) cnt = { ...mix };
     else (p.items || []).forEach(r => { const k = r.status === "lif_goturulen" ? "bitmis" : r.status; cnt[k] = (cnt[k] || 0) + 1; });
-    const parts = order.filter(([k]) => cnt[k] > 0).map(([k, l]) => `<span class="pst-chip" style="--pst:${STATUS_COLORS[k]}" title="${l}: ${cnt[k]} nöqtə${mixTotal > 0 ? ` (cəmi ${mixTotal} nöqtədən)` : ""}"><i></i>${l} <b>${cnt[k]}</b></span>`);
+    const parts = order.filter(([k]) => cnt[k] > 0).map(([k, l]) => `<span class="pst-chip" style="--pst:${statusTone(k)}" title="${l}: ${cnt[k]} nöqtə${mixTotal > 0 ? ` (cəmi ${mixTotal} nöqtədən)` : ""}"><i></i>${l} <b>${cnt[k]}</b></span>`);
     return parts.length ? `<div class="proj-st-mix">${parts.join("")}</div>` : "";
 }
 
@@ -7090,8 +7122,8 @@ function renderProjects() {
                 pmoInstalledHtml = `
                     <div style="font-size:10.5px;color:var(--ink-2);margin-top:2px;display:flex;align-items:center;gap:4px 7px;flex-wrap:wrap;line-height:1.25">
                         <span style="color:var(--ink-3)">İcra olunan:</span>
-                        <span style="color:#38bdf8">BCG: <b>${pm.bcgDone}</b>/${pm.bcgPlan}</span> ·
-                        <span style="color:#4ade80">Avicom: <b>${pm.avicomDone}</b>/${pm.avicomPlan}</span>
+                        <span style="color:${p.pmoNeutral ? "var(--ink-2)" : "#38bdf8"}">BCG: <b>${pm.bcgDone}</b>/${pm.bcgPlan}</span> ·
+                        <span style="color:${p.pmoNeutral ? "var(--ink-2)" : "#4ade80"}">Avicom: <b>${pm.avicomDone}</b>/${pm.avicomPlan}</span>
                         <span style="color:var(--ink-3)">(Cəmi: <b>${pm.totalDone}</b>/${pm.totalPlan})</span>
                     </div>
                 `;
@@ -7174,7 +7206,7 @@ function renderProjects() {
                         const isQuickOpen = isPoints && isAdmin() && state.quickEditKey === qKey;
                         // v260: rayon → nöqtələr alt qovluğu (ad, koordinat + kopya, dirək növü); xəritəyə toxunmur
                         const rpSubs = (r.isPmoRayon && Array.isArray(r.pmoRayon?.subPoints)) ? r.pmoRayon.subPoints.filter(s => s && !s.isTemirRayon && Array.isArray(s.coords) && s.coords.length === 2) : [];
-                        const rpOpen = rpSubs.length > 0 && (state.expandedRayons instanceof Set) && state.expandedRayons.has(qKey);
+                        const rpOpen = rpSubs.length > 0 && (state.listOpenRayons instanceof Set) && state.listOpenRayons.has(qKey);
                         const rpHtml = rpOpen ? rayonPointsListHtml(rpSubs) : "";
                         const qContractors = [...new Set(["BCG", ...Object.keys(syncAdminContractors()), ...(r.contractor ? [r.contractor] : [])])];
                         const qSavedLeads = getSavedBcgLeads();
@@ -8654,9 +8686,9 @@ function bindEvents() {
 
         // v260: rayonun nöqtələri alt qovluğu
         if (action === "toggleRayonPts") {
-            if (!(state.expandedRayons instanceof Set)) state.expandedRayons = new Set();
+            if (!(state.listOpenRayons instanceof Set)) state.listOpenRayons = new Set();
             const k = `${project.id}:${button.dataset.item}`;
-            if (state.expandedRayons.has(k)) state.expandedRayons.delete(k); else state.expandedRayons.add(k);
+            if (state.listOpenRayons.has(k)) state.listOpenRayons.delete(k); else state.listOpenRayons.add(k);
             renderProjects();
             return;
         }
@@ -8708,7 +8740,7 @@ function bindEvents() {
             if (now - lastListClickTime < 450 && lastListClickKey === clickKey) {
                 // 2x Sol klik: Xəritədə həmin xəttə / nöqtəyə yaxınlaş və göstər
                 lastListClickTime = 0;
-                if (item.isPmoRayon) { if (!(state.expandedRayons instanceof Set)) state.expandedRayons = new Set(); state.expandedRayons.add(`${project.id}:${item.id}`); }
+                if (item.isPmoRayon) { if (!(state.listOpenRayons instanceof Set)) state.listOpenRayons = new Set(); state.listOpenRayons.add(`${project.id}:${item.id}`); }
                 state.visibleIds.add(project.id);
                 setProjectHiddenState(project.id, false);
                 selectSegment(project, item, true);
@@ -8719,9 +8751,9 @@ function bindEvents() {
             lastListClickTime = now;
             // v260: rayona klik — onun nöqtələri alt qovluqda açılır / bağlanır
             if (item.isPmoRayon && Array.isArray(item.pmoRayon?.subPoints) && item.pmoRayon.subPoints.some(s => s && !s.isTemirRayon && Array.isArray(s.coords))) {
-                if (!(state.expandedRayons instanceof Set)) state.expandedRayons = new Set();
+                if (!(state.listOpenRayons instanceof Set)) state.listOpenRayons = new Set();
                 const k = `${project.id}:${item.id}`;
-                if (state.expandedRayons.has(k)) state.expandedRayons.delete(k); else state.expandedRayons.add(k);
+                if (state.listOpenRayons.has(k)) state.listOpenRayons.delete(k); else state.listOpenRayons.add(k);
             }
             selectSegment(project, item, false);
             renderProjects();
@@ -14357,6 +14389,7 @@ document.addEventListener("DOMContentLoaded", init);
         }
 
         // Dəyişiklik olub-olmadığını yoxla: bütün sətirlərin bütün sahələri (ad, lif sayı, status, ünvan, məsafə, icraçı və s.) tam müqayisə olunur
+        neutralizePmo15(parsedProjects); // v262
         const newHash = JSON.stringify(parsedProjects);
         const stateAlreadyHasAllLivePmo = parsedProjects.length > 0 && parsedProjects.every(np => {
             const cur = (state.projects || []).find(p => p.id === np.id && p.isPmo);
