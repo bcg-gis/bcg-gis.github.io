@@ -15128,18 +15128,44 @@ document.addEventListener("DOMContentLoaded", init);
         return raw.filter(nonEmpty);
     }
 
+    // v259: CSV ixracı alınmayan vərəq üçün ehtiyat — GViz CSV (headers=0: başlıq sətirləri birləşmir, filtrə baxmır)
+    async function fetchSheetGvizByGid(sheetKey, gid, headerRows) {
+        const ctl = new AbortController();
+        const tm = setTimeout(() => ctl.abort(), 45000);
+        const res = await fetch(`https://docs.google.com/spreadsheets/d/${sheetKey}/gviz/tq?tqx=out:csv&headers=0&gid=${gid}&_t=${Date.now()}`, { cache: "no-store", credentials: "omit", signal: ctl.signal });
+        clearTimeout(tm);
+        if (!res.ok) throw new Error(`GViz ${res.status}`);
+        const text = await res.text();
+        if (!text || text.includes("<html") || text.includes("<!DOCTYPE")) throw new Error("GViz html");
+        const raw = parseCsvTo2D(text).map(r => r.map(c => String(c ?? "").trim()));
+        const nonEmpty = r => r.some(c => c.length > 0);
+        if (headerRows > 0) {
+            const head = raw.slice(0, headerRows);
+            const ncol = Math.max(0, ...raw.map(r => r.length));
+            const labels = Array.from({ length: ncol }, (_, ci) => head.map(r => r[ci] || "").filter(Boolean).join(" ").replace(/\s+/g, " ").trim());
+            const pad = Array.from({ length: Math.max(0, headerRows - 1) }, () => []);
+            return [...pad, labels, ...raw.slice(headerRows).filter(nonEmpty)];
+        }
+        return raw.filter(nonEmpty);
+    }
+
     async function fetchGoogleSheetViaGviz(sheetKey, onPartial = null) {
         const gidMap = await getPmoSheetGidMap(sheetKey);
         const fetchRows = async (sheetTitle, headerRows = 0) => {
             // 0. Filtrsiz CSV (gid ilə) — real cədvəldə D1 vərəqi yoxdur → D2 (eyni sətirlər: layihə + rayonlar) D1 kimi oxunur
             if (gidMap) {
-                const gidCands = /^d\s*1$/i.test(sheetTitle) ? ["D1", "D 1", "d1", "D2"]
-                    : (/^d\s*2$/i.test(sheetTitle) ? ["D2", "D 2", "d2"] : [sheetTitle, String(sheetTitle).replace(/\./g, ",")]);
+                const gidCands = /^d\s*1$/i.test(sheetTitle) ? ["D1", "D 1", "d1", "D2", "Dashboard"] // v259: PMO-da D2 vərəqinin adı "Dashboard" oldu
+                    : (/^d\s*2$/i.test(sheetTitle) ? ["D2", "D 2", "d2", "Dashboard"] : [sheetTitle, String(sheetTitle).replace(/\./g, ",")]);
                 for (const nm of gidCands) {
                     const gid = gidMap.get(nm);
                     if (!gid) continue;
                     try {
                         const rows2D = await fetchSheetCsvByGid(sheetKey, gid, headerRows);
+                        if (rows2D.length && rows2D.some(r => r.some(c => c))) return { title: sheetTitle, rows2D };
+                    } catch (_) {}
+                    // v259: Google bəzi vərəqləri (məs: "Dashboard") CSV ixracı ilə vermir (HTTP 400) — eyni vərəqi GViz ilə (gid üzrə, bütün sətirlər) oxu
+                    try {
+                        const rows2D = await fetchSheetGvizByGid(sheetKey, gid, headerRows);
                         if (rows2D.length && rows2D.some(r => r.some(c => c))) return { title: sheetTitle, rows2D };
                     } catch (_) {}
                 }
