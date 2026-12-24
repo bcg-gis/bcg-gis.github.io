@@ -6901,6 +6901,25 @@ function projectStatusMixHtml(p) {
     return parts.length ? `<div class="proj-st-mix">${parts.join("")}</div>` : "";
 }
 
+// v260: rayonun nöqtələri (sol panel alt qovluğu)
+function rayonPointsListHtml(subs) {
+    const MAX = 400;
+    const rows = subs.slice(0, MAX).map(sp => {
+        const lat = Number(sp.coords[0]), lng = Number(sp.coords[1]);
+        const coordTxt = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+        const nm = String(sp.tsNo || sp.name || sp.address || (sp.idx ? `Nöqtə ${sp.idx}` : "Nöqtə")).trim();
+        const tip = [nm, sp.address && sp.address !== nm ? sp.address : "", sp.connType ? `Qoşulma: ${sp.connType}` : ""].filter(Boolean).join(" · ");
+        return `<div class="rp-row">
+            <span class="dot" style="background:${statusTone(sp.status)}"></span>
+            <button type="button" class="rp-name" data-action="flySubPt" data-lat="${lat}" data-lng="${lng}" title="${esc(tip)}">${esc(nm)}</button>
+            ${sp.pole ? `<span class="rp-pole" title="Dirək növü">${esc(sp.pole)}</span>` : `<span></span>`}
+            <span class="rp-coord"><span>${coordTxt}</span><button type="button" class="rp-copy" data-action="copySubCoord" data-coord="${coordTxt}" title="Koordinatı kopyala"><i class="fa-regular fa-copy"></i></button></span>
+        </div>`;
+    }).join("");
+    const more = subs.length > MAX ? `<div class="rp-more">… və daha ${subs.length - MAX} nöqtə</div>` : "";
+    return `<div class="rayon-pts">${rows}${more}</div>`;
+}
+
 function renderProjects() {
     const projectsOnly = state.projects.filter(p => (p.category || "project") === "project");
     const nimOnly = state.projects.filter(p => p.category === "nim");
@@ -6911,6 +6930,11 @@ function renderProjects() {
     if ($("tabNimCount")) $("tabNimCount").textContent = nimOnly.length;
     if ($("tabAzconnectCount")) $("tabAzconnectCount").textContent = azcOnly.length;
     if ($("tabOtherCount")) $("tabOtherCount").textContent = otherOnly.length;
+    // v260: yığılmış qovluq çarxı üçün qısa sətir (aktiv qovluqlar qalın, sönülülər solğun)
+    if ($("semiFoldSummary")) {
+        const sf = [["project", "🛡️ DİN", projectsOnly.length], ["nim", "🚦 NİİM", nimOnly.length], ["azconnect", "🌐 Azərconnect", azcOnly.length], ["other", "🗂️ Digər", otherOnly.length]];
+        $("semiFoldSummary").innerHTML = sf.map(([k, lbl, n]) => `<span class="${state.activeFolders.has(k) ? "" : "sf-off"}">${lbl} <b>${n}</b></span>`).join(`<span class="sf-off">·</span>`);
+    }
 
     document.querySelectorAll("[data-folder-tab]").forEach(btn => {
         const f = btn.dataset.folderTab;
@@ -6957,8 +6981,9 @@ function renderProjects() {
             : "Layihələr";
     }
     if ($("addProjectBtn")) { $("addProjectBtn").textContent = "+ Yeni"; $("addProjectBtn").title = t("addProject"); }
-    if ($("showAllBtn")) { $("showAllBtn").textContent = "Göstər"; $("showAllBtn").title = t("showAll"); }
-    if ($("hideAllBtn")) { $("hideAllBtn").textContent = "Gizlət"; $("hideAllBtn").title = t("hideAll"); }
+    // v260: "Göstər / Gizlət" → "Hamısı / Heç biri" (checkbox mənası: xəritədə hamısını yandır / hamısını söndür)
+    if ($("showAllBtn")) { $("showAllBtn").innerHTML = `<i class="fa-solid fa-eye"></i> Hamısı`; $("showAllBtn").title = t("showAll"); }
+    if ($("hideAllBtn")) { $("hideAllBtn").innerHTML = `<i class="fa-solid fa-eye-slash"></i> Heç biri`; $("hideAllBtn").title = t("hideAll"); }
 
     const showGroupHead = activeOrder.length > 1;
     const filtering = hasActiveStatusFilter() || Boolean(state.query);
@@ -7141,6 +7166,10 @@ function renderProjects() {
                                                  : `${formatKm(r.doneKm)} / ${formatKm(r.totalKm)} km${cBrief}`)))));
                         const qKey = `${p.id}:${r.id}`;
                         const isQuickOpen = isPoints && isAdmin() && state.quickEditKey === qKey;
+                        // v260: rayon → nöqtələr alt qovluğu (ad, koordinat + kopya, dirək növü); xəritəyə toxunmur
+                        const rpSubs = (r.isPmoRayon && Array.isArray(r.pmoRayon?.subPoints)) ? r.pmoRayon.subPoints.filter(s => s && !s.isTemirRayon && Array.isArray(s.coords) && s.coords.length === 2) : [];
+                        const rpOpen = rpSubs.length > 0 && (state.expandedRayons instanceof Set) && state.expandedRayons.has(qKey);
+                        const rpHtml = rpOpen ? rayonPointsListHtml(rpSubs) : "";
                         const qContractors = [...new Set(["BCG", ...Object.keys(syncAdminContractors()), ...(r.contractor ? [r.contractor] : [])])];
                         const qSavedLeads = getSavedBcgLeads();
                         return `
@@ -7153,6 +7182,7 @@ function renderProjects() {
                                     </span>
                                     <span style="color:${statusTone(r.status)};font-weight:600;white-space:nowrap;font-size:11px;flex-shrink:0;margin-left:auto">${rightText}</span>
                                 </button>
+                                ${rpSubs.length ? `<button type="button" class="icon-btn small rayon-pts-toggle" data-action="toggleRayonPts" data-item="${esc(r.id)}" title="${rpOpen ? "Nöqtələri yığ" : `Nöqtələri aç (${rpSubs.length})`}" aria-expanded="${rpOpen}"><i class="fa-solid fa-chevron-right chevron ${rpOpen ? "open" : ""}"></i></button>` : ""}
                                 ${(r.isMagistral || (Array.isArray(r.coords) && r.coords.length >= 2)) ? `
                                     <button type="button" class="icon-btn small" style="flex-shrink:0;margin-left:2px;color:#38BDF8" data-action="geomEditSeg" data-item="${esc(r.id)}" title="Xətti xəritədə redaktə et (sürüşdür / nöqtə əlavə et)"><i class="fa-solid fa-bezier-curve"></i></button>
                                 ` : ""}
@@ -7160,6 +7190,7 @@ function renderProjects() {
                                     <button type="button" class="icon-btn small" style="flex-shrink:0;margin-left:2px;${isQuickOpen ? "color:#38BDF8;background:rgba(56,189,248,0.16)" : ""}" data-action="${isPoints ? "quickEditSeg" : "editSeg"}" data-item="${esc(r.id)}" title="${isPoints ? "Nöqtəni redaktə et" : "Xətti və icraçını redaktə et"}"><i class="fa-solid fa-pen"></i></button>
                                 ` : ""}
                             </div>
+                            ${rpHtml}
                             ${isQuickOpen ? `
                             <div class="seg-quick-box" style="margin:4px 8px 8px 18px;padding:8px;border-radius:9px;background:rgba(15,23,42,0.55);border:1px solid rgba(56,189,248,0.28);display:flex;flex-direction:column;gap:6px">
                                 <div style="display:grid;grid-template-columns:0.75fr 1fr 1fr 1.1fr;gap:5px;align-items:end">
@@ -8544,6 +8575,51 @@ function bindEvents() {
         state.statusFilter = statusFilterSignature();
         renderAll();
     });
+    // v260: qovluq çarxı aç/yığ (yadda qalır)
+    (() => {
+        const stage = $("sideCatTabs");
+        const KEY = "bcg.status.foldCollapsed.v1";
+        if (!stage) return;
+        const apply = c => { stage.classList.toggle("semi-collapsed", c); const b = $("semiFoldToggle"); if (b) b.title = c ? "Qovluqları aç" : "Qovluqları yığ"; };
+        try { apply(localStorage.getItem(KEY) === "1"); } catch {}
+        const toggle = ev => { ev.preventDefault(); ev.stopPropagation(); const c = !stage.classList.contains("semi-collapsed"); apply(c); try { localStorage.setItem(KEY, c ? "1" : "0"); } catch {} };
+        $("semiFoldToggle")?.addEventListener("click", toggle);
+        $("semiFoldSummary")?.addEventListener("click", toggle);
+    })();
+    // v260: sol panelin enini dartıb dəyişmək (Status), istifadəçinin seçimi yadda qalır
+    (() => {
+        const h = $("sideResizer");
+        const KEY = "bcg.status.sideW.v1";
+        const MIN = 260, MAX = 620, DEF = 330;
+        const setW = w => { document.body.style.setProperty("--status-side-w", `${Math.round(w)}px`); };
+        try { const s = Number(localStorage.getItem(KEY)); if (s >= MIN && s <= MAX) setW(s); } catch {}
+        if (!h) return;
+        let startX = 0, startW = 0, raf = 0;
+        const onMove = ev => {
+            const w = Math.max(MIN, Math.min(MAX, startW + (ev.clientX - startX), window.innerWidth - 360));
+            setW(w);
+            if (!raf) raf = requestAnimationFrame(() => { raf = 0; try { window.map?.resize(); } catch {} });
+        };
+        const onUp = () => {
+            document.body.classList.remove("side-resizing");
+            window.removeEventListener("pointermove", onMove);
+            window.removeEventListener("pointerup", onUp);
+            const w = $("sidebar")?.getBoundingClientRect().width || DEF;
+            try { localStorage.setItem(KEY, String(Math.round(w))); } catch {}
+            try { window.map?.resize(); } catch {}
+        };
+        h.addEventListener("pointerdown", ev => {
+            if (ev.button !== 0) return;
+            ev.preventDefault();
+            startX = ev.clientX;
+            startW = $("sidebar")?.getBoundingClientRect().width || DEF;
+            document.body.classList.add("side-resizing");
+            window.addEventListener("pointermove", onMove);
+            window.addEventListener("pointerup", onUp);
+        });
+        h.addEventListener("dblclick", () => { setW(DEF); try { localStorage.removeItem(KEY); } catch {} try { window.map?.resize(); } catch {} });
+    })();
+
     $("showAllBtn").addEventListener("click", () => {
         pushUndoSnapshot("Hamısını göstər");
         writeStore(HIDDEN_PROJ_STORE_KEY, []);
@@ -8569,6 +8645,31 @@ function bindEvents() {
         if (!project) return;
         const action = button.dataset.action;
         const now = Date.now();
+
+        // v260: rayonun nöqtələri alt qovluğu
+        if (action === "toggleRayonPts") {
+            if (!(state.expandedRayons instanceof Set)) state.expandedRayons = new Set();
+            const k = `${project.id}:${button.dataset.item}`;
+            if (state.expandedRayons.has(k)) state.expandedRayons.delete(k); else state.expandedRayons.add(k);
+            renderProjects();
+            return;
+        }
+        if (action === "copySubCoord") {
+            const txt = button.dataset.coord || "";
+            const done = () => toast(`📋 Koordinat kopyalandı: ${txt}`);
+            try {
+                if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(txt); done(); }
+                else throw new Error("no clipboard");
+            } catch {
+                try { const ta = document.createElement("textarea"); ta.value = txt; ta.style.position = "fixed"; ta.style.opacity = "0"; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove(); done(); } catch { toast("Kopyalanmadı", true); }
+            }
+            return;
+        }
+        if (action === "flySubPt") {
+            const lat = Number(button.dataset.lat), lng = Number(button.dataset.lng);
+            if (Number.isFinite(lat) && Number.isFinite(lng) && window.map) window.map.flyTo({ center: [lng, lat], zoom: Math.max(window.map.getZoom(), 15.5), essential: true });
+            return;
+        }
 
         if (action === "toggle") {
             pushUndoSnapshot(`Layihə görünüşü (${project.name})`);
@@ -8601,6 +8702,7 @@ function bindEvents() {
             if (now - lastListClickTime < 450 && lastListClickKey === clickKey) {
                 // 2x Sol klik: Xəritədə həmin xəttə / nöqtəyə yaxınlaş və göstər
                 lastListClickTime = 0;
+                if (item.isPmoRayon) { if (!(state.expandedRayons instanceof Set)) state.expandedRayons = new Set(); state.expandedRayons.add(`${project.id}:${item.id}`); }
                 state.visibleIds.add(project.id);
                 setProjectHiddenState(project.id, false);
                 selectSegment(project, item, true);
@@ -8609,7 +8711,14 @@ function bindEvents() {
             // 1x Sol klik: Xəritədə yaxınlaşdırmadan yalnız status pəncərəsini aç
             lastListClickKey = clickKey;
             lastListClickTime = now;
+            // v260: rayona klik — onun nöqtələri alt qovluqda açılır / bağlanır
+            if (item.isPmoRayon && Array.isArray(item.pmoRayon?.subPoints) && item.pmoRayon.subPoints.some(s => s && !s.isTemirRayon && Array.isArray(s.coords))) {
+                if (!(state.expandedRayons instanceof Set)) state.expandedRayons = new Set();
+                const k = `${project.id}:${item.id}`;
+                if (state.expandedRayons.has(k)) state.expandedRayons.delete(k); else state.expandedRayons.add(k);
+            }
             selectSegment(project, item, false);
+            renderProjects();
             return;
         } else if (action === "quickEditSeg") {
             if (!isAdmin()) return;
