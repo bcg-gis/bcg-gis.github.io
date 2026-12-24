@@ -6907,12 +6907,18 @@ function rayonPointsListHtml(subs) {
     const rows = subs.slice(0, MAX).map(sp => {
         const lat = Number(sp.coords[0]), lng = Number(sp.coords[1]);
         const coordTxt = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
-        const nm = String(sp.tsNo || sp.name || sp.address || (sp.idx ? `Nöqtə ${sp.idx}` : "Nöqtə")).trim();
-        const tip = [nm, sp.address && sp.address !== nm ? sp.address : "", sp.connType ? `Qoşulma: ${sp.connType}` : ""].filter(Boolean).join(" · ");
+        // v261: TŞ nömrəsi varsa — 1-ci sətir TŞ, 2-ci sətir ünvan; yoxdursa — ünvan əsas ad (sıra nömrəsi yazılmır)
+        const addr = String(sp.address || "").trim();
+        const rawTs = String(sp.tsNo || sp.name || "").trim();
+        const tsIsAddr = !rawTs || /^#\d+$/.test(rawTs) || (addr && (rawTs === addr || (rawTs.endsWith("…") && addr.startsWith(rawTs.slice(0, -1).trim()))));
+        const nm = tsIsAddr ? (addr || (/^#\d+$/.test(rawTs) ? "Nöqtə" : rawTs) || "Nöqtə") : rawTs;
+        const sub = (!tsIsAddr && addr && addr !== nm) ? addr : "";
+        const tip = [nm, sub, sp.connType ? `Qoşulma: ${sp.connType}` : ""].filter(Boolean).join(" · ");
         return `<div class="rp-row">
             <span class="dot" style="background:${statusTone(sp.status)}"></span>
             <button type="button" class="rp-name" data-action="flySubPt" data-lat="${lat}" data-lng="${lng}" title="${esc(tip)}">${esc(nm)}</button>
             ${sp.pole ? `<span class="rp-pole" title="Dirək növü">${esc(sp.pole)}</span>` : `<span></span>`}
+            ${sub ? `<span class="rp-addr" title="${esc(sub)}">${esc(sub)}</span>` : ""}
             <span class="rp-coord"><span>${coordTxt}</span><button type="button" class="rp-copy" data-action="copySubCoord" data-coord="${coordTxt}" title="Koordinatı kopyala"><i class="fa-regular fa-copy"></i></button></span>
         </div>`;
     }).join("");
