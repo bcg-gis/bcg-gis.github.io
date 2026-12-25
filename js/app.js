@@ -6837,7 +6837,12 @@ function renderLegend() {
           + rmItems.map(rm => `<div class="legend-row"><span class="legend-line" style="background:${rm.color}"></span><span>${esc(rm.name)}</span></div>`).join("")
         : "";
 
-    $("legend").innerHTML = STATUSES.filter(s => s !== "tehvil").map(s => `<div class="legend-row"><span class="legend-line" style="background:${STATUS_COLORS[s]}"></span>${t(`status${s}`)}</div>`).join("")
+    // v263c: yalnız Azərconnect açıqdırsa — Bitmiş · Montajı qalıb · İcrada · Gözləmədə (DİN-ə toxunmur)
+    const azcLegendOnly = focusedProj ? focusedProj.category === "azconnect" : (state.activeFolders.size === 1 && state.activeFolders.has("azconnect"));
+    const legendRows = azcLegendOnly
+        ? [["bitmis", "Bitmiş"], ["tehvil", "Montajı qalıb"], ["icrada", "İcrada"], ["layihe", "Gözləmədə"]]
+        : STATUSES.filter(s => s !== "tehvil").map(s => [s, t(`status${s}`)]);
+    $("legend").innerHTML = legendRows.map(([s, lbl]) => `<div class="legend-row"><span class="legend-line" style="background:${STATUS_COLORS[s]}"></span>${esc(lbl)}</div>`).join("")
         + rmHtml
         + pointProjectsHtml;
 }
