@@ -1702,7 +1702,7 @@ function applyPmoSnapshotProjects(list) {
         if (idx >= 0) state.projects[idx] = np;
         else { state.projects.push(np); if (!hiddenSet.has(np.id)) state.visibleIds.add(np.id); }
     });
-    if (!window.__userFolderTouched) state.activeFolders.add("project");
+    // v265: sayt açılanda bütün qovluqlar BAĞLI — istifadəçi özü yandırır (DİN avtomatik aktiv olmur)
     if (typeof window.applySavedGeomOverrides === "function") window.applySavedGeomOverrides();
     renderAll();
     return true;
@@ -1969,7 +1969,7 @@ function saveImportedProjects() {
             .filter(p => p && !delProjs.has(p.id) && !isPmoProjectObj(p))
             .map(p => ({
                 ...p,
-                items: (p.items || []).filter(r => r && !delSegs.has(`${p.id}:${r.id}`))
+                items: (p.items || []).filter(r => r && !r.azcAuto && !delSegs.has(`${p.id}:${r.id}`)) // v266: Excel-dən avtomatik xətlər yaddaşa yazılmır
             }));
         const toSave = cleanProjects.filter(p =>
             p.imported || p.isLocal || p.category === "other" || String(p.id).startsWith("imp_") || String(p.id).startsWith("proj_custom_") || String(p.id).startsWith("proj_local_") || String(p.id).startsWith("proj_mm_")
@@ -2181,7 +2181,7 @@ async function enterApp(user) {
             if (idx >= 0) state.projects[idx] = np;
             else state.projects.push(np);
         });
-        state.activeFolders.add("project");
+        // v265: DİN qovluğu avtomatik yandırılmır
         // v237: keş yoxdursa — D2 gələn kimi (≈5 san) layihələr və rayon kartları göstərilir, nöqtələr sonra dolur
         window.__pmoBootReady = true;
         if (!state.projects.some(p => isPmoProjectObj(p)) && window.__pmoPartialWb && typeof window.__applyPmoPartialWorkbook === "function") {
@@ -6841,7 +6841,7 @@ function renderLegend() {
     const azcLegendOnly = focusedProj ? focusedProj.category === "azconnect" : (state.activeFolders.size === 1 && state.activeFolders.has("azconnect"));
     const legendRows = azcLegendOnly
         ? [["bitmis", "Bitmiş"], ["tehvil", "Montajı qalıb"], ["icrada", "İcrada"], ["layihe", "Gözləmədə"]]
-        : STATUSES.filter(s => s !== "tehvil").map(s => [s, t(`status${s}`)]);
+        : STATUSES.filter(s => s !== "tehvil" && s !== "lif_goturulen").map(s => [s, t(`status${s}`)]); // v265: "Lif götürülən kabel" izahdan çıxarıldı
     $("legend").innerHTML = legendRows.map(([s, lbl]) => `<div class="legend-row"><span class="legend-line" style="background:${STATUS_COLORS[s]}"></span>${esc(lbl)}</div>`).join("")
         + rmHtml
         + pointProjectsHtml;
@@ -7693,11 +7693,15 @@ function applyAzcExcelToState() {
     if (!Array.isArray(azcExcelRows) || !azcExcelRows.length) return;
     const byKey = new Map();
     azcExcelRows.forEach(x => { let k = azcKeyFromName(x.name); if (AZC_ALIASES[k]) k = AZC_ALIASES[k]; if (k) byKey.set(k, x); });
-    (state.projects || []).forEach(p => {
-        if (!p || p.category !== "azconnect") return;
+    const azProjects = (state.projects || []).filter(p => p && p.category === "azconnect");
+    if (!azProjects.length) return;
+    // v266: əvvəlki avtomatik (Excel-dən çəkilmiş) xətləri sil — hər dəfə Excel-ə görə yenidən qurulur
+    azProjects.forEach(p => { if (Array.isArray(p.items)) p.items = p.items.filter(r => r && !r.azcAuto); });
+    const usedNames = new Set();
+    azProjects.forEach(p => {
         (p.items || []).forEach(r => {
             if (!r) return;
-            r.azGoz = true; // Azərconnect: qırmızı = "Gözləmədə"
+            r.azGoz = true; // Azərconnect: qırmızı = "Gözləmədə", göy = "Montajı qalıb"
             const k1 = azcKeyFromName(r.name), k2 = azcKeyFromParts(r.pointA, r.pointB);
             const x = byKey.get(k1) || byKey.get(k2);
             if (x) {
@@ -7708,11 +7712,65 @@ function applyAzcExcelToState() {
                 if (x.status) r.status = x.status;
                 if (x.contractor && !/^bil+i*nmir$/i.test(x.contractor.trim())) r.contractor = x.contractor;
                 r.azcExcel = x.name;
+                usedNames.add(x.name);
             } else {
                 r.status = "bitmis";
                 r.azcExcel = "";
             }
         });
+    });
+    // v266: Excel-də olub xəritədə OLMAYAN istiqamət → A–B (və aradakı) nöqtələr üzrə avtomatik magistral xətt
+    const mainProj = azProjects.slice().sort((x, y) => (y.items || []).length - (x.items || []).length)[0];
+    const newRows = azcExcelRows.filter(x => !usedNames.has(x.name));
+    const noCoord = [];
+    if (newRows.length && mainProj) {
+        // Yer adları lüğəti: mövcud Azərconnect xətlərinin uc nöqtələri ("A-B" adı → ilk/son koordinat)
+        const gaz = new Map();
+        azProjects.forEach(p => (p.items || []).forEach(r => {
+            if (!r || !Array.isArray(r.coords) || r.coords.length < 2 || !Array.isArray(r.coords[0])) return;
+            const s = String(r.name || "").replace(/\s+\d+([.,]\d+)?\s*km.*$/i, "");
+            const parts = s.split(/\s*[-–—]\s*/).map(v => v.trim()).filter(Boolean);
+            if (parts.length < 2) return;
+            const first = r.coords[0], last = r.coords[r.coords.length - 1];
+            const kA = azcNormPart(parts[0]), kB = azcNormPart(parts[parts.length - 1]);
+            if (kA && !gaz.has(kA)) gaz.set(kA, [Number(first[0]), Number(first[1])]);
+            if (kB && !gaz.has(kB)) gaz.set(kB, [Number(last[0]), Number(last[1])]);
+        }));
+        const placeCoord = nm => {
+            const k = azcNormPart(nm);
+            if (k && gaz.has(k)) return gaz.get(k);
+            if (k) for (const [gk, gv] of gaz) { if (gk.split(" ").includes(k) || k.split(" ").includes(gk)) return gv; }
+            const clean = String(nm || "").replace(/\b(?:E?ATS|qutu|giriş)\b/gi, " ").replace(/\s+/g, " ").trim();
+            const c = typeof window.findKnownAzRayonCoord === "function" ? window.findKnownAzRayonCoord(clean) : null;
+            return Array.isArray(c) ? [Number(c[0]), Number(c[1])] : null;
+        };
+        const hav = (a, b) => { const R = 6371, d2r = Math.PI / 180, dLa = (b[0] - a[0]) * d2r, dLo = (b[1] - a[1]) * d2r; const h = Math.sin(dLa / 2) ** 2 + Math.cos(a[0] * d2r) * Math.cos(b[0] * d2r) * Math.sin(dLo / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
+        newRows.forEach((x, i) => {
+            const parts = String(x.name || "").split(/\s*(?:->|→|>|[-–—,;\/])\s*/).map(v => v.trim()).filter(Boolean);
+            const chain = [];
+            parts.forEach(nm => { const c = placeCoord(nm); if (c && !chain.some(q => Math.abs(q[0] - c[0]) < 1e-6 && Math.abs(q[1] - c[1]) < 1e-6)) chain.push(c); });
+            if (parts.length < 2 || chain.length < 2) { noCoord.push(x.name); return; }
+            const straightKm = chain.slice(1).reduce((s, c, j) => s + hav(chain[j], c), 0);
+            const totalKm = x.planM > 0 ? Math.round(x.planM) / 1000 : Math.round(straightKm * 10) / 10;
+            const doneKm = x.planM > 0 ? Math.round(Math.min(x.doneM, x.planM)) / 1000 : (x.status === "bitmis" || x.status === "tehvil" ? totalKm : 0);
+            mainProj.items.push({
+                id: `azc_xls_${azcKeyFromName(x.name).replace(/[^a-z0-9əğıöüçş]+/gi, "_") || i}`,
+                code: "XLS",
+                name: x.name,
+                pointA: parts[0], pointB: parts[parts.length - 1],
+                status: x.status || "icrada",
+                totalKm, doneKm,
+                contractor: (x.contractor && !/^bil+i*nmir$/i.test(x.contractor.trim())) ? x.contractor : "",
+                fiber: "FO", fiberCount: "FO",
+                isMagistral: true, azcAuto: true, azGoz: true, azcExcel: x.name,
+                waypoints: chain.length >= 3 ? chain.map((c, wi) => ({ name: parts[wi] || "", coord: c })) : undefined,
+                coords: chain
+            });
+        });
+        if (state.visibleIds && mainProj.id) state.visibleIds.add(mainProj.id);
+    }
+    window.__azcNoCoord = noCoord; // diaqnostika: koordinatı tapılmayan istiqamətlər
+    azProjects.forEach(p => {
         const its = (p.items || []).filter(Boolean);
         if (its.length) p.status = its.some(r => r.status === "icrada") ? "icrada" : (its.some(r => r.status === "layihe") ? "layihe" : (its.some(r => r.status === "tehvil") ? "tehvil" : "bitmis"));
     });
@@ -14706,7 +14764,7 @@ document.addEventListener("DOMContentLoaded", init);
                 addedCount++;
             }
         });
-        if (!window.__userFolderTouched) state.activeFolders.add("project"); // v255: istifadəçi qovluğu söndürübsə PMO yenilənməsi onu yenidən YANDIRMIR
+        // v265: PMO yenilənməsi heç bir qovluğu avtomatik YANDIRMIR (sayt açılanda hamısı bağlı)
         if (typeof window.applySavedGeomOverrides === "function") window.applySavedGeomOverrides();
         if (!isPartial && typeof window.savePmoLiveCache === "function") {
             window.savePmoLiveCache(state.projects.filter(p => p && p.isPmo));
