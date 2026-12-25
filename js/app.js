@@ -5590,7 +5590,7 @@ function drawRoutes() {
         if (project.category === "nim") {
             const [lat, lng] = coords[0];
             const cleanName = String(r.name || "").trim();
-            const stText = t(`status${r.status}`);
+            const stText = azcStatusText(r, t(`status${r.status}`));
             const label = `${cleanName}\n${stText}`;
             const tip = `<b>${shape.symbol} 🚦 ${esc(r.name)}</b><small>Layihə: <b>${esc(project.name)}</b><br>Status: <b style="color:${color}">${esc(stText)}</b>${cExtra ? `<br>${cExtra}` : ""}</small>`;
             const nimStKey = (r.status === "bitmis" || r.status === "tehvil") ? "bitmis" : (r.status === "icrada" ? "icrada" : "layihe");
@@ -5902,7 +5902,7 @@ function drawRoutes() {
                 ? ensureLineTextBadgeImage(lineDisplayName)
                 : (foLabel ? ensureFoBadgeImage(foLabel) : null);
             const { nameA, nameB } = resolveLineEndNames(r, project);
-            const stText = t(`status${r.status}`);
+            const stText = azcStatusText(r, t(`status${r.status}`));
             const foTipPart = foLabel ? `🔌 <b>${esc(foLabel)}</b> · ` : "";
             const routePart = (nameA || nameB) ? `<br>📍 <b>${esc(nameA || "—")}</b> ➔ 📍 <b>${esc(nameB || "—")}</b>` : "";
             // Mouse xəttə yaxınlaşanda (hover):
@@ -6893,7 +6893,15 @@ function renderChips() {
     const items = poolProjects.flatMap(p => p.items);
     // v262: göy (Təhvil) düyməsi çıxarıldı; boz düymə = 15.x layihələri (Layihəsiz / Təmir / İnventarizasiya...) + lif götürülən kabel
     const count = key => showDashes ? "-" : (key === "all" ? items.length : items.filter(r => r.status === key || (key === "neutral" && r.status === "lif_goturulen")).length);
-    const chips = [{ key: "all", label: t("filterAll") },
+    // v263b: yalnız Azərconnect açıqdırsa — 4 status: Bitmiş (yaşıl) · Montajı qalıb (göy) · İcrada (narıncı) · Gözləmədə (qırmızı); boz yoxdur
+    const azcOnly = poolProjects.length > 0 && poolProjects.every(p => p.category === "azconnect");
+    const chips = azcOnly
+        ? [{ key: "all", label: t("filterAll") },
+            { key: "bitmis", label: "Bitmiş", color: STATUS_COLORS.bitmis },
+            { key: "tehvil", label: "Montajı qalıb", color: STATUS_COLORS.tehvil },
+            { key: "icrada", label: "İcrada", color: STATUS_COLORS.icrada },
+            { key: "layihe", label: "Gözləmədə", color: STATUS_COLORS.layihe }]
+        : [{ key: "all", label: t("filterAll") },
         ...["bitmis", "icrada", "layihe"].map(s => ({ key: s, label: t(`status${s}`), color: STATUS_COLORS[s] })),
         { key: "neutral", label: "15 — Layihəsiz / Təmir / Digər (icra rəngi yoxdur)", color: PMO_NEUTRAL_TONE }];
     const hasFilter = hasActiveStatusFilter();
@@ -7196,7 +7204,7 @@ function renderProjects() {
                                 : (r.isMagistral
                                     ? `${r.fiber || "FO"} · ${(r.doneM || 0).toLocaleString("az-AZ")}/${(r.planM || 0).toLocaleString("az-AZ")} m`
                                     : (isNim
-                                        ? t(`status${r.status}`)
+                                        ? azcStatusText(r, t(`status${r.status}`))
                                         : (isPoints
                                             ? `${formatPointAntLabel(r.antennas, ptType)} - ${rPlanM} / ${rDoneM} m${cBrief}`
                                             : (isLifSeg
@@ -7469,7 +7477,7 @@ function renderDetail() {
                 <small>${esc(r.id)} · ${esc(project.name)}</small>
                 <h2>${esc(displayName)}</h2>
                 <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-                    <span class="pill" style="--tone:${tone}"><span class="dot" style="background:${tone}"></span>${t(`status${r.status}`)}</span>
+                    <span class="pill" style="--tone:${tone}"><span class="dot" style="background:${tone}"></span>${azcStatusText(r, t(`status${r.status}`))}</span>
                     ${foText ? `<span class="pill" style="--tone:#0EA5E9;background:rgba(14,165,233,0.16);color:#38BDF8;border:1px solid rgba(56,189,248,0.45)">🔌 ${esc(foText)}</span>` : ""}
                 </div>
             </div>
@@ -7551,7 +7559,7 @@ function renderTable() {
             <td class="num">${project.category === "nim" ? esc(NIM_CTRL_LABELS[normalizeNimSpec(r).controller] || "Yoxdur") : `${formatKm(tDoneKm)} km`}</td>
             <td class="num">${project.category === "nim" ? "—" : `${formatKm(Math.max(0, tPlanKm - tDoneKm))} km`}</td>
             <td>${esc(nimAssets)}</td>
-            <td><span class="pill" style="--tone:${statusTone(r.status)}">${t(`status${r.status}`)}</span></td>
+            <td><span class="pill" style="--tone:${statusTone(r.status)}">${azcStatusText(r, t(`status${r.status}`))}</span></td>
         </tr>`;
     }).join("");
 
@@ -7591,7 +7599,138 @@ function renderMaterials() {
     `).join("") + (isAdmin() ? `<tr class="row-add"><td colspan="5"><button class="link" data-edit-material="">+ ${t("addMaterial")}</button></td></tr>` : "");
 }
 
+// ===================== v263: Azərconnect — Excel (Google Drive) canlı sinxronizasiya =====================
+// Qayda (Turan bəy, 25.12.2026): xəritədəki xətlər (həndəsə) olduğu kimi qalır; Excel ƏSASDIR.
+//  • Excel-də olan xətt → plan km, çəkilən km, status, podratçı Excel-dən.
+//  • Excel-də olmayan Azərconnect xətti → "Bitmiş".
+//  • Statuslar 3 növ: Bitmiş (yaşıl), İcrada (sarı), Gözləmədə (qırmızı; daxili kod "layihe").
+const AZC_SHEET_KEY = "1R3z7cPGVfcv4dmEo-MNMsvj4ti9LsKyV";
+const AZC_ALIASES = { "dəhlizi zəngəzur|ordubad": "kotam|ordubad", "ağdam|fizuli": "ağdam|fizuli təzə yol" }; // Excel adı → xəritədəki xəttin adı
+let azcExcelRows = null, azcExcelAt = 0, azcExcelBusy = false;
+function azcNormPart(s) {
+    return String(s || "").toLocaleLowerCase("az-AZ")
+        .replace(/\(.*?\)/g, " ")
+        .replace(/\b(?:ncv|nvc)\s*\d+\b/g, " ")
+        .replace(/[\d.,/]+\s*km\b/g, " ")
+        .replace(/[^a-zəğıöüçşi\s]/gi, " ")
+        .split(/\s+/).filter(w => w && !["ats", "eats", "ata", "cite", "qutu", "giriş"].includes(w)).sort().join(" ");
+}
+function azcKeyFromParts(a, b) {
+    const x = azcNormPart(a), y = azcNormPart(b);
+    if (!x || !y) return "";
+    return [x, y].sort().join("|");
+}
+function azcKeyFromName(name) {
+    const s = String(name || "");
+    const i = s.search(/\s*[-–—]\s*/);
+    if (i < 0) return "";
+    const m = s.slice(i).match(/^\s*[-–—]\s*/);
+    return azcKeyFromParts(s.slice(0, i), s.slice(i + m[0].length));
+}
+function azcStatusFromExcel(v) {
+    const s = String(v || "").toLocaleLowerCase("az-AZ");
+    if (/bitmi|tamam|hazır/.test(s)) return "bitmis";
+    if (/montaj/.test(s)) return "tehvil"; // v263b: Montajı qalıb (göy)
+    if (/gözlə|gozle|layih|başlan/.test(s)) return "layihe"; // Gözləmədə (qırmızı)
+    if (/icra/.test(s)) return "icrada";
+    return "";
+}
+function azcCsv2D(text) {
+    const rows = []; let row = [], cell = "", q = false;
+    for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        if (q) { if (ch === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += ch; }
+        else if (ch === '"') q = true;
+        else if (ch === ",") { row.push(cell); cell = ""; }
+        else if (ch === "\n" || ch === "\r") { if (ch === "\r" && text[i + 1] === "\n") i++; row.push(cell); rows.push(row); row = []; cell = ""; }
+        else cell += ch;
+    }
+    row.push(cell); rows.push(row); return rows;
+}
+function parseAzcExcelCsv(text) {
+    const rows = azcCsv2D(String(text || "")).map(r => r.map(c => String(c ?? "").trim()));
+    const h = rows.findIndex(r => /^s\/s$/i.test(r[0]) || r.some(c => /^istiqamət$/i.test(c)));
+    if (h < 0) return [];
+    const hdr = rows[h].map(c => c.toLocaleLowerCase("az-AZ"));
+    const col = re => hdr.findIndex(c => re.test(c));
+    const cName = col(/istiqamət/), cPlan = col(/ümumi|məsafə/), cDone = col(/çəkilən/), cSt = col(/status/), cCtr = col(/podrat/);
+    const num = v => { const n = Number(String(v || "").replace(/\s/g, "").replace(",", ".")); return Number.isFinite(n) ? n : 0; };
+    return rows.slice(h + 1).filter(r => (r[cName] || "").trim()).map(r => ({
+        name: r[cName], planM: num(r[cPlan]), doneM: num(r[cDone]),
+        status: azcStatusFromExcel(r[cSt]), statusText: r[cSt] || "", contractor: r[cCtr] || ""
+    }));
+}
+async function fetchAzcExcel() {
+    if (azcExcelBusy) return null;
+    azcExcelBusy = true;
+    try {
+        const urls = [
+            `https://docs.google.com/spreadsheets/d/${AZC_SHEET_KEY}/export?format=csv&_t=${Date.now()}`,
+            `https://docs.google.com/spreadsheets/d/${AZC_SHEET_KEY}/gviz/tq?tqx=out:csv&headers=0&_t=${Date.now()}`
+        ];
+        for (const u of urls) {
+            try {
+                const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 30000);
+                const r = await fetch(u, { cache: "no-store", credentials: "omit", signal: ctl.signal });
+                clearTimeout(tm);
+                if (!r.ok) continue;
+                const txt = await r.text();
+                if (!txt || /<html|<!DOCTYPE/i.test(txt.slice(0, 200))) continue;
+                const rows = parseAzcExcelCsv(txt);
+                if (rows.length) { azcExcelRows = rows; azcExcelAt = Date.now(); try { writeStore("bcg.azc.excel.v1", { at: azcExcelAt, rows }); } catch {} return rows; }
+            } catch (_) {}
+        }
+        return null;
+    } finally { azcExcelBusy = false; }
+}
+// Excel məlumatını xəritədəki Azərconnect xətlərinə tətbiq edir (idempotent; həndəsəyə toxunmur)
+function applyAzcExcelToState() {
+    if (!Array.isArray(azcExcelRows) || !azcExcelRows.length) return;
+    const byKey = new Map();
+    azcExcelRows.forEach(x => { let k = azcKeyFromName(x.name); if (AZC_ALIASES[k]) k = AZC_ALIASES[k]; if (k) byKey.set(k, x); });
+    (state.projects || []).forEach(p => {
+        if (!p || p.category !== "azconnect") return;
+        (p.items || []).forEach(r => {
+            if (!r) return;
+            r.azGoz = true; // Azərconnect: qırmızı = "Gözləmədə"
+            const k1 = azcKeyFromName(r.name), k2 = azcKeyFromParts(r.pointA, r.pointB);
+            const x = byKey.get(k1) || byKey.get(k2);
+            if (x) {
+                if (x.planM > 0) {
+                    r.totalKm = Math.round(x.planM) / 1000;
+                    r.doneKm = Math.round(Math.min(x.doneM, x.planM)) / 1000;
+                }
+                if (x.status) r.status = x.status;
+                if (x.contractor && !/^bil+i*nmir$/i.test(x.contractor.trim())) r.contractor = x.contractor;
+                r.azcExcel = x.name;
+            } else {
+                r.status = "bitmis";
+                r.azcExcel = "";
+            }
+        });
+        const its = (p.items || []).filter(Boolean);
+        if (its.length) p.status = its.some(r => r.status === "icrada") ? "icrada" : (its.some(r => r.status === "layihe") ? "layihe" : (its.some(r => r.status === "tehvil") ? "tehvil" : "bitmis"));
+    });
+}
+function azcStatusText(r, fallback) {
+    if (r && r.azGoz && r.status === "layihe") return "Gözləmədə";
+    if (r && r.azGoz && r.status === "tehvil") return "Montajı qalıb";
+    return fallback;
+}
+window.applyAzcExcelToState = applyAzcExcelToState;
+(function azcExcelBoot() {
+    try { const c = readStore("bcg.azc.excel.v1", null); if (c && Array.isArray(c.rows) && c.rows.length) { azcExcelRows = c.rows; azcExcelAt = c.at || 0; } } catch {}
+    const tick = async () => {
+        if (document.hidden) return;
+        const rows = await fetchAzcExcel();
+        if (rows && Array.isArray(state.projects) && state.projects.length) renderAll();
+    };
+    setTimeout(tick, 4000);
+    setInterval(tick, 90000);
+})();
+
 function renderAll() {
+    applyAzcExcelToState(); // v263
     // v230: 100% bitmiş PMO layihələri Status-dan çıxarılır (hər hansı yoldan — canlı/keş/ehtiyat — gəlsə də)
     if (Array.isArray(state.projects) && state.projects.some(isCompletedPmoProject)) {
         state.projects = state.projects.filter(p => !isCompletedPmoProject(p));
@@ -10682,7 +10821,7 @@ document.addEventListener("DOMContentLoaded", init);
                                         </strong>
                                         <div style="display:flex;align-items:center;gap:6px;flex:none">
                                             <span class="nim-pct-badge" style="color:${rTone}">${np.pct}%</span>
-                                            <span class="pill" style="--tone:${rTone}">${t(`status${r.status}`)}</span>
+                                            <span class="pill" style="--tone:${rTone}">${azcStatusText(r, t(`status${r.status}`))}</span>
                                         </div>
                                     </div>
                                     <div class="progress" style="margin:2px 0 4px"><span style="width:${np.pct}%;background:${rTone}"></span></div>
@@ -10690,9 +10829,9 @@ document.addEventListener("DOMContentLoaded", init);
                                         <span class="muted">Nöqtə statusu:</span>
                                         ${isAdmin() ? `
                                         <select class="input" data-nim-status-select="${esc(proj.id)}:${esc(r.id)}">
-                                            ${["bitmis", "icrada", "layihe"].map(s => `<option value="${s}" ${(r.status === s || (s === "bitmis" && r.status === "tehvil")) ? "selected" : ""}>${t(`status${s}`)}</option>`).join("")}
+                                            ${(r.azGoz ? ["bitmis", "tehvil", "icrada", "layihe"] : ["bitmis", "icrada", "layihe"]).map(s => `<option value="${s}" ${(r.status === s || (!r.azGoz && s === "bitmis" && r.status === "tehvil")) ? "selected" : ""}>${r.azGoz ? azcStatusText({ azGoz: true, status: s }, t(`status${s}`)) : t(`status${s}`)}</option>`).join("")}
                                         </select>
-                                        ` : `<b style="font-size:11.5px;color:${rTone}">${t(`status${r.status}`)}</b>`}
+                                        ` : `<b style="font-size:11.5px;color:${rTone}">${azcStatusText(r, t(`status${r.status}`))}</b>`}
                                     </div>
                                     <div class="info-exec-row">
                                         <span class="muted">İcraçı:</span>
@@ -11104,7 +11243,7 @@ document.addEventListener("DOMContentLoaded", init);
                                             ${esc(cleanName)}
                                             ${rPtBadge}
                                         </strong>
-                                        <span class="pill" style="--tone:${rTone}">${t(`status${r.status}`)}</span>
+                                        <span class="pill" style="--tone:${rTone}">${azcStatusText(r, t(`status${r.status}`))}</span>
                                     </div>
                                     <div style="color:var(--ink-2);font-size:11px">
                                         📡 <b style="color:var(--ink)">${esc(formatPointAntLabel(r.antennas, rPtType))} - ${rVerilenM} / ${rCekilenM} m</b> <span style="color:${rTone};font-weight:700">(${rPct}%)</span> · Qalıb: <b>${rLeftM} m</b>
@@ -11167,7 +11306,7 @@ document.addEventListener("DOMContentLoaded", init);
                                         <b>${esc(lineDisplayName)}</b>
                                         <div style="display:flex;align-items:center;gap:5px">
                                             ${foLabel ? `<span class="pill" style="--tone:#0EA5E9;background:rgba(14,165,233,0.16);color:#38BDF8;border:1px solid rgba(56,189,248,0.45)">🔌 ${esc(foLabel)}</span>` : ""}
-                                            <span class="pill" style="--tone:${rTone}">${t(`status${r.status}`)}</span>
+                                            <span class="pill" style="--tone:${rTone}">${azcStatusText(r, t(`status${r.status}`))}</span>
                                         </div>
                                     </div>
                                     <div style="font-size:11.5px;color:var(--ink-2);display:flex;align-items:center;gap:6px;flex-wrap:wrap">
