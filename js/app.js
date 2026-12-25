@@ -7724,10 +7724,15 @@ function applyAzcExcelToState() {
     const usedNames = new Set();
     // v268: 1) ad üzrə uyğunlaşdırma (xəritədəki İLKİN adla), 2) tapılmasa — Excel sətir nömrəsi (S/s) → xətt kodu
     const allItems = [];
-    azProjects.forEach(p => (p.items || []).forEach(r => { if (r) { if (!r.azcOrigName) r.azcOrigName = r.name; allItems.push(r); } }));
+    azProjects.forEach(p => (p.items || []).forEach(r => {
+        if (!r) return;
+        if (!r.azcOrigName) r.azcOrigName = r.name;
+        if (r.azcOrigA === undefined) { r.azcOrigA = r.pointA || ""; r.azcOrigB = r.pointB || ""; } // v269: ilkin A/B nöqtə adları
+        allItems.push(r);
+    }));
     const byItem = new Map(), takenRows = new Set();
     allItems.forEach(r => {
-        const x = byKey.get(azcKeyFromName(r.azcOrigName)) || byKey.get(azcKeyFromParts(r.pointA, r.pointB));
+        const x = byKey.get(azcKeyFromName(r.azcOrigName)) || byKey.get(azcKeyFromParts(r.azcOrigA, r.azcOrigB));
         if (x && !takenRows.has(x)) { byItem.set(r, x); takenRows.add(x); }
     });
     const byCode = new Map(allItems.filter(r => r.code).map(r => [String(r.code).trim().toUpperCase(), r]));
@@ -7744,6 +7749,17 @@ function applyAzcExcelToState() {
             const x = byItem.get(r);
             if (x) {
                 r.name = x.name; // v268: xəritədə Excel-dəki ad (məs. "Ağalı OPŞ-Mincivan OPŞ")
+                // v269: xəttin uc nöqtə adları da Excel-dən (məs. "Füzuli OPŞ" → "Qarakol OPŞ"); istiqamət xəttin həndəsəsinə görə saxlanır
+                const xp = String(x.name || "").split(/\s*[-–—]\s*/).map(v => v.trim()).filter(Boolean);
+                if (xp.length >= 2) {
+                    let eA = xp[0], eB = xp[xp.length - 1];
+                    const oA = azcNormPart(r.azcOrigA || String(r.azcOrigName || "").split(/\s*[-–—]\s*/)[0]);
+                    const oB = azcNormPart(r.azcOrigB || String(r.azcOrigName || "").split(/\s*[-–—]\s*/).slice(-1)[0]);
+                    const nA = azcNormPart(eA), nB = azcNormPart(eB);
+                    const sameWord = (a, b) => a && b && (a === b || a.split(" ").some(w => b.split(" ").includes(w)));
+                    if ((sameWord(oA, nB) && !sameWord(oA, nA)) || (sameWord(oB, nA) && !sameWord(oB, nB))) { const tmp = eA; eA = eB; eB = tmp; }
+                    r.pointA = eA; r.pointB = eB;
+                }
                 if (x.planM > 0) {
                     r.totalKm = Math.round(x.planM) / 1000;
                     r.doneKm = Math.round(Math.min(x.doneM, x.planM)) / 1000;
@@ -7756,6 +7772,7 @@ function applyAzcExcelToState() {
                 r.status = "bitmis";
                 r.azcExcel = "";
                 r.name = r.azcOrigName || r.name;
+                if (r.azcOrigA !== undefined) { r.pointA = r.azcOrigA; r.pointB = r.azcOrigB; }
             }
         });
     });
