@@ -7610,7 +7610,10 @@ function renderMaterials() {
 //  • Excel-də olmayan Azərconnect xətti → "Bitmiş".
 //  • Statuslar 3 növ: Bitmiş (yaşıl), İcrada (sarı), Gözləmədə (qırmızı; daxili kod "layihe").
 const AZC_SHEET_KEY = "1R3z7cPGVfcv4dmEo-MNMsvj4ti9LsKyV";
-const AZC_ALIASES = { "dəhlizi zəngəzur|ordubad": "kotam|ordubad", "ağdam|fizuli": "ağdam|fizuli təzə yol" }; // Excel adı → xəritədəki xəttin adı
+const AZC_ALIASES = { "dəhlizi zəngəzur|ordubad": "kotam|ordubad", "ağdam|füzuli": "ağdam|füzuli təzə yol" };
+// v268: Excel sətri (S/s nömrəsi) → xəritədəki xətt kodu. Excel-də AD DƏYİŞSƏ də sətir öz xəttinə bağlı qalır, xəritədə ad yenilənir.
+const AZC_ROW_LINK = { 1: "IMP-20", 2: "IMP-09", 3: "IMP-60", 4: "IMP-64", 5: "IMP-01", 6: "IMP-02", 7: "IMP-04", 8: "IMP-05", 9: "IMP-06", 10: "IMP-03", 11: "IMP-40", 12: "IMP-37",
+    13: "IMP-17", 14: "IMP-36", 15: "IMP-38", 16: "IMP-42", 17: "IMP-43", 18: "IMP-44", 19: "IMP-45", 20: "IMP-46", 21: "IMP-47", 22: "IMP-48", 23: "IMP-52", 24: "IMP-51" }; // Excel adı → xəritədəki xəttin adı
 let azcExcelRows = null, azcExcelAt = 0, azcExcelBusy = false;
 function azcNormPart(s) {
     return String(s || "").toLocaleLowerCase("az-AZ")
@@ -7618,7 +7621,8 @@ function azcNormPart(s) {
         .replace(/\b(?:ncv|nvc)\s*\d+\b/g, " ")
         .replace(/[\d.,/]+\s*km\b/g, " ")
         .replace(/[^a-zəğıöüçşi\s]/gi, " ")
-        .split(/\s+/).filter(w => w && !["ats", "eats", "ata", "cite", "qutu", "giriş"].includes(w)).sort().join(" ");
+        .split(/\s+/).map(w => w === "fizuli" ? "füzuli" : w)
+        .filter(w => w && !["ats", "eats", "ata", "cite", "qutu", "giriş", "opş", "ops", "rpş", "rps"].includes(w)).sort().join(" ");
 }
 function azcKeyFromParts(a, b) {
     const x = azcNormPart(a), y = azcNormPart(b);
@@ -7660,8 +7664,10 @@ function parseAzcExcelCsv(text) {
     const col = re => hdr.findIndex(c => re.test(c));
     const cName = col(/istiqamət/), cPlan = col(/ümumi|məsafə/), cDone = col(/çəkilən/), cSt = col(/status/), cCtr = col(/podrat/);
     const num = v => { const n = Number(String(v || "").replace(/\s/g, "").replace(",", ".")); return Number.isFinite(n) ? n : 0; };
+    const cSn = hdr.findIndex(c => /^s\/s$/.test(c));
     return rows.slice(h + 1).filter(r => (r[cName] || "").trim()).map(r => ({
-        name: r[cName], planM: num(r[cPlan]), doneM: num(r[cDone]),
+        sn: parseInt(String(r[cSn >= 0 ? cSn : 0] || "").replace(/\D/g, ""), 10) || 0,
+        name: String(r[cName]).replace(/\s+/g, " ").trim(), planM: num(r[cPlan]), doneM: num(r[cDone]),
         status: azcStatusFromExcel(r[cSt]), statusText: r[cSt] || "", contractor: r[cCtr] || ""
     }));
 }
@@ -7669,9 +7675,10 @@ function parseAzcExcelCsv(text) {
 function azcNotifyChanges(prevRows, rows) {
     if (!Array.isArray(prevRows) || !prevRows.length || typeof window.pushPmoNotif !== "function") return; // ilk yükləmədə bildiriş yağdırma
     const prev = new Map(prevRows.map(x => [azcKeyFromName(x.name) || x.name, x]));
+    const prevSn = new Map(prevRows.filter(x => x.sn).map(x => [x.sn, x])); // v268: ad dəyişsə də sətir nömrəsi ilə tanınır
     const stTxt = s => azcStatusText({ azGoz: true, status: s }, s === "bitmis" ? "Bitmiş" : (s === "icrada" ? "İcrada" : s));
     rows.forEach(x => {
-        const k = azcKeyFromName(x.name) || x.name, o = prev.get(k);
+        const k = azcKeyFromName(x.name) || x.name, o = prev.get(k) || (x.sn ? prevSn.get(x.sn) : null);
         if (!o) {
             window.pushPmoNotif({ type: "new_project", folder: "azconnect", title: "🌐 Azərconnect — yeni istiqamət", detail: `${x.name} · ${stTxt(x.status)}${x.planM ? ` · ${(x.planM / 1000).toFixed(1)} km` : ""}`, dedupeKey: `azc_new_${k}` });
         } else if (o.status !== x.status) {
@@ -7715,13 +7722,28 @@ function applyAzcExcelToState() {
     // v266: əvvəlki avtomatik (Excel-dən çəkilmiş) xətləri sil — hər dəfə Excel-ə görə yenidən qurulur
     azProjects.forEach(p => { if (Array.isArray(p.items)) p.items = p.items.filter(r => r && !r.azcAuto); });
     const usedNames = new Set();
+    // v268: 1) ad üzrə uyğunlaşdırma (xəritədəki İLKİN adla), 2) tapılmasa — Excel sətir nömrəsi (S/s) → xətt kodu
+    const allItems = [];
+    azProjects.forEach(p => (p.items || []).forEach(r => { if (r) { if (!r.azcOrigName) r.azcOrigName = r.name; allItems.push(r); } }));
+    const byItem = new Map(), takenRows = new Set();
+    allItems.forEach(r => {
+        const x = byKey.get(azcKeyFromName(r.azcOrigName)) || byKey.get(azcKeyFromParts(r.pointA, r.pointB));
+        if (x && !takenRows.has(x)) { byItem.set(r, x); takenRows.add(x); }
+    });
+    const byCode = new Map(allItems.filter(r => r.code).map(r => [String(r.code).trim().toUpperCase(), r]));
+    azcExcelRows.forEach(x => {
+        if (takenRows.has(x)) return;
+        const code = AZC_ROW_LINK[x.sn];
+        const r = code ? byCode.get(code) : null;
+        if (r && !byItem.has(r)) { byItem.set(r, x); takenRows.add(x); }
+    });
     azProjects.forEach(p => {
         (p.items || []).forEach(r => {
             if (!r) return;
             r.azGoz = true; // Azərconnect: qırmızı = "Gözləmədə", göy = "Montajı qalıb"
-            const k1 = azcKeyFromName(r.name), k2 = azcKeyFromParts(r.pointA, r.pointB);
-            const x = byKey.get(k1) || byKey.get(k2);
+            const x = byItem.get(r);
             if (x) {
+                r.name = x.name; // v268: xəritədə Excel-dəki ad (məs. "Ağalı OPŞ-Mincivan OPŞ")
                 if (x.planM > 0) {
                     r.totalKm = Math.round(x.planM) / 1000;
                     r.doneKm = Math.round(Math.min(x.doneM, x.planM)) / 1000;
@@ -7733,6 +7755,7 @@ function applyAzcExcelToState() {
             } else {
                 r.status = "bitmis";
                 r.azcExcel = "";
+                r.name = r.azcOrigName || r.name;
             }
         });
     });
@@ -7745,7 +7768,7 @@ function applyAzcExcelToState() {
         const gaz = new Map();
         azProjects.forEach(p => (p.items || []).forEach(r => {
             if (!r || !Array.isArray(r.coords) || r.coords.length < 2 || !Array.isArray(r.coords[0])) return;
-            const s = String(r.name || "").replace(/\s+\d+([.,]\d+)?\s*km.*$/i, "");
+            const s = String(r.azcOrigName || r.name || "").replace(/\s+\d+([.,]\d+)?\s*km.*$/i, "");
             const parts = s.split(/\s*[-–—]\s*/).map(v => v.trim()).filter(Boolean);
             if (parts.length < 2) return;
             const first = r.coords[0], last = r.coords[r.coords.length - 1];
