@@ -7665,6 +7665,22 @@ function parseAzcExcelCsv(text) {
         status: azcStatusFromExcel(r[cSt]), statusText: r[cSt] || "", contractor: r[cCtr] || ""
     }));
 }
+// v267: Azərconnect bildirişləri (yalnız Azərconnect qovluğu açıq olanda görünür)
+function azcNotifyChanges(prevRows, rows) {
+    if (!Array.isArray(prevRows) || !prevRows.length || typeof window.pushPmoNotif !== "function") return; // ilk yükləmədə bildiriş yağdırma
+    const prev = new Map(prevRows.map(x => [azcKeyFromName(x.name) || x.name, x]));
+    const stTxt = s => azcStatusText({ azGoz: true, status: s }, s === "bitmis" ? "Bitmiş" : (s === "icrada" ? "İcrada" : s));
+    rows.forEach(x => {
+        const k = azcKeyFromName(x.name) || x.name, o = prev.get(k);
+        if (!o) {
+            window.pushPmoNotif({ type: "new_project", folder: "azconnect", title: "🌐 Azərconnect — yeni istiqamət", detail: `${x.name} · ${stTxt(x.status)}${x.planM ? ` · ${(x.planM / 1000).toFixed(1)} km` : ""}`, dedupeKey: `azc_new_${k}` });
+        } else if (o.status !== x.status) {
+            window.pushPmoNotif({ type: x.status === "bitmis" ? "completed" : "new_project", folder: "azconnect", title: x.status === "bitmis" ? "🌐 Azərconnect — xətt bitdi" : "🌐 Azərconnect — status dəyişdi", detail: `${x.name}: ${stTxt(o.status)} → ${stTxt(x.status)}`, dedupeKey: `azc_st_${k}_${x.status}_${Date.now() / 3600000 | 0}` });
+        } else if (x.doneM > o.doneM && x.planM > 0 && x.doneM >= x.planM && o.doneM < o.planM) {
+            window.pushPmoNotif({ type: "completed", folder: "azconnect", title: "🌐 Azərconnect — kabel 100% çəkildi", detail: `${x.name}: ${(x.doneM / 1000).toFixed(1)} / ${(x.planM / 1000).toFixed(1)} km`, dedupeKey: `azc_full_${k}` });
+        }
+    });
+}
 async function fetchAzcExcel() {
     if (azcExcelBusy) return null;
     azcExcelBusy = true;
@@ -7682,6 +7698,7 @@ async function fetchAzcExcel() {
                 const txt = await r.text();
                 if (!txt || /<html|<!DOCTYPE/i.test(txt.slice(0, 200))) continue;
                 const rows = parseAzcExcelCsv(txt);
+                if (rows.length) { try { azcNotifyChanges(azcExcelRows, rows); } catch (_) {} }
                 if (rows.length) { azcExcelRows = rows; azcExcelAt = Date.now(); try { writeStore("bcg.azc.excel.v1", { at: azcExcelAt, rows }); } catch {} return rows; }
             } catch (_) {}
         }
@@ -7794,6 +7811,7 @@ window.applyAzcExcelToState = applyAzcExcelToState;
 
 function renderAll() {
     applyAzcExcelToState(); // v263
+    try { if (typeof window.renderPmoNotifsUI === "function") window.renderPmoNotifsUI(); } catch (_) {} // v267: bildirişlər aktiv qovluğa görə
     // v230: 100% bitmiş PMO layihələri Status-dan çıxarılır (hər hansı yoldan — canlı/keş/ehtiyat — gəlsə də)
     if (Array.isArray(state.projects) && state.projects.some(isCompletedPmoProject)) {
         state.projects = state.projects.filter(p => !isCompletedPmoProject(p));
@@ -13092,8 +13110,16 @@ document.addEventListener("DOMContentLoaded", init);
         writeStore(PMO_NOTIFS_KEY, (list || []).slice(0, 150));
     }
 
+    // v267: Hər bildiriş öz QOVLUĞUNA aiddir (DİN / NİİM / Azərconnect / Digər) — yalnız aktiv qovluqların bildirişləri görünür
+    function pmoNotifFolder(n) {
+        if (n && n.folder) return n.folder;
+        const proj = n && n.projectId ? (state.projects || []).find(p => p.id === n.projectId) : null;
+        return (proj && proj.category) || "project"; // köhnə PMO bildirişləri = DİN Layihələri
+    }
+    function pmoNotifVisible(n) { return state.activeFolders && state.activeFolders.has(pmoNotifFolder(n)); }
+    window.pmoNotifFolder = pmoNotifFolder;
     function renderPmoNotifsUI() {
-        const list = loadPmoNotifs();
+        const list = loadPmoNotifs().filter(pmoNotifVisible);
         const unreadCount = list.filter(n => n.unread).length;
         const badge = $("pmoNotifCount");
         const notifBtn = $("pmoNotifBtn");
@@ -13124,8 +13150,11 @@ document.addEventListener("DOMContentLoaded", init);
         }
         const box = $("pmoNotifList");
         if (!box) return;
+        if (!$("pmoNotifModal")?.open && box.dataset.rendered) return; // v267: pəncərə bağlıdırsa siyahını hər renderAll-da yenidən çəkmə
+        box.dataset.rendered = "1";
         const filtered = pmoNotifFilter === "all" ? list : list.filter(n => n.type === pmoNotifFilter);
         if (filtered.length === 0) {
+            if (!state.activeFolders || state.activeFolders.size === 0) { box.innerHTML = `<div class="empty">Bildirişləri görmək üçün sol paneldə qovluq yandırın (DİN Layihələri, NİİM, Azərconnect...). Hər qovluğun öz bildirişləri çıxır.</div>`; return; }
             box.innerHTML = `<div class="empty">Hələ qeyd olunmuş bildiriş yoxdur. PMO cədvəlində nöqtə 100% (yaşıl 🟢) olduqda, yeni layihə əlavə edildikdə və ya standarta uyğun olmayan xətalı layihə aşkarlandıqda burada görünəcək.</div>`;
             return;
         }
@@ -13170,13 +13199,16 @@ document.addEventListener("DOMContentLoaded", init);
         list.unshift(item);
         savePmoNotifs(list);
         renderPmoNotifsUI();
-        if (showToastNow && pmoToastAllowed()) {
+        if (showToastNow && pmoToastAllowed() && pmoNotifVisible(item)) {
             const isErr = entry.type === "error";
             const icon = isErr ? "⚠️" : (entry.type === "new_project" ? "🆕" : "✅");
             toast(`${icon} ${entry.title}: ${entry.detail}`, isErr);
         }
         return true;
     }
+
+    window.pushPmoNotif = pushPmoNotif;
+    window.renderPmoNotifsUI = renderPmoNotifsUI;
 
     function loadPmoConfig() {
         const saved = readStore(PMO_CONFIG_KEY, null);
@@ -15923,13 +15955,13 @@ document.addEventListener("DOMContentLoaded", init);
 
         // 🔔 Canlı Bildirişlər Pəncərəsi (100% Yaşıl nöqtələr, yeni layihələr və standart xətaları)
         $("pmoNotifBtn")?.addEventListener("click", () => {
-            renderPmoNotifsUI();
             $("pmoNotifModal")?.showModal();
+            renderPmoNotifsUI();
         });
         $("pmoNotifModal")?.addEventListener("close", () => {
             const list = loadPmoNotifs();
-            if (list.some(n => n.unread)) {
-                savePmoNotifs(list.map(n => ({ ...n, unread: false })));
+            if (list.some(n => n.unread && pmoNotifVisible(n))) {
+                savePmoNotifs(list.map(n => pmoNotifVisible(n) ? ({ ...n, unread: false }) : n));
                 renderPmoNotifsUI();
             }
         });
@@ -15941,13 +15973,13 @@ document.addEventListener("DOMContentLoaded", init);
             renderPmoNotifsUI();
         });
         $("pmoNotifMarkReadBtn")?.addEventListener("click", () => {
-            const list = loadPmoNotifs().map(n => ({ ...n, unread: false }));
+            const list = loadPmoNotifs().map(n => pmoNotifVisible(n) ? ({ ...n, unread: false }) : n);
             savePmoNotifs(list);
             renderPmoNotifsUI();
             toast("✅ Bütün bildirişlər oxunmuş kimi işarələndi");
         });
         $("pmoNotifClearBtn")?.addEventListener("click", () => {
-            savePmoNotifs([]);
+            savePmoNotifs(loadPmoNotifs().filter(n => !pmoNotifVisible(n))); // v267: yalnız açıq qovluqların bildirişləri silinir
             renderPmoNotifsUI();
             toast("🗑️ Bildirişlər təmizləndi");
         });
