@@ -6850,7 +6850,7 @@ function renderLegend() {
 
     // 🗂️ Digər qovluğu: yalnız RM xətlərinin rəngləri və adları (Xəzər dənizi, Rayon sərhədləri və digərləri daxil edilmir)
     const otherProjects = state.projects.filter(p =>
-        p.category === "other" && !p.isVirtual && // v271: RM Ofisləri şərti işarədə göstərilmir
+        p.category === "other" && !p.isVirtual && p.id !== "rm_offices" && // v271/v275: RM Ofisləri şərti işarədə göstərilmir
         state.activeFolders.has("other") &&
         state.visibleIds.has(p.id)
     );
@@ -8006,7 +8006,20 @@ function ensureRmOfficesProject() {
         state.projects.push(p);
     }
     p.items = items; p.__sig = sig;
+    p.isVirtual = true; // v275: bazadan/yaddaşdan gələn köhnə nüsxədə bayraq olmaya bilər
 }
+// v275: virtual RM Ofisləri layihəsi və Excel-dən avtomatik çəkilən xətlər HEÇ VAXT bazaya yazılmır
+try {
+    if (typeof api !== "undefined" && api && typeof api.saveProject === "function" && !api.__virtGuard) {
+        const __origSaveProject = api.saveProject.bind(api);
+        api.saveProject = (proj, ...rest) => {
+            if (!proj || proj.isVirtual || proj.id === "rm_offices") return Promise.resolve(null);
+            const clean = Array.isArray(proj.items) && proj.items.some(r => r && r.azcAuto) ? { ...proj, items: proj.items.filter(r => r && !r.azcAuto) } : proj;
+            return __origSaveProject(clean, ...rest);
+        };
+        api.__virtGuard = true;
+    }
+} catch (_) {}
 (function rmOfficeBoot() {
     try { const st = document.createElement("style"); st.id = "rmoStyle"; st.textContent = `.rmo-card{font:12px/1.45 system-ui,sans-serif;min-width:220px;color:inherit}.rmo-head{display:flex;align-items:center;gap:6px;border-left:3px solid #f97316;padding:2px 0 6px 8px;margin-bottom:4px;font-size:13px}.rmo-rm{margin-left:auto;font-size:10.5px;padding:1px 7px;border-radius:9px;background:rgba(249,115,22,.16);color:#f97316;white-space:nowrap}.rmo-row{display:flex;justify-content:space-between;gap:10px;padding:3px 0;border-top:1px solid rgba(148,163,184,.15)}.rmo-row>span{opacity:.75;white-space:nowrap}.rmo-row>b{text-align:right;font-weight:600}.rmo-copy{border:0;background:rgba(148,163,184,.18);color:inherit;border-radius:4px;cursor:pointer;padding:0 5px;margin-left:4px}.rmo-car{display:inline-block;margin:1px 0}.rmo-note{opacity:.7;font-size:11px;padding-top:4px}.tabular{font-variant-numeric:tabular-nums}.rmo-popup .maplibregl-popup-content{background:#0f172a;color:#e2e8f0;border:1px solid rgba(148,163,184,.25);border-radius:10px;padding:10px 12px}.rmo-popup .maplibregl-popup-close-button{color:#94a3b8}body.saha-sun-mode .rmo-popup .maplibregl-popup-content{background:#fff;color:#0f172a}`; document.head.appendChild(st); } catch {}
     try { const c = readStore("bcg.rm.offices.v1", null); if (Array.isArray(c) && c.length) rmOfficeRows = c; } catch {}
