@@ -7915,9 +7915,9 @@ const RM_OFFICES_BUILTIN = [
     { rm: "Qərb RM", name: "Gəncə ofisi", addr: "Gəncə şəhəri, Əli Nəzmi küç.", lat: 40.663776, lng: 46.356414, lead: "Abdullayev Allahverdi", optic: "Şakir Muxtarov" },
     { rm: "Şimal RM", name: "AVICOM Quba RM ofisi", addr: "Quba şəhəri, Mərkəzi Xəstəxana döngəsi", lat: 41.358374, lng: 48.494847, lead: "Rüstəmov Rüstəm", optic: "Emil Bağırov" },
     { rm: "Şimal Qərb RM", name: "Oğuz ofisi", addr: "Oğuz şəhəri, Cavanşir küç.", lat: 41.059447, lng: 47.458709, lead: "Məmmədov Eşqin", optic: "Turan Məmmədov" },
-    { rm: "Cənub RM", name: "Biləsuvar ofisi", addr: "Biləsuvar şəhəri", lat: 39.465602, lng: 48.542681, lead: "İbayev İlkin", optic: "İsmayıl Ağamalıyev" },
+    { rm: "Cənub RM", name: "Biləsuvar ofisi", addr: "Biləsuvar şəhəri", lat: 39.465602, lng: 48.542681, lead: "Quliyev İlkin", optic: "İsmayıl Ağamalıyev" },
     { rm: "Qarabağ RM", name: "Qarabağ RM ofisi", addr: "", lat: 39.91014, lng: 46.80699, lead: "İbayev İlkin", optic: "Nicat, Xəyyam" },
-    { rm: "Naxçıvan RM", name: "Naxçıvan ofisi", addr: "Naxçıvan şəhəri", lat: 39.207882, lng: 45.394009, lead: "", optic: "" }
+    { rm: "Naxçıvan RM", name: "Naxçıvan ofisi", addr: "Naxçıvan şəhəri", lat: 39.207882, lng: 45.394009, lead: "Fətullayev Rasif", optic: "" }
 ];
 const RM_OFFICE_COMMON_OPTIC = "Rəhim Ağamirzəyev, Elizamin Həbillahov"; // 🌐 Ümumi optikçilər (bütün RM-lər)
 let rmOfficeRows = null;
