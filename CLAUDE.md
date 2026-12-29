@@ -10,6 +10,7 @@
   2. [sw.js](sw.js)-də `CACHE_NAME` versiyasını (`bcg-gis-pwa-vXXX`) 1 vahid artırın.
   3. İstifadəçi canlıya atmaq üçün `Sayti-Yenile-GitHub.cmd` faylını işə salır (`git push origin main` → GitHub Pages).
   4. **Saytı yeniləmə (deploy) qaydası (2026-12-24, Turan bəy):** Hər dəyişiklik bitəndən sonra Claude **soruşur: "Saytı yeniləyim?"**. **"Hə"** → Claude özü `Sayti-Yenile-GitHub.cmd`-ni işə salır (kompüterdə) və nəticəni yoxlayır; **"yox"** → etmir. Turan bəy özü **"saytı yenilə"** yazanda da Claude dərhal yeniləyir. Soruşmadan heç vaxt yeniləmir.
+  5. **Kompütersiz iş (2026-12-29, Turan bəy):** Claude GitHub layihəsinə (`bcg-gis/bcg-gis.github.io`) birbaşa qoşulub — dəyişiklikləri GitHub-dakı nüsxədə edir və "hə" alanda özü `git push origin main` edir (kompüter açıq olmasa da, telefondan). Kompüter yalnız ehtiyat yoldur. `Sayti-Yenile-GitHub.cmd` göndərməzdən əvvəl `git pull` edir (GitHub-dakı son halı çəkir); ziddiyyət olsa sayt yenilənmir və xəbərdarlıq göstərir. Supabase SQL üçün hələ kompüterdəki brauzer lazımdır.
 - **Təhlükəsizlik:** Parolları, `SUPABASE_SERVICE_ROLE_KEY`, `VAPID_PRIVATE_KEY` və `GPS_AZ_LOGIN` / `GPS_AZ_PASSWORD` dəyərlərini heç vaxt koda/sənədə yazmayın (yalnız Supabase Secrets-də saxlanır).
 
 ---
