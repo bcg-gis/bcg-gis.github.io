@@ -7907,19 +7907,19 @@ window.applyAzcExcelToState = applyAzcExcelToState;
 // ===================== v270: 🏢 RM Ofisləri (🗂️ Digər qovluğunda ayrıca alt qovluq) =====================
 // Mənbə: Turan bəyin "RM Ofisləri" Excel-i. Drive linki gələndə RM_OFFICE_SHEET_KEY yazılır → canlı oxunur;
 // o vaxta qədər aşağıdakı daxili siyahı işləyir. Ofisə toxunanda: RM, rəhbər, optikçi, maşınlar, ünvan, koordinat.
-const RM_OFFICE_SHEET_KEY = ""; // Google Drive (xlsx/Sheets) açarı — "Linki olan hər kəs baxa bilər"
+const RM_OFFICE_SHEET_KEY = "1pWe_ReFDmcee2WDSfN8R9YiQBX40JHap"; // v273: Turan bəyin "RM Ofisleri.xlsx" (Google Drive) — paylaşım: "Linki olan hər kəs baxa bilər"
 const RM_OFFICE_COLOR = "#f97316";
-const RM_OFFICES_BUILTIN = [
-    { rm: "Bakı RM1", name: "Bakı RM1 ofisi", addr: "Bakı şəhəri", lat: 40.417282, lng: 49.894308, lead: "Məmmədov Elnur", optic: "Elmir Bayramov, Teymur Hüseynov" },
-    { rm: "Bakı RM2", name: "Bakı RM2 ofisi", addr: "", lat: 40.49797, lng: 49.72766, lead: "Ağayev Ağa-İsmayıl", optic: "Elmir Bayramov, Teymur Hüseynov" },
-    { rm: "Qərb RM", name: "Gəncə ofisi", addr: "Gəncə şəhəri, Əli Nəzmi küç.", lat: 40.663776, lng: 46.356414, lead: "Abdullayev Allahverdi", optic: "Şakir Muxtarov" },
-    { rm: "Şimal RM", name: "AVICOM Quba RM ofisi", addr: "Quba şəhəri, Mərkəzi Xəstəxana döngəsi", lat: 41.358374, lng: 48.494847, lead: "Rüstəmov Rüstəm", optic: "Emil Bağırov" },
-    { rm: "Şimal Qərb RM", name: "Oğuz ofisi", addr: "Oğuz şəhəri, Cavanşir küç.", lat: 41.059447, lng: 47.458709, lead: "Məmmədov Eşqin", optic: "Turan Məmmədov" },
-    { rm: "Cənub RM", name: "Biləsuvar ofisi", addr: "Biləsuvar şəhəri", lat: 39.465602, lng: 48.542681, lead: "Quliyev İlkin", optic: "İsmayıl Ağamalıyev" },
-    { rm: "Qarabağ RM", name: "Qarabağ RM ofisi", addr: "", lat: 39.91014, lng: 46.80699, lead: "İbayev İlkin", optic: "Nicat, Xəyyam" },
-    { rm: "Naxçıvan RM", name: "Naxçıvan ofisi", addr: "Naxçıvan şəhəri", lat: 39.207882, lng: 45.394009, lead: "Fətullayev Rasif", optic: "" }
+const RM_OFFICES_BUILTIN = [ // v273: Drive cədvəlinin 29.12.2026 halı (cədvəl oxunmayanda ehtiyat)
+    { rm: "Bakı RM1", name: "Bakı RM1 ofisi", addr: "Ulduz metrosu", lat: 40.417282, lng: 49.894308, lead: "Məmmədov Elnur", optic: "Elmir Bayramov, Teymur Hüseynov" },
+    { rm: "Bakı RM2", name: "Bakı RM2 ofisi", addr: "Abşeron ray., Saray qəs., Polad Həşimov küç.", lat: 40.49797, lng: 49.72766, lead: "Ağayev Ağa-İsmayıl", optic: "Elmir Bayramov, Teymur Hüseynov" },
+    { rm: "Qərb RM", name: "Gəncə RM ofisi", addr: "Gəncə şəhəri, Əli Nəzmi küç.", lat: 40.663776, lng: 46.356414, lead: "Abdullayev Allahverdi", optic: "Şakir Muxtarov" },
+    { rm: "Şimal RM", name: "Quba RM ofisi", addr: "Quba şəhəri, Mərkəzi Xəstəxana döngəsi", lat: 41.358374, lng: 48.494847, lead: "Rüstəmov Rüstəm", optic: "Emil Bağırov" },
+    { rm: "Şimal Qərb RM", name: "Oğuz RM ofisi", addr: "Oğuz şəhəri, Cavanşir küç.", lat: 41.059447, lng: 47.458709, lead: "Məmmədov Eşqin", optic: "Turan Məmmədov" },
+    { rm: "Cənub RM", name: "Biləsuvar RM ofisi", addr: "Biləsuvar şəhəri", lat: 39.465602, lng: 48.542681, lead: "Quliyev İlkin", optic: "İsmayıl Ağamalıyev" },
+    { rm: "Qarabağ RM", name: "Qarabağ RM ofisi", addr: "Xocalı rayonu", lat: 39.91014, lng: 46.80699, lead: "İbayev İlkin", optic: "Nicat, Xəyyam" },
+    { rm: "Naxçıvan RM", name: "Naxçıvan RM ofisi", addr: "Naxçıvan şəhəri", lat: 39.207882, lng: 45.394009, lead: "Fətullayev Rasif", optic: "" }
 ];
-const RM_OFFICE_COMMON_OPTIC = "Rəhim Ağamirzəyev, Elizamin Həbillahov"; // 🌐 Ümumi optikçilər (bütün RM-lər)
+let RM_OFFICE_COMMON_OPTIC = "Rəhim Ağamirzəyev, Elizamin Həbillahov"; // 🌐 Ümumi optikçilər (bütün RM-lər) — cədvəldə "Mərkəzi ofis" sətrindən yenilənir
 let rmOfficeRows = null;
 function parseRmOfficeCoord(v) {
     const s = String(v || "");
@@ -7936,7 +7936,10 @@ function parseRmOfficeCsv(text) {
     const col = re => hdr.findIndex(c => re.test(c));
     const cRm = col(/^rm$/), cName = col(/ofis/), cAddr = col(/ünvan/), cLoc = col(/konum/), cLead = col(/rəhbər/), cOpt = col(/optik/), cCar = col(/maşın/), cTel = col(/telefon/), cNote = col(/qeyd/);
     const g = (r, i) => (i >= 0 ? (r[i] || "") : "");
-    return rows.slice(h + 1).map(r => {
+    const body = rows.slice(h + 1);
+    const central = body.find(r => /mərkəzi|ümumi/i.test(g(r, cRm)));
+    if (central && g(central, cOpt)) RM_OFFICE_COMMON_OPTIC = g(central, cOpt); // v273
+    return body.map(r => {
         const ll = parseRmOfficeCoord(g(r, cLoc));
         return { rm: g(r, cRm), name: g(r, cName), addr: g(r, cAddr), lat: ll?.[0], lng: ll?.[1], lead: g(r, cLead), optic: g(r, cOpt), cars: g(r, cCar), tel: g(r, cTel), note: g(r, cNote) };
     }).filter(x => x.rm && Number.isFinite(x.lat) && Number.isFinite(x.lng));
