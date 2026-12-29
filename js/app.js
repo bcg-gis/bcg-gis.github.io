@@ -5367,9 +5367,50 @@ function ensureRmoLayer() {
     } catch (_) {}
 }
 
+// v277: 🛡️ DİN Polis idarələri — polis qalxanı nişanı (göy qalxan + ağ ulduz) və ayrıca yazı qatı
+function ensurePolIconImage() {
+    if (!map || map.hasImage("pol-office-icon")) return;
+    const ratio = Math.min(4, Math.max(2, Math.ceil((window.devicePixelRatio || 1) * 2)));
+    const S = 28, c = document.createElement("canvas");
+    c.width = S * ratio; c.height = S * ratio;
+    const g = c.getContext("2d"); g.scale(ratio, ratio);
+    g.shadowColor = "rgba(0,0,0,0.55)"; g.shadowBlur = 3; g.shadowOffsetY = 1;
+    g.beginPath();
+    g.moveTo(14, 2); g.lineTo(25, 6); g.lineTo(25, 13);
+    g.bezierCurveTo(25, 20, 20, 24, 14, 26.5);
+    g.bezierCurveTo(8, 24, 3, 20, 3, 13);
+    g.lineTo(3, 6); g.closePath();
+    g.fillStyle = "#1d4ed8"; g.fill();
+    g.shadowColor = "transparent";
+    g.lineWidth = 2; g.strokeStyle = "#ffffff"; g.stroke();
+    g.beginPath();
+    for (let i = 0; i < 10; i++) { const rad = i % 2 === 0 ? 6.2 : 2.6; const a = (Math.PI / 5) * i - Math.PI / 2; const x = 14 + rad * Math.cos(a), y = 13.6 + rad * Math.sin(a); if (i === 0) g.moveTo(x, y); else g.lineTo(x, y); }
+    g.closePath(); g.fillStyle = "#facc15"; g.fill();
+    map.addImage("pol-office-icon", g.getImageData(0, 0, c.width, c.height), { pixelRatio: ratio });
+}
+function ensurePolLayer() {
+    if (!map || !map.getSource("routes") || map.getLayer("pol-office")) return;
+    try {
+        map.addLayer({
+            id: "pol-office", type: "symbol", source: "routes", minzoom: 4,
+            filter: ["has", "isPolice"],
+            layout: { "icon-image": "pol-office-icon", "icon-size": ["interpolate", ["linear"], ["zoom"], 6, 0.85, 10, 1.15, 14, 1.3], "icon-allow-overlap": true, "icon-ignore-placement": true },
+            paint: { "icon-opacity": ["case", ["get", "dim"], 0.35, 1] }
+        });
+        map.addLayer({
+            id: "pol-office-label", type: "symbol", source: "routes", minzoom: 9,
+            filter: ["has", "isPolice"],
+            layout: { "text-field": ["get", "polName"], "text-font": ["Noto Sans Bold"], "text-size": 12, "text-anchor": "top", "text-offset": [0, 1.15], "text-allow-overlap": false },
+            paint: { "text-color": "#ffffff", "text-halo-color": "#000000", "text-halo-width": 1.6, "text-halo-blur": 0 }
+        });
+        if (!MAP_HIT_LAYERS.includes("pol-office")) MAP_HIT_LAYERS.unshift("pol-office");
+    } catch (_) {}
+}
+
 function drawRoutes() {
     if (!map) return;
     ensureRmoLayer(); // v271
+    ensurePolLayer(); // v277
     const source = map.getSource("routes");
     const labelSource = map.getSource("route-labels");
     if (!source) {
@@ -5567,7 +5608,13 @@ function drawRoutes() {
             const projCleanName = String(project.name || "").replace(/^Digər\s*:\s*/i, "").trim();
             const displayOtherName = (!isGenericOther && rawOtherName) ? rawOtherName : (projCleanName || rawOtherName);
             const cleanOtherName = cleanGlText(displayOtherName);
-            const onlyNameTip = r.rmOffice ? rmOfficeCardHtml(r) : `<b>${esc(displayOtherName)}</b>`; // v270: RM ofisi kartı
+            const onlyNameTip = r.rmOffice ? rmOfficeCardHtml(r) : (r.policeOffice ? `<b>🛡️ ${esc(r.name)}</b>` : `<b>${esc(displayOtherName)}</b>`); // v270: RM ofisi kartı
+            if (isPointItem && r.policeOffice) { // v277: DİN Polis idarəsi — polis qalxanı nişanı
+                const [lat, lng] = coords[0];
+                ensurePolIconImage();
+                features.push({ type: "Feature", geometry: { type: "Point", coordinates: [lng, lat] }, properties: { isPolice: true, polName: r.name, sel: Boolean(selected?.item === r), dim, projectId: project.id, itemId: r.id, tip: onlyNameTip } });
+                return;
+            }
 
             if (isPointItem && r.rmOffice) { // v271: RM ofisi — öz bina nişanı + iti vektor yazı (şərti işarəsiz)
                 const [lat, lng] = coords[0];
@@ -6576,6 +6623,12 @@ function onMapClick(e) {
     if (!hit) return;
     const project = state.projects.find(p => p.id === hit.properties.projectId);
     const item = project?.items.find(r => r.id === hit.properties.itemId);
+    if (item?.policeOffice) { // v277: Polis idarəsinə toxunanda kart
+        try { window.__rmoPopup?.remove(); } catch {}
+        window.__rmoPopup = new maplibregl.Popup({ offset: 14, closeButton: true, maxWidth: "320px", className: "rmo-popup" })
+            .setLngLat([item.policeOffice.lng, item.policeOffice.lat]).setHTML(policeCardHtml(item)).addTo(map);
+        return;
+    }
     if (item?.rmOffice) { // v270: RM ofisinə toxunanda məlumat kartı
         try { window.__rmoPopup?.remove(); } catch {}
         window.__rmoPopup = new maplibregl.Popup({ offset: 14, closeButton: true, maxWidth: "320px", className: "rmo-popup" })
@@ -6864,7 +6917,7 @@ function renderLegend() {
 
     // 🗂️ Digər qovluğu: yalnız RM xətlərinin rəngləri və adları (Xəzər dənizi, Rayon sərhədləri və digərləri daxil edilmir)
     const otherProjects = state.projects.filter(p =>
-        p.category === "other" && !p.isVirtual && p.id !== "rm_offices" && // v271/v275: RM Ofisləri şərti işarədə göstərilmir
+        p.category === "other" && !p.isVirtual && p.id !== "rm_offices" && p.id !== "din_police" && // v271/v275: RM Ofisləri şərti işarədə göstərilmir
         state.activeFolders.has("other") &&
         state.visibleIds.has(p.id)
     );
@@ -8025,10 +8078,10 @@ window.rmOfficeCardHtml = rmOfficeCardHtml;
 function ensureRmOfficesProject() {
     if (!Array.isArray(state.projects)) return;
     const src = (Array.isArray(rmOfficeRows) && rmOfficeRows.length) ? rmOfficeRows : RM_OFFICES_BUILTIN;
-    const sig = JSON.stringify(src);
+    const sig = (typeof virtBorderSig === "function" ? virtBorderSig() : "") + JSON.stringify(src);
     let p = state.projects.find(x => x && x.id === "rm_offices");
     if (p && p.__sig === sig) return;
-    const items = src.filter(o => (typeof isPointInsideAzDisplay !== "function") || isPointInsideAzDisplay(o.lat, o.lng)).map((o, i) => ({
+    const items = src.filter(o => (typeof virtInsideAz !== "function") || virtInsideAz(o.lat, o.lng)).map((o, i) => ({
         id: `rmo_${i}_${String(o.rm).replace(/\s+/g, "_")}`,
         name: o.name || o.rm,
         rayon: o.rm,
@@ -8050,7 +8103,7 @@ try {
     if (typeof api !== "undefined" && api && typeof api.saveProject === "function" && !api.__virtGuard) {
         const __origSaveProject = api.saveProject.bind(api);
         api.saveProject = (proj, ...rest) => {
-            if (!proj || proj.isVirtual || proj.id === "rm_offices") return Promise.resolve(null);
+            if (!proj || proj.isVirtual || proj.id === "rm_offices" || proj.id === "din_police") return Promise.resolve(null);
             const clean = Array.isArray(proj.items) && proj.items.some(r => r && r.azcAuto) ? { ...proj, items: proj.items.filter(r => r && !r.azcAuto) } : proj;
             return __origSaveProject(clean, ...rest);
         };
@@ -8064,6 +8117,79 @@ try {
     let lastSig = "";
     const tick = async () => { if (document.hidden) return; const rows = await fetchRmOffices(); const sig = rows ? JSON.stringify(rows) : ""; if (!rows || sig === lastSig) return; lastSig = sig; if (Array.isArray(state.projects) && state.projects.length) renderAll(); }; // v276: yalnız dəyişəndə
     setTimeout(tick, 5000);
+    setInterval(tick, 5 * 60 * 1000);
+})();
+
+// ===================== v277: 🛡️ DİN Polis idarələri (🗂️ Digər qovluğu, canlı Google cədvəl) =====================
+const POLICE_SHEET_KEY = "1mbhpst-FzdFYyRhRN8JZUV91QcJUhiZc"; // "DİN_Polis_İdarələri.xlsx" → vərəq "Polis idarələri"
+let policeRows = null;
+function parsePoliceCsv(text) {
+    const rows = azcCsv2D(String(text || "")).map(r => r.map(c => String(c ?? "").trim()));
+    const h = rows.findIndex(r => r.some(c => /^ad$/i.test(c)) && r.some(c => /koordinat|enlik/i.test(c)));
+    if (h < 0) return [];
+    const hdr = rows[h].map(c => c.toLocaleLowerCase("az-AZ"));
+    const col = re => hdr.findIndex(c => re.test(c));
+    const cNo = col(/^№|^no$|^n$/), cName = col(/^ad$/), cRay = col(/rayon|şəhər/), cLoc = col(/koordinat/), cLat = col(/enlik/), cLng = col(/uzunluq/), cNote = col(/qeyd/);
+    const g = (r, i) => (i >= 0 ? (r[i] || "") : "");
+    const num = v => Number(String(v || "").replace(",", "."));
+    return rows.slice(h + 1).map(r => {
+        let ll = parseRmOfficeCoord(g(r, cLoc));
+        if (!ll) { const la = num(g(r, cLat)), ln = num(g(r, cLng)); if (Number.isFinite(la) && Number.isFinite(ln) && la && ln) ll = [la, ln]; }
+        return { no: g(r, cNo), name: g(r, cName), rayon: g(r, cRay), lat: ll?.[0], lng: ll?.[1], note: g(r, cNote) };
+    }).filter(x => x.name && Number.isFinite(x.lat) && Number.isFinite(x.lng));
+}
+async function fetchPoliceRows() {
+    for (const u of [`https://docs.google.com/spreadsheets/d/${POLICE_SHEET_KEY}/export?format=csv&_t=${Date.now()}`, `https://docs.google.com/spreadsheets/d/${POLICE_SHEET_KEY}/gviz/tq?tqx=out:csv&headers=0&_t=${Date.now()}`]) {
+        try {
+            const r = await fetch(u, { cache: "no-store", credentials: "omit" });
+            if (!r.ok) continue;
+            const txt = await r.text();
+            if (!txt || /<html|<!DOCTYPE/i.test(txt.slice(0, 200))) continue;
+            const rows = parsePoliceCsv(txt);
+            if (rows.length) { policeRows = rows; try { writeStore("bcg.din.police.v1", rows); } catch {} return rows; }
+        } catch (_) {}
+    }
+    return null;
+}
+function policeCardHtml(r) {
+    const o = r.policeOffice || {};
+    const row = (ic, lbl, v) => v ? `<div class="rmo-row"><span>${ic} ${lbl}</span><b>${v}</b></div>` : "";
+    const coordTxt = `${Number(o.lat).toFixed(6)}, ${Number(o.lng).toFixed(6)}`;
+    return `<div class="rmo-card">
+        <div class="rmo-head" style="border-left-color:#1d4ed8">🛡️ <b>${esc(o.name)}</b>${o.rayon ? `<span class="rmo-rm" style="background:rgba(29,78,216,.18);color:#60a5fa">${esc(o.rayon)}</span>` : ""}</div>
+        <div class="rmo-row"><span>🧭 Koordinat</span><b class="tabular">${coordTxt} <button type="button" class="rmo-copy" onclick="navigator.clipboard&&navigator.clipboard.writeText('${coordTxt}');this.textContent='✓'" title="Kopyala">⧉</button></b></div>
+        ${o.note ? `<div class="rmo-note">${esc(o.note)}</div>` : ""}
+    </div>`;
+}
+// v277: sərhəd kilidi (Qızıl Qayda 3) — app.js-də isPointInsideAzDisplay yoxdur, BCG_AZ_BORDER birbaşa
+function virtInsideAz(lat, lng) {
+    const B = window.BCG_AZ_BORDER;
+    if (!B || !B.isLoaded?.()) return true;
+    return B.isPointInside(Number(lng), Number(lat));
+}
+function virtBorderSig() { return window.BCG_AZ_BORDER?.isLoaded?.() ? "b1" : "b0"; }
+function ensurePoliceProject() {
+    if (!Array.isArray(state.projects) || !Array.isArray(policeRows) || !policeRows.length) return;
+    const sig = virtBorderSig() + JSON.stringify(policeRows);
+    let p = state.projects.find(x => x && x.id === "din_police");
+    if (p && p.__sig === sig) return;
+    const items = policeRows.filter(o => virtInsideAz(o.lat, o.lng)).map((o, i) => ({
+        id: `pol_${i}_${o.no || ""}`,
+        name: o.name, rayon: o.rayon, status: "bitmis", customColor: "#1d4ed8",
+        coords: [[o.lat, o.lng]], totalKm: 0, doneKm: 0,
+        policeOffice: o
+    }));
+    if (!p) {
+        p = { id: "din_police", name: "🛡️ Polis idarələri", category: "other", type: "points", status: "bitmis", customColor: "#1d4ed8", isVirtual: true, items: [] };
+        state.projects.push(p);
+    }
+    p.items = items; p.__sig = sig; p.isVirtual = true;
+}
+(function policeBoot() {
+    try { const c = readStore("bcg.din.police.v1", null); if (Array.isArray(c) && c.length) policeRows = c; } catch {}
+    let lastSig = "";
+    const tick = async () => { if (document.hidden) return; const rows = await fetchPoliceRows(); const sig = rows ? JSON.stringify(rows) : ""; if (!rows || sig === lastSig) return; lastSig = sig; if (Array.isArray(state.projects) && state.projects.length) renderAll(); };
+    setTimeout(tick, 6000);
     setInterval(tick, 5 * 60 * 1000);
 })();
 
@@ -8087,6 +8213,7 @@ document.addEventListener("click", e => {
 
 function renderAll() {
     ensureRmOfficesProject(); // v270
+    ensurePoliceProject(); // v277
     applyAzcExcelToState(); // v263
     try { if (typeof window.renderPmoNotifsUI === "function") window.renderPmoNotifsUI(); } catch (_) {} // v267: bildirişlər aktiv qovluğa görə
     // v276: 100% bitmiş PMO layihələri artıq SİLİNMİR — "✅ Bitmiş layihələr" qovluğuna düşür (sol paneldə ən yuxarıda, yığılmış).
