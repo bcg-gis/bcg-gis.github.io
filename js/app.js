@@ -5390,6 +5390,8 @@ function ensurePolIconImage() {
 }
 // v278: Polis idarələri GPS kimi QRUPLAŞIR, amma hər qrup yalnız öz RM-i daxilində (hər RM ayrıca klaster mənbəyi)
 const POL_RM_SRC = new Map(); // rmKey -> index
+// v279: polis qatları RM ofisinin ALTINDA — ofis nişanı həmişə üstdə görünür
+function polBefore() { return map && map.getLayer("routes-rmo-office") ? "routes-rmo-office" : undefined; }
 function polRmKey(lng, lat) {
     try { const r = window.BCG_AZ_BORDER?.findRm?.(lng, lat); return r ? String(r) : "AZ"; } catch (_) { return "AZ"; }
 }
@@ -5401,10 +5403,10 @@ function ensurePolRmSource(key) {
         if (!map.getSource(src)) map.addSource(src, { type: "geojson", data: { type: "FeatureCollection", features: [] }, cluster: true, clusterRadius: 46, clusterMaxZoom: 10 });
         // Qrup = göy dairə + ağ say (şəkil kimi çəkilir — şrift serverindən asılı deyil)
         map.addLayer({ id: `routes-pol-c-${i}`, type: "symbol", source: src, filter: ["has", "point_count"],
-            layout: { "icon-image": ["concat", "pol-cl-", ["to-string", ["get", "point_count"]]], "icon-allow-overlap": true, "icon-ignore-placement": true } });
+            layout: { "icon-image": ["concat", "pol-cl2-", ["to-string", ["get", "point_count"]]], "icon-allow-overlap": true, "icon-ignore-placement": true } }, polBefore());
         map.addLayer({ id: `routes-pol-p-${i}`, type: "symbol", source: src, filter: ["!", ["has", "point_count"]],
-            layout: { "icon-image": "pol-office-icon", "icon-size": ["interpolate", ["linear"], ["zoom"], 6, 0.85, 10, 1.15, 14, 1.3], "icon-allow-overlap": true, "icon-ignore-placement": true },
-            paint: { "icon-opacity": ["case", ["get", "dim"], 0.35, 1] } });
+            layout: { "icon-image": "pol-office-icon", "icon-size": ["interpolate", ["linear"], ["zoom"], 6, 0.5, 10, 0.62, 14, 0.78], "icon-allow-overlap": true, "icon-ignore-placement": true },
+            paint: { "icon-opacity": ["case", ["get", "dim"], 0.35, 1] } }, polBefore());
         if (!MAP_HIT_LAYERS.includes(`routes-pol-p-${i}`)) MAP_HIT_LAYERS.unshift(`routes-pol-p-${i}`);
         const cl = `routes-pol-c-${i}`;
         map.on("click", cl, e => {
@@ -5419,23 +5421,23 @@ function ensurePolRmSource(key) {
     return i;
 }
 function polClusterImage(n) {
-    const id = `pol-cl-${n}`;
+    const id = `pol-cl2-${n}`;
     if (!map || map.hasImage(id)) return;
     const ratio = Math.min(4, Math.max(2, Math.ceil((window.devicePixelRatio || 1) * 2)));
-    const R = n >= 30 ? 20 : (n >= 10 ? 17 : 14), S = R * 2 + 6;
+    const R = n >= 30 ? 13 : (n >= 10 ? 11.5 : 10), S = R * 2 + 5; // v279: kiçik qruplar
     const c = document.createElement("canvas"); c.width = S * ratio; c.height = S * ratio;
     const g = c.getContext("2d"); g.scale(ratio, ratio);
     g.shadowColor = "rgba(0,0,0,0.5)"; g.shadowBlur = 3;
     g.beginPath(); g.arc(S / 2, S / 2, R, 0, Math.PI * 2); g.fillStyle = "#1d4ed8"; g.fill();
-    g.shadowColor = "transparent"; g.lineWidth = 2.4; g.strokeStyle = "#ffffff"; g.stroke();
-    g.fillStyle = "#ffffff"; g.font = `800 ${R >= 17 ? 13 : 12}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+    g.shadowColor = "transparent"; g.lineWidth = 1.8; g.strokeStyle = "#ffffff"; g.stroke();
+    g.fillStyle = "#ffffff"; g.font = `800 ${R >= 13 ? 11 : 10}px system-ui, -apple-system, "Segoe UI", sans-serif`;
     g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(String(n), S / 2, S / 2 + 0.5);
     map.addImage(id, g.getImageData(0, 0, c.width, c.height), { pixelRatio: ratio });
 }
 let polMissingBound = false;
 function updatePoliceClusters(feats) {
     if (!map) return;
-    if (!polMissingBound) { polMissingBound = true; map.on("styleimagemissing", e => { const m = /^pol-cl-(\d+)$/.exec(e.id || ""); if (m) polClusterImage(Number(m[1])); }); }
+    if (!polMissingBound) { polMissingBound = true; map.on("styleimagemissing", e => { const m = /^pol-cl2-(\d+)$/.exec(e.id || ""); if (m) polClusterImage(Number(m[1])); }); }
     const groups = new Map();
     (feats || []).forEach(f => { const [lng, lat] = f.geometry.coordinates; const k = polRmKey(lng, lat); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(f); });
     if ((feats || []).length) ensurePolIconImage();
