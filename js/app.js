@@ -7,8 +7,10 @@ const ENDPOINT_MIN_ZOOM = 0;
 /* v220: Xəritə üzərindəki mətn kartları/adlar ekran sıxlığına uyğun çəkilir.
    Əvvəl həmişə 2x çəkilib 0.58–0.85 dəfə kiçildilirdi → mətn 6–9px və bulanıq görünürdü. */
 function labelPixelRatio() {
+    // v271: yazı şəkilləri icon-size 0.7–0.9 ilə kiçildilir → 1x çəkiləndə bulanıq görünürdü.
+    // İndi ekran sıxlığından ~1.5–2 dəfə iri çəkilir (supersampling) → kiçiləndə də iti qalır.
     const dpr = Number(window.devicePixelRatio) || 1;
-    return Math.min(3, Math.max(1, Math.round(dpr * 4) / 4));
+    return Math.min(3, Math.max(2, Math.ceil(dpr * 1.5)));
 }
 const STATUSES = Object.keys(STATUS_COLORS);
 const isLifGoturulen = (r, project) => Boolean(r?.status === "lif_goturulen" || project?.status === "lif_goturulen");
@@ -4372,18 +4374,18 @@ function switchBaseLayer(name) {
 const VLBL_TEXT = ["coalesce", ["get", "name:az"], ["get", "name:latin"], ["get", "name"]];
 const VLBL_LAYERS = [
     { id: "vl-water", type: "symbol", source: "vlbl", "source-layer": "water_name", layout: { visibility: "none", "text-field": VLBL_TEXT, "text-font": ["Noto Sans Italic"], "text-size": 12, "text-max-width": 8 }, paint: { "text-color": "#bfe3ff", "text-halo-color": "rgba(0,0,0,0.75)", "text-halo-width": 1.4 } },
-    { id: "vl-road", type: "symbol", source: "vlbl", "source-layer": "transportation_name", minzoom: 12.5, layout: { visibility: "none", "symbol-placement": "line", "text-field": VLBL_TEXT, "text-font": ["Noto Sans Regular"], "text-size": 11, "text-max-angle": 30, "text-padding": 6 }, paint: { "text-color": "#ffffff", "text-halo-color": "rgba(0,0,0,0.8)", "text-halo-width": 1.1, "text-halo-blur": 0.4 } },
+    { id: "vl-road", type: "symbol", source: "vlbl", "source-layer": "transportation_name", minzoom: 12.5, layout: { visibility: "none", "symbol-placement": "line", "text-field": VLBL_TEXT, "text-font": ["Noto Sans Regular"], "text-size": 11, "text-max-angle": 30, "text-padding": 6 }, paint: { "text-color": "#ffffff", "text-halo-color": "rgba(0,0,0,0.8)", "text-halo-width": 1.1, "text-halo-blur": 0 } },
     // v253: Google Earth kimi təmiz ağ yazı + nazik qara kölgə; kəndlər yalnız yaxında (qarışıqlıq olmasın)
     { id: "vl-place", type: "symbol", source: "vlbl", "source-layer": "place", filter: ["in", ["get", "class"], ["literal", ["country", "state", "city", "town"]]],
         layout: { visibility: "none", "text-field": VLBL_TEXT, "text-font": ["case", ["in", ["get", "class"], ["literal", ["country", "city"]]], ["literal", ["Noto Sans Bold"]], ["literal", ["Noto Sans Regular"]]],
             "text-size": ["match", ["get", "class"], "country", 15, "state", 12, "city", 14, "town", 12.5, 12], "text-max-width": 8, "text-padding": 6, "symbol-sort-key": ["match", ["get", "class"], "country", 0, "city", 1, "state", 2, 3] },
-        paint: { "text-color": "#ffffff", "text-halo-color": "rgba(0,0,0,0.85)", "text-halo-width": 1.2, "text-halo-blur": 0.4 } },
+        paint: { "text-color": "#ffffff", "text-halo-color": "rgba(0,0,0,0.85)", "text-halo-width": 1.2, "text-halo-blur": 0 } },
     { id: "vl-place-minor", type: "symbol", source: "vlbl", "source-layer": "place", minzoom: 10.5, filter: ["in", ["get", "class"], ["literal", ["village", "suburb"]]],
         layout: { visibility: "none", "text-field": VLBL_TEXT, "text-font": ["Noto Sans Regular"], "text-size": 11, "text-max-width": 8, "text-padding": 8 },
-        paint: { "text-color": "#ffffff", "text-halo-color": "rgba(0,0,0,0.85)", "text-halo-width": 1.1, "text-halo-blur": 0.4, "text-opacity": 0.92 } },
+        paint: { "text-color": "#ffffff", "text-halo-color": "rgba(0,0,0,0.85)", "text-halo-width": 1.1, "text-halo-blur": 0, "text-opacity": 0.92 } },
     { id: "vl-place-tiny", type: "symbol", source: "vlbl", "source-layer": "place", minzoom: 13, filter: ["in", ["get", "class"], ["literal", ["hamlet", "neighbourhood", "quarter"]]],
         layout: { visibility: "none", "text-field": VLBL_TEXT, "text-font": ["Noto Sans Regular"], "text-size": 10.5, "text-max-width": 8, "text-padding": 8 },
-        paint: { "text-color": "#ffffff", "text-halo-color": "rgba(0,0,0,0.85)", "text-halo-width": 1.1, "text-halo-blur": 0.4, "text-opacity": 0.85 } }
+        paint: { "text-color": "#ffffff", "text-halo-color": "rgba(0,0,0,0.85)", "text-halo-width": 1.1, "text-halo-blur": 0, "text-opacity": 0.85 } }
 ];
 /* v206: Google Earth kimi SARI ölkə sərhədləri — Peyk / Hibrid altlığında (vektor, iti, fırlananda da düz) */
 const BORDER_FILTER = ["all", ["==", ["get", "admin_level"], 2], ["!=", ["get", "maritime"], 1]];
@@ -5192,7 +5194,7 @@ function ensureOtherLineNameImage(text, color = "#38BDF8") {
 function ensureSubtleCenterLabelImage(text, color = "#94A3B8") {
     if (!map || !text) return null;
     const light = isLightBaseMap();
-    const key = `subcenter_v2:${light ? "l" : "d"}:${color}:${text}`;
+    const key = `subcenter_v3:${light ? "l" : "d"}:${color}:${text}`;
     if (map.hasImage(key)) return key;
 
     const ratio = labelPixelRatio(); // v220: ekranın sıxlığına uyğun (bulanıqlıq olmasın)
@@ -5216,11 +5218,11 @@ function ensureSubtleCenterLabelImage(text, color = "#94A3B8") {
     ctx.textBaseline = "middle";
     ctx.lineJoin = "round";
 
-    ctx.lineWidth = 2.8;
-    ctx.strokeStyle = light ? "rgba(255, 255, 255, 0.85)" : "rgba(6, 12, 22, 0.78)";
+    ctx.lineWidth = 3; // v271: tam rəng (yarımşəffaf yazı bulanıq görünürdü)
+    ctx.strokeStyle = light ? "#ffffff" : "#060c16";
     ctx.strokeText(text, W / 2, H / 2 + 0.5);
 
-    ctx.fillStyle = light ? "rgba(15, 23, 42, 0.82)" : "rgba(241, 245, 249, 0.78)";
+    ctx.fillStyle = light ? "#0f172a" : "#f8fafc";
     ctx.fillText(text, W / 2, H / 2 + 0.5);
 
     map.addImage(key, ctx.getImageData(0, 0, canvas.width, canvas.height), { pixelRatio: ratio });
@@ -5317,8 +5319,49 @@ function sliceLineByDistance(lineCoords, doneKm, totalKm) {
     return sliced.length >= 2 ? sliced : [];
 }
 
+// v271: RM ofisi nişanı — narıncı kvadrat, ağ bina (pəncərələrlə), iti (ekran sıxlığının 2–3 qatı)
+function ensureRmoIconImage() {
+    if (!map || map.hasImage("rmo-office-icon")) return;
+    const ratio = Math.min(4, Math.max(2, Math.ceil((window.devicePixelRatio || 1) * 2)));
+    const S = 30, c = document.createElement("canvas");
+    c.width = S * ratio; c.height = S * ratio;
+    const g = c.getContext("2d"); g.scale(ratio, ratio);
+    const rr = (x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
+    g.shadowColor = "rgba(0,0,0,0.55)"; g.shadowBlur = 3; g.shadowOffsetY = 1;
+    rr(2, 2, 26, 26, 7); g.fillStyle = "#f97316"; g.fill();
+    g.shadowColor = "transparent";
+    g.lineWidth = 2; g.strokeStyle = "#ffffff"; g.stroke();
+    g.fillStyle = "#ffffff";
+    g.fillRect(9, 8, 12, 15);            // bina
+    g.fillRect(7, 22, 16, 2);            // torpaq xətti
+    g.fillStyle = "#f97316";
+    [[11, 10], [16.5, 10], [11, 14], [16.5, 14]].forEach(([x, y]) => g.fillRect(x, y, 2.5, 2.5)); // pəncərələr
+    g.fillRect(13.5, 18.5, 3, 4.5);       // qapı
+    map.addImage("rmo-office-icon", g.getImageData(0, 0, c.width, c.height), { pixelRatio: ratio });
+}
+function ensureRmoLayer() {
+    if (!map || !map.getSource("routes") || map.getLayer("rmo-office")) return;
+    try {
+        // Nişan və yazı AYRI qatlardadır: şrift yüklənməsə belə bina nişanı görünür
+        map.addLayer({
+            id: "rmo-office", type: "symbol", source: "routes", minzoom: 4,
+            filter: ["has", "isRmOffice"],
+            layout: { "icon-image": "rmo-office-icon", "icon-size": 1, "icon-allow-overlap": true, "icon-ignore-placement": true },
+            paint: { "icon-opacity": ["case", ["get", "dim"], 0.35, 1] }
+        });
+        map.addLayer({
+            id: "rmo-office-label", type: "symbol", source: "routes", minzoom: 6,
+            filter: ["has", "isRmOffice"],
+            layout: { "text-field": ["get", "rmoName"], "text-font": ["Noto Sans Bold"], "text-size": 13, "text-anchor": "top", "text-offset": [0, 1.25], "text-allow-overlap": false },
+            paint: { "text-color": "#ffffff", "text-halo-color": "#000000", "text-halo-width": 1.6, "text-halo-blur": 0 }
+        });
+        if (!MAP_HIT_LAYERS.includes("rmo-office")) MAP_HIT_LAYERS.unshift("rmo-office");
+    } catch (_) {}
+}
+
 function drawRoutes() {
     if (!map) return;
+    ensureRmoLayer(); // v271
     const source = map.getSource("routes");
     const labelSource = map.getSource("route-labels");
     if (!source) {
@@ -5518,6 +5561,12 @@ function drawRoutes() {
             const cleanOtherName = cleanGlText(displayOtherName);
             const onlyNameTip = r.rmOffice ? rmOfficeCardHtml(r) : `<b>${esc(displayOtherName)}</b>`; // v270: RM ofisi kartı
 
+            if (isPointItem && r.rmOffice) { // v271: RM ofisi — öz bina nişanı + iti vektor yazı (şərti işarəsiz)
+                const [lat, lng] = coords[0];
+                ensureRmoIconImage();
+                features.push({ type: "Feature", geometry: { type: "Point", coordinates: [lng, lat] }, properties: { isRmOffice: true, rmoName: r.name, sel: Boolean(selected?.item === r), dim, projectId: project.id, itemId: r.id, tip: onlyNameTip } });
+                return;
+            }
             if (isPointItem) {
                 const [lat, lng] = coords[0];
                 const subtleImg = ensureSubtleCenterLabelImage(cleanOtherName, color);
@@ -6801,7 +6850,7 @@ function renderLegend() {
 
     // 🗂️ Digər qovluğu: yalnız RM xətlərinin rəngləri və adları (Xəzər dənizi, Rayon sərhədləri və digərləri daxil edilmir)
     const otherProjects = state.projects.filter(p =>
-        p.category === "other" &&
+        p.category === "other" && !p.isVirtual && // v271: RM Ofisləri şərti işarədə göstərilmir
         state.activeFolders.has("other") &&
         state.visibleIds.has(p.id)
     );
