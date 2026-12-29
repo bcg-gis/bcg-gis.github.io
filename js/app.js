@@ -1966,7 +1966,7 @@ function saveImportedProjects() {
         const delProjs = getDeletedProjectIds();
         const delSegs = getDeletedSegmentKeys();
         const cleanProjects = (state.projects || [])
-            .filter(p => p && !delProjs.has(p.id) && !isPmoProjectObj(p))
+            .filter(p => p && !p.isVirtual && !delProjs.has(p.id) && !isPmoProjectObj(p)) // v270: RM Ofisləri (virtual) yaddaşa yazılmır
             .map(p => ({
                 ...p,
                 items: (p.items || []).filter(r => r && !r.azcAuto && !delSegs.has(`${p.id}:${r.id}`)) // v266: Excel-dən avtomatik xətlər yaddaşa yazılmır
@@ -5516,7 +5516,7 @@ function drawRoutes() {
             const projCleanName = String(project.name || "").replace(/^Digər\s*:\s*/i, "").trim();
             const displayOtherName = (!isGenericOther && rawOtherName) ? rawOtherName : (projCleanName || rawOtherName);
             const cleanOtherName = cleanGlText(displayOtherName);
-            const onlyNameTip = `<b>${esc(displayOtherName)}</b>`;
+            const onlyNameTip = r.rmOffice ? rmOfficeCardHtml(r) : `<b>${esc(displayOtherName)}</b>`; // v270: RM ofisi kartı
 
             if (isPointItem) {
                 const [lat, lng] = coords[0];
@@ -6519,6 +6519,12 @@ function onMapClick(e) {
     if (!hit) return;
     const project = state.projects.find(p => p.id === hit.properties.projectId);
     const item = project?.items.find(r => r.id === hit.properties.itemId);
+    if (item?.rmOffice) { // v270: RM ofisinə toxunanda məlumat kartı
+        try { window.__rmoPopup?.remove(); } catch {}
+        window.__rmoPopup = new maplibregl.Popup({ offset: 14, closeButton: true, maxWidth: "320px", className: "rmo-popup" })
+            .setLngLat([item.rmOffice.lng, item.rmOffice.lat]).setHTML(rmOfficeCardHtml(item)).addTo(map);
+        return;
+    }
     const pmoSubId = hit.properties?.pmoSubId || null;
     const clusterKey = hit.properties?.clusterKey || (item?.isPmoRayon && item?.pmoRayon?.subPoints?.some(sp => sp.coords) ? getPmoRayonClusterKey(project, item) : "");
     const allKeys = hit.properties?.allClusterKeys || "";
@@ -7849,7 +7855,117 @@ window.applyAzcExcelToState = applyAzcExcelToState;
     setInterval(tick, 90000);
 })();
 
+// ===================== v270: 🏢 RM Ofisləri (🗂️ Digər qovluğunda ayrıca alt qovluq) =====================
+// Mənbə: Turan bəyin "RM Ofisləri" Excel-i. Drive linki gələndə RM_OFFICE_SHEET_KEY yazılır → canlı oxunur;
+// o vaxta qədər aşağıdakı daxili siyahı işləyir. Ofisə toxunanda: RM, rəhbər, optikçi, maşınlar, ünvan, koordinat.
+const RM_OFFICE_SHEET_KEY = ""; // Google Drive (xlsx/Sheets) açarı — "Linki olan hər kəs baxa bilər"
+const RM_OFFICE_COLOR = "#f97316";
+const RM_OFFICES_BUILTIN = [
+    { rm: "Bakı RM1", name: "Bakı RM1 ofisi", addr: "Bakı şəhəri", lat: 40.417282, lng: 49.894308, lead: "Məmmədov Elnur", optic: "Elmir Bayramov, Teymur Hüseynov" },
+    { rm: "Bakı RM2", name: "Bakı RM2 ofisi", addr: "", lat: 40.49797, lng: 49.72766, lead: "Ağayev Ağa-İsmayıl", optic: "Elmir Bayramov, Teymur Hüseynov" },
+    { rm: "Qərb RM", name: "Gəncə ofisi", addr: "Gəncə şəhəri, Əli Nəzmi küç.", lat: 40.663776, lng: 46.356414, lead: "Abdullayev Allahverdi", optic: "Şakir Muxtarov" },
+    { rm: "Şimal RM", name: "AVICOM Quba RM ofisi", addr: "Quba şəhəri, Mərkəzi Xəstəxana döngəsi", lat: 41.358374, lng: 48.494847, lead: "Rüstəmov Rüstəm", optic: "Emil Bağırov" },
+    { rm: "Şimal Qərb RM", name: "Oğuz ofisi", addr: "Oğuz şəhəri, Cavanşir küç.", lat: 41.059447, lng: 47.458709, lead: "Məmmədov Eşqin", optic: "Turan Məmmədov" },
+    { rm: "Cənub RM", name: "Biləsuvar ofisi", addr: "Biləsuvar şəhəri", lat: 39.465602, lng: 48.542681, lead: "İbayev İlkin", optic: "İsmayıl Ağamalıyev" },
+    { rm: "Qarabağ RM", name: "Qarabağ RM ofisi", addr: "", lat: 39.91014, lng: 46.80699, lead: "İbayev İlkin", optic: "Nicat, Xəyyam" },
+    { rm: "Naxçıvan RM", name: "Naxçıvan ofisi", addr: "Naxçıvan şəhəri", lat: 39.207882, lng: 45.394009, lead: "", optic: "" }
+];
+const RM_OFFICE_COMMON_OPTIC = "Rəhim Ağamirzəyev, Elizamin Həbillahov"; // 🌐 Ümumi optikçilər (bütün RM-lər)
+let rmOfficeRows = null;
+function parseRmOfficeCoord(v) {
+    const s = String(v || "");
+    let m = s.match(/(-?\d{1,2}\.\d+)\s*[,; ]\s*(-?\d{1,3}\.\d+)/) || s.match(/[?&](?:q|query|ll)=(-?\d+\.\d+),(-?\d+\.\d+)/) || s.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/) || s.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/);
+    if (!m) return null;
+    const lat = Number(m[1]), lng = Number(m[2]);
+    return (Number.isFinite(lat) && Number.isFinite(lng)) ? [lat, lng] : null;
+}
+function parseRmOfficeCsv(text) {
+    const rows = azcCsv2D(String(text || "")).map(r => r.map(c => String(c ?? "").trim()));
+    const h = rows.findIndex(r => r.some(c => /^rm$/i.test(c)) && r.some(c => /konum/i.test(c)));
+    if (h < 0) return [];
+    const hdr = rows[h].map(c => c.toLocaleLowerCase("az-AZ"));
+    const col = re => hdr.findIndex(c => re.test(c));
+    const cRm = col(/^rm$/), cName = col(/ofis/), cAddr = col(/ünvan/), cLoc = col(/konum/), cLead = col(/rəhbər/), cOpt = col(/optik/), cCar = col(/maşın/), cTel = col(/telefon/), cNote = col(/qeyd/);
+    const g = (r, i) => (i >= 0 ? (r[i] || "") : "");
+    return rows.slice(h + 1).map(r => {
+        const ll = parseRmOfficeCoord(g(r, cLoc));
+        return { rm: g(r, cRm), name: g(r, cName), addr: g(r, cAddr), lat: ll?.[0], lng: ll?.[1], lead: g(r, cLead), optic: g(r, cOpt), cars: g(r, cCar), tel: g(r, cTel), note: g(r, cNote) };
+    }).filter(x => x.rm && Number.isFinite(x.lat) && Number.isFinite(x.lng));
+}
+async function fetchRmOffices() {
+    if (!RM_OFFICE_SHEET_KEY) return null;
+    for (const u of [`https://docs.google.com/spreadsheets/d/${RM_OFFICE_SHEET_KEY}/export?format=csv&_t=${Date.now()}`, `https://docs.google.com/spreadsheets/d/${RM_OFFICE_SHEET_KEY}/gviz/tq?tqx=out:csv&headers=0&_t=${Date.now()}`]) {
+        try {
+            const r = await fetch(u, { cache: "no-store", credentials: "omit" });
+            if (!r.ok) continue;
+            const txt = await r.text();
+            if (!txt || /<html|<!DOCTYPE/i.test(txt.slice(0, 200))) continue;
+            const rows = parseRmOfficeCsv(txt);
+            if (rows.length) { rmOfficeRows = rows; try { writeStore("bcg.rm.offices.v1", rows); } catch {} return rows; }
+        } catch (_) {}
+    }
+    return null;
+}
+function rmOfficeVehiclesHtml(cars) {
+    const list = String(cars || "").split(/[,;\n]+/).map(s => s.trim()).filter(Boolean);
+    if (!list.length) return "";
+    const live = Array.isArray(window.__gpsVehicles) ? window.__gpsVehicles : [];
+    const norm = s => String(s || "").toUpperCase().replace(/[^0-9A-ZƏÖÜĞIŞÇ]/g, "");
+    return list.map(c => {
+        const v = live.find(x => norm(x.plate || x.name || x.number) === norm(c));
+        return `<span class="rmo-car">🚗 ${esc(c)}${v && v.speed !== undefined ? ` <small>${Number(v.speed) > 3 ? "hərəkətdə" : "dayanıb"}</small>` : ""}</span>`;
+    }).join(" ");
+}
+function rmOfficeCardHtml(r) {
+    const o = r.rmOffice || {};
+    const row = (ic, lbl, v) => v ? `<div class="rmo-row"><span>${ic} ${lbl}</span><b>${v}</b></div>` : "";
+    const coordTxt = `${Number(o.lat).toFixed(6)}, ${Number(o.lng).toFixed(6)}`;
+    const opticAll = [o.optic, RM_OFFICE_COMMON_OPTIC ? `<span style="opacity:.75">${esc(RM_OFFICE_COMMON_OPTIC)} (ümumi)</span>` : ""].filter(Boolean);
+    return `<div class="rmo-card">
+        <div class="rmo-head">🏢 <b>${esc(o.name || o.rm)}</b><span class="rmo-rm">${esc(o.rm)}</span></div>
+        ${row("👤", "Rəhbər", esc(o.lead))}
+        ${row("🔧", "Optikçi", [o.optic ? esc(o.optic) : "", opticAll[1] || ""].filter(Boolean).join("<br>"))}
+        ${row("🚗", "Maşınlar", rmOfficeVehiclesHtml(o.cars))}
+        ${row("📞", "Telefon", esc(o.tel))}
+        ${row("📍", "Ünvan", esc(o.addr))}
+        <div class="rmo-row"><span>🧭 Koordinat</span><b class="tabular">${coordTxt} <button type="button" class="rmo-copy" onclick="navigator.clipboard&&navigator.clipboard.writeText('${coordTxt}');this.textContent='✓'" title="Kopyala">⧉</button></b></div>
+        ${o.note ? `<div class="rmo-note">${esc(o.note)}</div>` : ""}
+    </div>`;
+}
+window.rmOfficeCardHtml = rmOfficeCardHtml;
+function ensureRmOfficesProject() {
+    if (!Array.isArray(state.projects)) return;
+    const src = (Array.isArray(rmOfficeRows) && rmOfficeRows.length) ? rmOfficeRows : RM_OFFICES_BUILTIN;
+    const sig = JSON.stringify(src);
+    let p = state.projects.find(x => x && x.id === "rm_offices");
+    if (p && p.__sig === sig) return;
+    const items = src.filter(o => (typeof isPointInsideAzDisplay !== "function") || isPointInsideAzDisplay(o.lat, o.lng)).map((o, i) => ({
+        id: `rmo_${i}_${String(o.rm).replace(/\s+/g, "_")}`,
+        name: o.name || o.rm,
+        rayon: o.rm,
+        status: "bitmis",
+        customColor: RM_OFFICE_COLOR,
+        coords: [[o.lat, o.lng]],
+        totalKm: 0, doneKm: 0,
+        rmOffice: o
+    }));
+    if (!p) {
+        p = { id: "rm_offices", name: "🏢 RM Ofisləri", category: "other", type: "points", status: "bitmis", customColor: RM_OFFICE_COLOR, isVirtual: true, items: [] };
+        state.projects.push(p);
+    }
+    p.items = items; p.__sig = sig;
+}
+(function rmOfficeBoot() {
+    try { const st = document.createElement("style"); st.id = "rmoStyle"; st.textContent = `.rmo-card{font:12px/1.45 system-ui,sans-serif;min-width:220px;color:inherit}.rmo-head{display:flex;align-items:center;gap:6px;border-left:3px solid #f97316;padding:2px 0 6px 8px;margin-bottom:4px;font-size:13px}.rmo-rm{margin-left:auto;font-size:10.5px;padding:1px 7px;border-radius:9px;background:rgba(249,115,22,.16);color:#f97316;white-space:nowrap}.rmo-row{display:flex;justify-content:space-between;gap:10px;padding:3px 0;border-top:1px solid rgba(148,163,184,.15)}.rmo-row>span{opacity:.75;white-space:nowrap}.rmo-row>b{text-align:right;font-weight:600}.rmo-copy{border:0;background:rgba(148,163,184,.18);color:inherit;border-radius:4px;cursor:pointer;padding:0 5px;margin-left:4px}.rmo-car{display:inline-block;margin:1px 0}.rmo-note{opacity:.7;font-size:11px;padding-top:4px}.tabular{font-variant-numeric:tabular-nums}.rmo-popup .maplibregl-popup-content{background:#0f172a;color:#e2e8f0;border:1px solid rgba(148,163,184,.25);border-radius:10px;padding:10px 12px}.rmo-popup .maplibregl-popup-close-button{color:#94a3b8}body.saha-sun-mode .rmo-popup .maplibregl-popup-content{background:#fff;color:#0f172a}`; document.head.appendChild(st); } catch {}
+    try { const c = readStore("bcg.rm.offices.v1", null); if (Array.isArray(c) && c.length) rmOfficeRows = c; } catch {}
+    if (!RM_OFFICE_SHEET_KEY) return;
+    const tick = async () => { if (document.hidden) return; const rows = await fetchRmOffices(); if (rows && Array.isArray(state.projects) && state.projects.length) renderAll(); };
+    setTimeout(tick, 5000);
+    setInterval(tick, 5 * 60 * 1000);
+})();
+
 function renderAll() {
+    ensureRmOfficesProject(); // v270
     applyAzcExcelToState(); // v263
     try { if (typeof window.renderPmoNotifsUI === "function") window.renderPmoNotifsUI(); } catch (_) {} // v267: bildirişlər aktiv qovluğa görə
     // v230: 100% bitmiş PMO layihələri Status-dan çıxarılır (hər hansı yoldan — canlı/keş/ehtiyat — gəlsə də)
