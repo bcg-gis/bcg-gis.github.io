@@ -5348,22 +5348,22 @@ function ensureRmoIconImage() {
     map.addImage("rmo-office-icon", g.getImageData(0, 0, c.width, c.height), { pixelRatio: ratio });
 }
 function ensureRmoLayer() {
-    if (!map || !map.getSource("routes") || map.getLayer("rmo-office")) return;
+    if (!map || !map.getSource("routes") || map.getLayer("routes-rmo-office")) return;
     try {
         // Nişan və yazı AYRI qatlardadır: şrift yüklənməsə belə bina nişanı görünür
         map.addLayer({
-            id: "rmo-office", type: "symbol", source: "routes", minzoom: 4,
+            id: "routes-rmo-office", type: "symbol", source: "routes", minzoom: 4,
             filter: ["has", "isRmOffice"],
             layout: { "icon-image": "rmo-office-icon", "icon-size": 1, "icon-allow-overlap": true, "icon-ignore-placement": true },
             paint: { "icon-opacity": ["case", ["get", "dim"], 0.35, 1] }
         });
         map.addLayer({
-            id: "rmo-office-label", type: "symbol", source: "routes", minzoom: 6,
+            id: "routes-rmo-office-label", type: "symbol", source: "routes", minzoom: 6,
             filter: ["has", "isRmOffice"],
             layout: { "text-field": ["get", "rmoName"], "text-font": ["Noto Sans Bold"], "text-size": 13, "text-anchor": "top", "text-offset": [0, 1.25], "text-allow-overlap": false },
             paint: { "text-color": "#ffffff", "text-halo-color": "#000000", "text-halo-width": 1.6, "text-halo-blur": 0 }
         });
-        if (!MAP_HIT_LAYERS.includes("rmo-office")) MAP_HIT_LAYERS.unshift("rmo-office");
+        if (!MAP_HIT_LAYERS.includes("routes-rmo-office")) MAP_HIT_LAYERS.unshift("routes-rmo-office");
     } catch (_) {}
 }
 
@@ -5388,29 +5388,73 @@ function ensurePolIconImage() {
     g.closePath(); g.fillStyle = "#facc15"; g.fill();
     map.addImage("pol-office-icon", g.getImageData(0, 0, c.width, c.height), { pixelRatio: ratio });
 }
-function ensurePolLayer() {
-    if (!map || !map.getSource("routes") || map.getLayer("pol-office")) return;
+// v278: Polis idarələri GPS kimi QRUPLAŞIR, amma hər qrup yalnız öz RM-i daxilində (hər RM ayrıca klaster mənbəyi)
+const POL_RM_SRC = new Map(); // rmKey -> index
+function polRmKey(lng, lat) {
+    try { const r = window.BCG_AZ_BORDER?.findRm?.(lng, lat); return r ? String(r) : "AZ"; } catch (_) { return "AZ"; }
+}
+function ensurePolRmSource(key) {
+    if (POL_RM_SRC.has(key)) return POL_RM_SRC.get(key);
+    const i = POL_RM_SRC.size, src = `pol-rm-${i}`;
+    POL_RM_SRC.set(key, i);
     try {
-        map.addLayer({
-            id: "pol-office", type: "symbol", source: "routes", minzoom: 4,
-            filter: ["has", "isPolice"],
+        if (!map.getSource(src)) map.addSource(src, { type: "geojson", data: { type: "FeatureCollection", features: [] }, cluster: true, clusterRadius: 46, clusterMaxZoom: 10 });
+        // Qrup = göy dairə + ağ say (şəkil kimi çəkilir — şrift serverindən asılı deyil)
+        map.addLayer({ id: `routes-pol-c-${i}`, type: "symbol", source: src, filter: ["has", "point_count"],
+            layout: { "icon-image": ["concat", "pol-cl-", ["to-string", ["get", "point_count"]]], "icon-allow-overlap": true, "icon-ignore-placement": true } });
+        map.addLayer({ id: `routes-pol-p-${i}`, type: "symbol", source: src, filter: ["!", ["has", "point_count"]],
             layout: { "icon-image": "pol-office-icon", "icon-size": ["interpolate", ["linear"], ["zoom"], 6, 0.85, 10, 1.15, 14, 1.3], "icon-allow-overlap": true, "icon-ignore-placement": true },
-            paint: { "icon-opacity": ["case", ["get", "dim"], 0.35, 1] }
+            paint: { "icon-opacity": ["case", ["get", "dim"], 0.35, 1] } });
+        if (!MAP_HIT_LAYERS.includes(`routes-pol-p-${i}`)) MAP_HIT_LAYERS.unshift(`routes-pol-p-${i}`);
+        const cl = `routes-pol-c-${i}`;
+        map.on("click", cl, e => {
+            const f = e.features && e.features[0]; if (!f) return;
+            const go = z => map.easeTo({ center: f.geometry.coordinates, zoom: Math.min(Number(z) + 0.3, 16) });
+            const r = map.getSource(src).getClusterExpansionZoom(f.properties.cluster_id, (err, z) => { if (!err && z != null) go(z); });
+            if (r && typeof r.then === "function") r.then(go).catch(() => {});
         });
-        map.addLayer({
-            id: "pol-office-label", type: "symbol", source: "routes", minzoom: 9,
-            filter: ["has", "isPolice"],
-            layout: { "text-field": ["get", "polName"], "text-font": ["Noto Sans Bold"], "text-size": 12, "text-anchor": "top", "text-offset": [0, 1.15], "text-allow-overlap": false },
-            paint: { "text-color": "#ffffff", "text-halo-color": "#000000", "text-halo-width": 1.6, "text-halo-blur": 0 }
-        });
-        if (!MAP_HIT_LAYERS.includes("pol-office")) MAP_HIT_LAYERS.unshift("pol-office");
+        map.on("mouseenter", cl, () => { map.getCanvas().style.cursor = "pointer"; });
+        map.on("mouseleave", cl, () => { map.getCanvas().style.cursor = ""; });
+    } catch (_) {}
+    return i;
+}
+function polClusterImage(n) {
+    const id = `pol-cl-${n}`;
+    if (!map || map.hasImage(id)) return;
+    const ratio = Math.min(4, Math.max(2, Math.ceil((window.devicePixelRatio || 1) * 2)));
+    const R = n >= 30 ? 20 : (n >= 10 ? 17 : 14), S = R * 2 + 6;
+    const c = document.createElement("canvas"); c.width = S * ratio; c.height = S * ratio;
+    const g = c.getContext("2d"); g.scale(ratio, ratio);
+    g.shadowColor = "rgba(0,0,0,0.5)"; g.shadowBlur = 3;
+    g.beginPath(); g.arc(S / 2, S / 2, R, 0, Math.PI * 2); g.fillStyle = "#1d4ed8"; g.fill();
+    g.shadowColor = "transparent"; g.lineWidth = 2.4; g.strokeStyle = "#ffffff"; g.stroke();
+    g.fillStyle = "#ffffff"; g.font = `800 ${R >= 17 ? 13 : 12}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+    g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(String(n), S / 2, S / 2 + 0.5);
+    map.addImage(id, g.getImageData(0, 0, c.width, c.height), { pixelRatio: ratio });
+}
+let polMissingBound = false;
+function updatePoliceClusters(feats) {
+    if (!map) return;
+    if (!polMissingBound) { polMissingBound = true; map.on("styleimagemissing", e => { const m = /^pol-cl-(\d+)$/.exec(e.id || ""); if (m) polClusterImage(Number(m[1])); }); }
+    const groups = new Map();
+    (feats || []).forEach(f => { const [lng, lat] = f.geometry.coordinates; const k = polRmKey(lng, lat); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(f); });
+    if ((feats || []).length) ensurePolIconImage();
+    groups.forEach((_, k) => ensurePolRmSource(k));
+    POL_RM_SRC.forEach((i, k) => { try { map.getSource(`pol-rm-${i}`)?.setData({ type: "FeatureCollection", features: groups.get(k) || [] }); } catch (_) {} });
+    try {
+        if (!map.getSource("pol-lbl")) {
+            map.addSource("pol-lbl", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+            map.addLayer({ id: "routes-pol-lbl", type: "symbol", source: "pol-lbl", minzoom: 11,
+                layout: { "text-field": ["get", "polName"], "text-font": ["Noto Sans Bold"], "text-size": 12, "text-anchor": "top", "text-offset": [0, 1.15], "text-allow-overlap": false },
+                paint: { "text-color": "#ffffff", "text-halo-color": "#000000", "text-halo-width": 1.6, "text-halo-blur": 0 } });
+        }
+        map.getSource("pol-lbl").setData({ type: "FeatureCollection", features: feats || [] });
     } catch (_) {}
 }
 
 function drawRoutes() {
     if (!map) return;
     ensureRmoLayer(); // v271
-    ensurePolLayer(); // v277
     const source = map.getSource("routes");
     const labelSource = map.getSource("route-labels");
     if (!source) {
@@ -5419,12 +5463,14 @@ function drawRoutes() {
     }
     if (document.body.dataset.workspaceMode && document.body.dataset.workspaceMode !== "status") {
         source.setData({ type: "FeatureCollection", features: [] });
+        try { updatePoliceClusters([]); } catch (_) {}
         if (labelSource) labelSource.setData({ type: "FeatureCollection", features: [] });
         return;
     }
     const selected = selectedEntry();
     const activeProjId = selected ? selected.project.id : window.__activeProjectId || null;
     const features = [];
+    const polFeats = []; // v278: polis idarələri ayrıca, RM üzrə klaster mənbələrinə
     const labelFeatures = [];
     const pointSlots = {};
     const placedEndPoints = [];
@@ -5611,8 +5657,7 @@ function drawRoutes() {
             const onlyNameTip = r.rmOffice ? rmOfficeCardHtml(r) : (r.policeOffice ? `<b>🛡️ ${esc(r.name)}</b>` : `<b>${esc(displayOtherName)}</b>`); // v270: RM ofisi kartı
             if (isPointItem && r.policeOffice) { // v277: DİN Polis idarəsi — polis qalxanı nişanı
                 const [lat, lng] = coords[0];
-                ensurePolIconImage();
-                features.push({ type: "Feature", geometry: { type: "Point", coordinates: [lng, lat] }, properties: { isPolice: true, polName: r.name, sel: Boolean(selected?.item === r), dim, projectId: project.id, itemId: r.id, tip: onlyNameTip } });
+                polFeats.push({ type: "Feature", geometry: { type: "Point", coordinates: [lng, lat] }, properties: { isPolice: true, polName: r.name, sel: Boolean(selected?.item === r), dim, projectId: project.id, itemId: r.id, tip: onlyNameTip } });
                 return;
             }
 
@@ -6360,6 +6405,7 @@ function drawRoutes() {
         });
     }
     source.setData({ type: "FeatureCollection", features });
+    updatePoliceClusters(polFeats); // v278
     labelFeatures.forEach(f => {
         const p = f.properties;
         if (p.label) p.labelImg = ensureLabelImage(p.label);
@@ -6619,6 +6665,10 @@ function onMapClick(e) {
         setSidebar(false);
         setDrawer(false);
     }
+    try { // v278: polis qrupuna klik — yalnız yaxınlaşır (altdakı obyektin pəncərəsi açılmır)
+        const cl = map.getStyle().layers.filter(l => /^routes-pol-c-/.test(l.id)).map(l => l.id);
+        if (cl.length && map.queryRenderedFeatures(e.point, { layers: cl }).length) return;
+    } catch (_) {}
     const hit = pickBestMapHit(e.point, false);
     if (!hit) return;
     const project = state.projects.find(p => p.id === hit.properties.projectId);
@@ -6947,10 +6997,19 @@ function renderLegend() {
     const focusedProj = focusedProjId ? state.projects.find(p => p.id === focusedProjId && state.activeFolders.has(p.category || "project")) : null;
     const onlyOtherActive = state.activeFolders.size === 1 && state.activeFolders.has("other");
 
+    // v278: Digər → RM ofisi və Polis idarəsi nişanları şərti işarədə (xəritədəki ikonun eynisi)
+    const otherOn = state.activeFolders.has("other");
+    const virtRows = [];
+    if (otherOn && state.visibleIds.has("rm_offices") && state.projects.some(p => p.id === "rm_offices" && p.items?.length))
+        virtRows.push(`<div class="legend-row"><span class="legend-shape-badge"><svg viewBox="0 0 30 30" width="15" height="15" style="display:block"><rect x="2" y="2" width="26" height="26" rx="7" fill="#f97316" stroke="#fff" stroke-width="2.2"/><rect x="9" y="8" width="12" height="15" fill="#fff"/><rect x="11" y="10" width="2.5" height="2.5" fill="#f97316"/><rect x="16.5" y="10" width="2.5" height="2.5" fill="#f97316"/><rect x="11" y="14" width="2.5" height="2.5" fill="#f97316"/><rect x="16.5" y="14" width="2.5" height="2.5" fill="#f97316"/><rect x="13.5" y="18.5" width="3" height="4.5" fill="#f97316"/></svg></span><span>RM ofisi</span></div>`);
+    if (otherOn && state.visibleIds.has("din_police") && state.projects.some(p => p.id === "din_police" && p.items?.length))
+        virtRows.push(`<div class="legend-row"><span class="legend-shape-badge"><svg viewBox="0 0 28 28" width="15" height="15" style="display:block"><path d="M14 2L25 6V13C25 20 20 24 14 26.5C8 24 3 20 3 13V6Z" fill="#1d4ed8" stroke="#fff" stroke-width="2"/><polygon points="14,7.4 15.5,11.5 19.9,11.6 16.4,14.3 17.6,18.5 14,16 10.4,18.5 11.6,14.3 8.1,11.6 12.5,11.5" fill="#facc15"/></svg></span><span>Polis idarəsi</span></div>`);
+    const virtHtml = virtRows.length ? `<div class="legend-divider"></div><div class="legend-sec-title">Digər</div>${virtRows.join("")}` : "";
+
     if (onlyOtherActive || focusedProj?.category === "other") {
         $("legend").innerHTML = rmItems.map(rm =>
             `<div class="legend-row"><span class="legend-line" style="background:${rm.color}"></span><span>${esc(rm.name)}</span></div>`
-        ).join("");
+        ).join("") + (rmItems.length ? virtHtml : virtHtml.replace('<div class="legend-divider"></div>', ""));
         return;
     }
 
@@ -6964,6 +7023,18 @@ function renderLegend() {
     const legendRows = azcLegendOnly
         ? [["bitmis", "Bitmiş"], ["tehvil", "Montajı qalıb"], ["icrada", "İcrada"], ["layihe", "Gözləmədə"]]
         : STATUSES.filter(s => s !== "tehvil" && s !== "lif_goturulen").map(s => [s, t(`status${s}`)]); // v265: "Lif götürülən kabel" izahdan çıxarıldı
+    if (UNIFORM_POINT_SHAPE) {
+        // v278: xətt və nöqtə eyni məlumatı verir — BİR siyahı: hər statusda xətt + nöqtə birlikdə
+        const dinOn = !azcLegendOnly && state.activeFolders.has("project");
+        const has15 = activePointProjects.some(p => String(p.sheetId || p.pmoMeta?.sheetId || "").startsWith("15"));
+        const rowsU = legendRows.slice();
+        if (!azcLegendOnly && has15) rowsU.push(["__gray", "15.x (rəngsiz)"]);
+        const sw = s => { const c = s === "__gray" ? "#94A3B8" : STATUS_COLORS[s]; return `<span class="legend-line" style="background:${c}"></span>` + (azcLegendOnly ? "" : `<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${c};border:1.5px solid #fff;margin:0 6px 0 -2px;flex:0 0 auto;box-sizing:border-box"></span>`); };
+        $("legend").innerHTML = (dinOn ? `<div class="legend-sec-title" style="margin-top:0">DİN Layihələri</div>` : (azcLegendOnly ? `<div class="legend-sec-title" style="margin-top:0">Azərconnect</div>` : ""))
+            + rowsU.map(([s, lbl]) => `<div class="legend-row">${sw(s)}${esc(lbl)}</div>`).join("")
+            + rmHtml + virtHtml;
+        return;
+    }
     $("legend").innerHTML = legendRows.map(([s, lbl]) => `<div class="legend-row"><span class="legend-line" style="background:${STATUS_COLORS[s]}"></span>${esc(lbl)}</div>`).join("")
         + rmHtml
         + pointProjectsHtml;
