@@ -13326,6 +13326,15 @@ document.addEventListener("DOMContentLoaded", init);
     }
     function pmoNotifVisible(n) { return state.activeFolders && state.activeFolders.has(pmoNotifFolder(n)); }
     window.pmoNotifFolder = pmoNotifFolder;
+    // v274: köhnə (səhv) "Koordinat xətası" bildirişlərini bir dəfə təmizlə — yeni qayda ilə yenidən yaranır (errc2_)
+    try {
+        if (!readStore("bcg.pmo.notif.coordfix.v274", false)) {
+            const l0 = loadPmoNotifs();
+            const l1 = l0.filter(n => !String(n.dedupeKey || "").startsWith("err_coord_"));
+            if (l1.length !== l0.length) savePmoNotifs(l1);
+            writeStore("bcg.pmo.notif.coordfix.v274", true);
+        }
+    } catch {}
     function renderPmoNotifsUI() {
         const list = loadPmoNotifs().filter(pmoNotifVisible);
         const unreadCount = list.filter(n => n.unread).length;
@@ -13336,7 +13345,13 @@ document.addEventListener("DOMContentLoaded", init);
             badge.textContent = String(unreadCount);
         }
         if (notifBtn) {
-            notifBtn.classList.toggle("has-unread", unreadCount > 0);
+            // v274: zəngin rəngi bildirişin növünə görə — xəta varsa qırmızı, yalnız bitən nöqtələr → yaşıl, yeni layihə → göy
+            const un = list.filter(n => n.unread);
+            const tone = un.some(n => n.type === "error") ? "err" : (un.some(n => n.type === "completed") ? "ok" : (un.length ? "new" : ""));
+            notifBtn.classList.toggle("has-unread", tone === "err");
+            notifBtn.classList.toggle("has-unread-ok", tone === "ok");
+            notifBtn.classList.toggle("has-unread-new", tone === "new");
+            if (badge) badge.dataset.tone = tone;
         }
         // Filtr düymələrində canlı sayları göstər
         const tabs = $("pmoNotifFilterTabs");
@@ -13381,7 +13396,7 @@ document.addEventListener("DOMContentLoaded", init);
                         <div style="font-size:12px;color:var(--ink)">${esc(n.detail)}</div>
                         <small style="color:var(--ink-3);font-size:10.5px">${esc(n.time || "")}</small>
                     </div>
-                    <i class="fa-solid fa-location-arrow" style="color:var(--ink-3);font-size:11px;margin-top:4px" title="Xəritədə göstər"></i>
+                    ${n.type === "completed" ? `<span style="color:#22c55e;font-size:11px;white-space:nowrap;margin-top:2px"><i class="fa-solid fa-location-arrow"></i> Xəritədə bax</span>` : `<i class="fa-solid fa-location-arrow" style="color:var(--ink-3);font-size:11px;margin-top:4px" title="Xəritədə göstər"></i>`}
                 </div>
             `;
         }).join("");
@@ -13852,14 +13867,18 @@ document.addEventListener("DOMContentLoaded", init);
             const resolvedRayon = String(sheetId) === "14"
                 ? resolveDeyisimRayon(rawAddr, rawTs, coords)
                 : rawRegion;
-            if (!coords && (rawAddr || rawTs) && String(r.C || "").trim().length > 0) {
-                // Yalnız C sütununda nəsə yazılıb amma koordinat kimi oxunmursa (yalnış format) xəta kimi qeyd et
-                const errKey = `err_coord_${sheetId}_r${rn}`;
+            const rawC = String(r.C || "").trim();
+            // v274: xəta YALNIZ C sütunu "📍 KOORDİNAT" olan vərəqdə və xanaya həqiqətən rəqəm yazılıbsa
+            //       ("-", "—", "yoxdur", tarix 09/01/2026, başlıq sözləri xəta DEYİL — 15.5/15.6/16.1-də C = Tarix/IP)
+            const looksLikeCoordTry = /\d/.test(rawC) && !/^\d{1,2}[./-]\d{1,2}[./-]\d{2,4}$/.test(rawC);
+            if (!coords && hasCoordHeader && looksLikeCoordTry && (rawAddr || rawTs)) {
+                // C sütununda koordinat yazılıb amma oxunmur / Azərbaycandan kənardır (məs: "9.081005, 46.733731" — 39 yerinə 9)
+                const errKey = `errc2_${sheetId}_r${rn}_${rawC}`;
                 pushPmoNotif({
                     dedupeKey: errKey,
                     type: "error",
                     title: "Koordinat xətası",
-                    detail: `Vərəq ${sheetId}, Sətir ${rn}: ${tsNo || "Nöqtə"} koordinatı yalnışdır (${String(r.C).trim()})`,
+                    detail: `Vərəq ${sheetId}, Sətir ${rn}: ${tsNo || "Nöqtə"} — C sütununda "${rawC}" yazılıb, Azərbaycan koordinatı kimi oxunmur (düzgün format: 40.409300, 49.867100)`,
                     projectId: `pmo_sheet_${String(sheetId).replace(/\./g, "_")}`
                 }, false);
             }
@@ -16202,6 +16221,32 @@ document.addEventListener("DOMContentLoaded", init);
             renderPmoNotifsUI();
             $("pmoNotifModal")?.close();
 
+            // v274: bitən nöqtə — nöqtəni id-yə (və ya TŞ adına) görə bütün layihələrdə tap və xəritədə aç
+            if (n.type === "completed" && (n.pmoSubId || n.detail)) {
+                const tsKey = String(n.detail || "").split(" — ")[0].trim().toLocaleLowerCase("az");
+                let hit = null;
+                for (const p of state.projects || []) {
+                    for (const it of p.items || []) {
+                        const sps = it.pmoRayon?.subPoints || [];
+                        const sp = sps.find(s => s.id === n.pmoSubId) || (tsKey ? sps.find(s => String(s.tsNo || s.name || "").trim().toLocaleLowerCase("az") === tsKey && (!n.projectId || p.id === n.projectId)) : null);
+                        if (sp) { hit = { p, it, sp }; break; }
+                    }
+                    if (hit) break;
+                }
+                if (hit) {
+                    state.activeFolders.add(hit.p.category || "project");
+                    window.__userFolderTouched = true;
+                    state.visibleIds.add(hit.p.id);
+                    state.expandedIds.add(hit.p.id);
+                    if (!state.expandedRayons) state.expandedRayons = new Set();
+                    const ck = typeof window.getPmoRayonClusterKey === "function" ? window.getPmoRayonClusterKey(hit.p, hit.it) : `${hit.p.id}::pmo::${hit.it.id}`;
+                    state.expandedRayons.add(ck);
+                    selectSegment(hit.p, hit.it, true, hit.sp.id);
+                    const c = Array.isArray(hit.sp.coords) ? (Array.isArray(hit.sp.coords[0]) ? hit.sp.coords[0] : hit.sp.coords) : null;
+                    if (c && map) setTimeout(() => { try { map.flyTo({ center: [Number(c[1]), Number(c[0])], zoom: Math.max(map.getZoom(), 15), speed: 1.4 }); } catch {} }, 250);
+                    return;
+                }
+            }
             if (n.projectId) {
                 const proj = state.projects.find(p => p.id === n.projectId);
                 if (proj) {

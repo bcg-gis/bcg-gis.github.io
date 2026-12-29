@@ -2194,6 +2194,13 @@ body.shared .user, body.shared #logoutBtn, body.shared .bar-sep, body.shared .ta
     color: #ef4444;
     animation: notifBellRing 2.4s ease-in-out infinite;
 }
+/* v274: zəng rəngi bildirişin növünə görə — yaşıl (bitən nöqtə), göy (yeni layihə), qırmızı (xəta) */
+.notif-bell-btn.has-unread-ok { border-color: rgba(34, 197, 94, 0.55) !important; background: rgba(34, 197, 94, 0.12); }
+.notif-bell-btn.has-unread-ok i { color: #22c55e !important; animation: notifBellRing 2.4s ease-in-out infinite; }
+.notif-bell-btn.has-unread-new { border-color: rgba(56, 189, 248, 0.55) !important; background: rgba(56, 189, 248, 0.12); }
+.notif-bell-btn.has-unread-new i { color: #38bdf8 !important; }
+.notif-red-badge[data-tone="ok"] { background: #16a34a !important; animation: none; box-shadow: none; }
+.notif-red-badge[data-tone="new"] { background: #0284c7 !important; animation: none; box-shadow: none; }
 .notif-red-badge {
     min-width: 19px;
     height: 19px;
