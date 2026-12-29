@@ -3221,8 +3221,10 @@ function isPointProject(p) {
     return Array.isArray(p.items) && p.items.length > 0 && p.items.every(r => (r.coords?.length === 1) || (r.antennas || 0) > 0);
 }
 
+// v276 (rəhbərlik qərarı): bütün layihələrin nöqtələri VAHİD fiqur — dolu dairə + ağ kontur; rəng statusa görədir
+const UNIFORM_POINT_SHAPE = true;
 function getProjectShape(project) {
-    if (!project) return POINT_SHAPES[0];
+    if (UNIFORM_POINT_SHAPE || !project) return POINT_SHAPES[0];
     const pool = project.category === "nim"
         ? state.projects.filter(p => p.category === "nim")
         : state.projects.filter(p => isPointProject(p) && p.category !== "nim");
@@ -3286,6 +3288,7 @@ function getProjectPointTypes(project) {
 /* Nöqtə növünə (nöqtə_növü) görə fərqli həndəsi fiqur ikonu qaytarır */
 function getItemShape(project, item) {
     const baseShape = getProjectShape(project);
+    if (UNIFORM_POINT_SHAPE) return baseShape;
     if (!project || !item) return baseShape;
     const baseIdx = Math.max(0, POINT_SHAPES.indexOf(baseShape));
     const pt = extractPointType(item.props, item);
@@ -3318,6 +3321,11 @@ function getItemShape(project, item) {
 /* Bütün PMO layihələrində (Muğanlı, Gəncə 2027, 239 Region, Dəyişim 2026, Layihəsiz 15.1, Naxçıvan və s.)
    nöqtə və alt-nöqtələrin növünə görə fərqli xəritə ikonu, nişan və şərti işarə qaytarır */
 function resolvePmoPointVisual(project, r, sp) {
+    const v = resolvePmoPointVisualRaw(project, r, sp);
+    if (UNIFORM_POINT_SHAPE && v) { v.iconPrefix = "pt-circle"; v.shapeObj = POINT_SHAPES[0]; v.legendType = v.legendType === "base" ? "base" : "shape"; }
+    return v;
+}
+function resolvePmoPointVisualRaw(project, r, sp) {
     const baseShape = getProjectShape(project);
     if (!project) {
         return { key: "base", label: "", iconPrefix: `pt-${baseShape.id}`, shapeObj: baseShape, pillColor: "", pillText: "", legendType: "shape" };
@@ -5472,7 +5480,7 @@ function drawRoutes() {
         const isSingleCoord = coords.length === 1 || (coords.length === 2 && coords[0][0] === coords[1][0] && coords[0][1] === coords[1][1]);
         const isPointItem = !isPolyItem && !r.isMagistral && (project.type === "points" || isSingleCoord || (r.antennas || 0) > 0);
         const shape = isPointItem ? getItemShape(project, r) : getProjectShape(project);
-        const isRpsItem = /rp[şs]/i.test(String(r.name || r.rayon || ""));
+        const isRpsItem = !UNIFORM_POINT_SHAPE && /rp[şs]/i.test(String(r.name || r.rayon || ""));
         const shapeIcon = isRpsItem
             ? `pt-rps-${statusTone(r.status).replace("#", "").toLowerCase()}`
             : `pt-${shape.id}-${statusTone(r.status).replace("#", "").toLowerCase()}`;
@@ -6807,7 +6815,13 @@ function renderLegend() {
         return `<span style="color:${c}">${sym}</span>`;
     };
 
-    const pointProjectsHtml = activePointProjects.length > 0
+    // v276: nöqtə ikonu vahiddir (●) — şərti işarədə layihə-layihə siyahı yox, yalnız status rəngləri
+    const uniformPtHtml = (UNIFORM_POINT_SHAPE && activePointProjects.length > 0)
+        ? `<div class="legend-divider"></div><div class="legend-sec-title">Nöqtələr</div>` +
+          [["bitmis", "Bitmiş"], ["icrada", "İcrada"], ["layihe", "Layihədə"]].map(([k, l]) => `<div class="legend-row"><span class="legend-shape-badge" style="color:${STATUS_COLORS[k]}">●</span><span class="legend-proj-name">${l}</span></div>`).join("") +
+          (activePointProjects.some(p => String(p.sheetId || p.pmoMeta?.sheetId || "").startsWith("15")) ? `<div class="legend-row"><span class="legend-shape-badge" style="color:#94A3B8">●</span><span class="legend-proj-name">15.x (rəngsiz)</span></div>` : "")
+        : "";
+    const pointProjectsHtml = UNIFORM_POINT_SHAPE ? uniformPtHtml : activePointProjects.length > 0
         ? `<div class="legend-divider"></div><div class="legend-sec-title">Nöqtə layihələri</div>` +
           activePointProjects.map(p => {
               const cleanProjName = cleanProjectName(p.name, p.sheetId || p.pmoMeta?.sheetId).replace(/\s*\(?\bFaz[-\s]*[12]\b\)?/gi, "").trim();
@@ -7137,17 +7151,19 @@ function renderProjects() {
             return;
         }
 
-        const shown = pool.filter(p => !filtering || filteredItems(p).length > 0);
-        totalShownCount += shown.length;
+        const shownAll = pool.filter(p => !filtering || filteredItems(p).length > 0);
+        // v276: 100% bitmiş PMO layihələri ayrıca "✅ Bitmiş layihələr" qovluğunda (ən yuxarıda), qalanları adi siyahıda
+        const doneList = shownAll.filter(p => p.pmoDone);
+        const shown = shownAll.filter(p => !p.pmoDone);
+        totalShownCount += shownAll.length;
         if (showGroupHead) {
-            sectionsHtml.push(`<div class="folder-group-head"><span>${folderMeta[folderKey].title}</span><span>${shown.length}</span></div>`);
+            sectionsHtml.push(`<div class="folder-group-head"><span>${folderMeta[folderKey].title}</span><span>${shownAll.length}</span></div>`);
         }
-        if (shown.length === 0) {
+        if (shownAll.length === 0) {
             sectionsHtml.push(`<div class="empty">${t("noResults")}</div>`);
             return;
         }
-
-        sectionsHtml.push(shown.map(p => {
+        const renderProjCard = p => {
             const visible = state.visibleIds.has(p.id);
             const expanded = state.expandedIds.has(p.id);
             const sum = totals(p.items);
@@ -7212,8 +7228,9 @@ function renderProjects() {
 
             const pTone = statusTone(p.status);
             const fTone = FOLDER_FIBER_COLORS[folderKey] || "#38bdf8";
+            const detailOpen = expanded || (state.detailIds instanceof Set && state.detailIds.has(p.id)); // v276
             return `
-                <div class="project fiber-linked ${visible ? "" : "hidden-on-map"} ${expanded ? "expanded" : ""}" data-id="${esc(p.id)}" style="--proj-tone:${pTone};--fiber-tone:${fTone}">
+                <div class="project fiber-linked ${visible ? "" : "hidden-on-map"} ${expanded ? "expanded" : ""} ${detailOpen ? "detail-open" : "compact"}" data-id="${esc(p.id)}" style="--proj-tone:${pTone};--fiber-tone:${fTone}">
                     <div class="project-row">
                         <label class="check" title="${t("toggleVisibility")}"><input type="checkbox" data-action="toggle" ${visible ? "checked" : ""}></label>
                         <button class="project-main" data-action="expand" aria-expanded="${expanded}">
@@ -7223,10 +7240,10 @@ function renderProjects() {
                                 </span>
                                 ${rightPct ? `<span class="project-pct-mid" style="flex:0 0 auto;font-size:11px;font-weight:800;color:${pTone};background:rgba(255,255,255,0.07);padding:1px 6px;border-radius:5px;white-space:nowrap;text-align:center;margin-top:1px">${rightPct}</span>` : ""}
                             </div>
-                            ${pmoExactCableHtml}
+                            ${detailOpen ? `${pmoExactCableHtml}
                             ${pmoInstalledHtml || `<small>${subTitle}</small>`}
                             ${pmoConnHtml}
-                            ${(isPoints || isNim) ? projectStatusMixHtml(p) : ""}
+                            ${(isPoints || isNim) ? projectStatusMixHtml(p) : ""}` : ""}
                         </button>
                         ${isAdmin() && !p.isPmo ? `<button class="icon-btn" data-action="edit" title="${t("editProject")}"><i class="fa-solid fa-pen"></i></button>` : ""}
                         <button class="icon-btn" data-action="expand" aria-label="${esc(cleanProjName)}"><i class="fa-solid fa-chevron-right chevron ${expanded ? "open" : ""}"></i></button>
@@ -7369,7 +7386,21 @@ function renderProjects() {
                         </div>`;
                     }).join("")}${isAdmin() ? `<button class="link add-seg" data-action="addSegment">+ ${t("addSegment")}</button>` : ""}</div>` : ""}
                 </div>`;
-        }).join(""));
+        };
+        if (doneList.length) {
+            const open = Boolean(state.doneGroupOpen && state.doneGroupOpen[folderKey]);
+            const allDoneVisible = doneList.every(p => state.visibleIds.has(p.id));
+            sectionsHtml.push(`<div class="pmo-done-group" data-done-group="${folderKey}">
+                <button type="button" class="pmo-done-head" data-done-toggle="${folderKey}">
+                    <i class="fa-solid fa-chevron-right chevron ${open ? "open" : ""}"></i>
+                    <span>✅ Bitmiş layihələr</span>
+                    <span class="cnt">${doneList.length}</span>
+                    <span class="check" data-done-vis="${folderKey}" title="Hamısını xəritədə göstər / gizlət" style="margin-left:6px"><input type="checkbox" ${allDoneVisible ? "checked" : ""} tabindex="-1" style="pointer-events:none"></span>
+                </button>
+                ${open ? `<div class="pmo-done-body">${doneList.map(renderProjCard).join("")}</div>` : ""}
+            </div>`);
+        }
+        sectionsHtml.push(shown.map(renderProjCard).join(""));
     });
 
     $("projectCount").textContent = totalShownCount;
@@ -7895,10 +7926,16 @@ function azcStatusText(r, fallback) {
 window.applyAzcExcelToState = applyAzcExcelToState;
 (function azcExcelBoot() {
     try { const c = readStore("bcg.azc.excel.v1", null); if (c && Array.isArray(c.rows) && c.rows.length) { azcExcelRows = c.rows; azcExcelAt = c.at || 0; } } catch {}
+    let lastSig = "";
     const tick = async () => {
         if (document.hidden) return;
         const rows = await fetchAzcExcel();
-        if (rows && Array.isArray(state.projects) && state.projects.length) renderAll();
+        // v276 (donma): yalnız Excel həqiqətən dəyişəndə yenidən çək (əvvəl hər 90 san tam renderAll gedirdi)
+        const sig = rows ? JSON.stringify(rows) : "";
+        if (!rows || sig === lastSig) return;
+        const first = !lastSig; lastSig = sig;
+        if (first && Array.isArray(state.projects) && !state.projects.some(p => p.category === "azconnect")) return;
+        if (Array.isArray(state.projects) && state.projects.length) renderAll();
     };
     setTimeout(tick, 4000);
     setInterval(tick, 90000);
@@ -8024,19 +8061,45 @@ try {
     try { const st = document.createElement("style"); st.id = "rmoStyle"; st.textContent = `.rmo-card{font:12px/1.45 system-ui,sans-serif;min-width:220px;color:inherit}.rmo-head{display:flex;align-items:center;gap:6px;border-left:3px solid #f97316;padding:2px 0 6px 8px;margin-bottom:4px;font-size:13px}.rmo-rm{margin-left:auto;font-size:10.5px;padding:1px 7px;border-radius:9px;background:rgba(249,115,22,.16);color:#f97316;white-space:nowrap}.rmo-row{display:flex;justify-content:space-between;gap:10px;padding:3px 0;border-top:1px solid rgba(148,163,184,.15)}.rmo-row>span{opacity:.75;white-space:nowrap}.rmo-row>b{text-align:right;font-weight:600}.rmo-copy{border:0;background:rgba(148,163,184,.18);color:inherit;border-radius:4px;cursor:pointer;padding:0 5px;margin-left:4px}.rmo-car{display:inline-block;margin:1px 0}.rmo-note{opacity:.7;font-size:11px;padding-top:4px}.tabular{font-variant-numeric:tabular-nums}.rmo-popup .maplibregl-popup-content{background:#0f172a;color:#e2e8f0;border:1px solid rgba(148,163,184,.25);border-radius:10px;padding:10px 12px}.rmo-popup .maplibregl-popup-close-button{color:#94a3b8}body.saha-sun-mode .rmo-popup .maplibregl-popup-content{background:#fff;color:#0f172a}`; document.head.appendChild(st); } catch {}
     try { const c = readStore("bcg.rm.offices.v1", null); if (Array.isArray(c) && c.length) rmOfficeRows = c; } catch {}
     if (!RM_OFFICE_SHEET_KEY) return;
-    const tick = async () => { if (document.hidden) return; const rows = await fetchRmOffices(); if (rows && Array.isArray(state.projects) && state.projects.length) renderAll(); };
+    let lastSig = "";
+    const tick = async () => { if (document.hidden) return; const rows = await fetchRmOffices(); const sig = rows ? JSON.stringify(rows) : ""; if (!rows || sig === lastSig) return; lastSig = sig; if (Array.isArray(state.projects) && state.projects.length) renderAll(); }; // v276: yalnız dəyişəndə
     setTimeout(tick, 5000);
     setInterval(tick, 5 * 60 * 1000);
 })();
+
+// v276: "✅ Bitmiş layihələr" qovluğu — başlığa klik aç/bağla, checkbox → hamısını xəritədə göstər/gizlət
+document.addEventListener("click", e => {
+    const vis = e.target.closest?.("[data-done-vis]");
+    const head = e.target.closest?.("[data-done-toggle]");
+    if (!vis && !head) return;
+    e.preventDefault(); e.stopPropagation();
+    const fk = (vis || head).dataset.doneVis || (vis || head).dataset.doneToggle;
+    if (vis) {
+        const list = (state.projects || []).filter(p => p.pmoDone && (p.category || "project") === fk);
+        const allOn = list.length && list.every(p => state.visibleIds.has(p.id));
+        list.forEach(p => { if (allOn) { state.visibleIds.delete(p.id); setProjectHiddenState(p.id, true); } else { state.visibleIds.add(p.id); setProjectHiddenState(p.id, false); } });
+    } else {
+        if (!state.doneGroupOpen) state.doneGroupOpen = {};
+        state.doneGroupOpen[fk] = !state.doneGroupOpen[fk];
+    }
+    renderAll();
+}, true);
 
 function renderAll() {
     ensureRmOfficesProject(); // v270
     applyAzcExcelToState(); // v263
     try { if (typeof window.renderPmoNotifsUI === "function") window.renderPmoNotifsUI(); } catch (_) {} // v267: bildirişlər aktiv qovluğa görə
-    // v230: 100% bitmiş PMO layihələri Status-dan çıxarılır (hər hansı yoldan — canlı/keş/ehtiyat — gəlsə də)
-    if (Array.isArray(state.projects) && state.projects.some(isCompletedPmoProject)) {
-        state.projects = state.projects.filter(p => !isCompletedPmoProject(p));
-        if (state.selected?.projectId && !state.projects.some(p => p.id === state.selected.projectId)) state.selected = null;
+    // v276: 100% bitmiş PMO layihələri artıq SİLİNMİR — "✅ Bitmiş layihələr" qovluğuna düşür (sol paneldə ən yuxarıda, yığılmış).
+    //       Xəritədə ilk dəfə SÖNÜLÜ gəlir (görünmə checkbox-u ilə yandırılır), qalan layihələr kimi işləyir.
+    if (Array.isArray(state.projects)) {
+        if (!(state.__doneSeen instanceof Set)) state.__doneSeen = new Set(readStore("bcg.pmo.doneSeen.v1", []) || []);
+        let seenDirty = false;
+        state.projects.forEach(p => {
+            const done = isCompletedPmoProject(p);
+            p.pmoDone = done;
+            if (done && !state.__doneSeen.has(p.id)) { state.__doneSeen.add(p.id); seenDirty = true; state.visibleIds.delete(p.id); setProjectHiddenState(p.id, true); }
+        });
+        if (seenDirty) writeStore("bcg.pmo.doneSeen.v1", [...state.__doneSeen]);
     }
     renderKpis();
     renderChips();
@@ -9172,8 +9235,13 @@ function bindEvents() {
             }
             lastListClickKey = clickKey;
             lastListClickTime = now;
-            if (state.expandedIds.has(project.id)) state.expandedIds.delete(project.id);
-            else state.expandedIds.add(project.id);
+            // v276: 3 addım — 1) yığılmış (bir sətir ad) → 2) ətraflı məlumat → 3) alt qovluqlar → yenə yığılmış
+            if (!(state.detailIds instanceof Set)) state.detailIds = new Set();
+            if (project.category === "other") {
+                if (state.expandedIds.has(project.id)) state.expandedIds.delete(project.id); else state.expandedIds.add(project.id);
+            } else if (state.expandedIds.has(project.id)) { state.expandedIds.delete(project.id); state.detailIds.delete(project.id); }
+            else if (state.detailIds.has(project.id)) state.expandedIds.add(project.id);
+            else state.detailIds.add(project.id);
         } else if (action === "focus") {
             const item = project.items.find(r => r.id === button.dataset.item);
             if (!item) return;
@@ -13747,8 +13815,18 @@ document.addEventListener("DOMContentLoaded", init);
             for (let k = 0; k < col.length; k++) n = n * 26 + (col.charCodeAt(k) - 64);
             return n - 1;
         };
+        const magCache = new WeakMap(); // v276 (donma): hər sətir bir dəfə yoxlanır, "magistral" sözü yoxdursa dərhal null
         const findMagistralCell = row => {
             if (!row || typeof row !== "object") return null;
+            if (magCache.has(row)) return magCache.get(row);
+            const res = findMagistralCellRaw(row);
+            magCache.set(row, res);
+            return res;
+        };
+        const findMagistralCellRaw = row => {
+            let any = false;
+            for (const k in row) { const v = row[k]; if (typeof v === "string" && v.length >= 9 && /magistral/i.test(v)) { any = true; break; } }
+            if (!any) return null;
             for (const ck of MAG_PRIORITY_COLS) {
                 if (ck === addrCol) continue;
                 const v = String(row[ck] ?? "").trim();
@@ -14095,6 +14173,17 @@ document.addEventListener("DOMContentLoaded", init);
     function applyStructuredPmoWorkbook(wb, silent = false) {
         const isPartial = Boolean(wb && wb.__partial); // v237: yalnız D1/D2 (nömrəli vərəqlər hələ gəlməyib)
         if (isPartial) silent = true;
+        // v276 (donma): canlı yoxlamada (60 san) Google cədvəli dəyişməyibsə bütün vərəqləri yenidən təhlil etmə
+        if (silent && !isPartial) {
+            try {
+                let h = 0x811c9dc5 >>> 0;
+                const mix = s => { for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619) >>> 0; };
+                (wb.SheetNames || []).forEach(nm => { mix(nm); const rr = wb.Sheets?.[nm]?._rawRows; if (Array.isArray(rr)) rr.forEach(row => { if (Array.isArray(row)) { for (const v of row) mix(String(v ?? "") + "\u0001"); } mix("\n"); }); });
+                const sig = `${PMO_CACHE_BUILD}:${(wb.SheetNames || []).length}:${h}`;
+                if (sig === window.__pmoRawSig && (state.projects || []).some(p => p.isPmo)) { window.__pmoLiveOkAt = Date.now(); return { updated: 0, added: 0, unchanged: true }; }
+                window.__pmoRawSig = sig;
+            } catch (_) {}
+        }
         const d1Name = wb.SheetNames.find(n => /^d\s*1$/i.test(n.trim()));
         const d2Name = wb.SheetNames.find(n => /^d\s*2$/i.test(n.trim()));
         if (!d1Name || !d2Name) return { updated: 0, added: 0 };
@@ -15994,6 +16083,7 @@ document.addEventListener("DOMContentLoaded", init);
             pmoLiveTimer = setInterval(async () => {
                 if (pmoPollInFlight || document.hidden || geomEditState || (window.map && window.map.isMoving())) return;
                 if (window.BCG_RBAC?.getRole?.() === "optic") return;
+                if ((document.body.dataset.workspaceMode || "status") !== "status") return; // v276 (donma): HOME/Sahə-də PMO oxunmur — Status-a qayıdanda növbəti dövrdə yenilənir
                 pmoPollInFlight = true;
                 try {
                     const wb = await fetchPmoWorkbookFromUrl(cfg.url, cfg.useDomainAuth);
